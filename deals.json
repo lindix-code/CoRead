@@ -1,13 +1,4 @@
 {
-  "updated": "2026-11-29",
-  "deals": [
-    {
-      "shop": "Thalia",
-      "percent": 15,
-      "scope": "Fremdsprachige & gebrauchte Bücher",
-      "from": "2026-11-23",
-      "until": "2026-11-30",
-      "url": "https://www.thalia.de/"
-    }
-  ]
+  "updated": "2026-12-06",
+  "deals": []
 }
