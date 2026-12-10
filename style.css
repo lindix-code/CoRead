@@ -391,12 +391,14 @@ header { flex-wrap: wrap; gap: 4px; }
 #finish-form textarea { resize: vertical; }
 .post-stars { color: var(--accent); font-size: 1.15rem; letter-spacing: 2px; margin: 2px 0 6px; }
 .post.auto { background: var(--tint-auto); }
-/* Dunkle Farbwelten: neutral hellere Karte mit Akzentstreifen statt verwaschenem Braunton */
-:root[data-theme="dark"] .post.auto,
-:root[data-theme="flieder-dunkel"] .post.auto { background: #44454e; box-shadow: inset 4px 0 0 var(--accent), 0 1px 4px rgba(0, 0, 0, 0.3); }
-:root[data-theme="flieder-dunkel"] .post.auto { background: #43434f; box-shadow: inset 4px 0 0 #c9c9de, 0 1px 4px rgba(0, 0, 0, 0.3); }
+/* Dunkle Farbwelten: getönte Karte ohne Rand (Dunkel: grün, Flieder dunkel: lila) */
+:root[data-theme="dark"] .post.auto { background: #2c4545; }
+:root[data-theme="flieder-dunkel"] .post.auto { background: #3d3856; }
 :root[data-theme="dark"] .post.auto .post-book,
 :root[data-theme="flieder-dunkel"] .post.auto .post-book { background: rgba(0, 0, 0, 0.18); }
+.auto-chip { display: inline-block; font-size: 0.7rem; padding: 2px 8px; margin-bottom: 4px; border-radius: 10px; background: var(--surface2); color: var(--text2); }
+:root[data-theme="dark"] .auto-chip { background: #b1d6c2; color: #1f3a36; }
+:root[data-theme="flieder-dunkel"] .auto-chip { background: #8b789f; color: #fff; }
 
 /* Lange Beiträge einklappen (8 Zeilen) */
 .post-body.clamp {

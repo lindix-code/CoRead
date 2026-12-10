@@ -1679,6 +1679,7 @@ function finishedBlock(post, stars, period, message) {
     el(
       "div",
       { className: "auto-info" },
+      post.auto ? el("span", { className: "auto-chip" }, "Abgeschlossen") : "",
       el("h3", {}, post.books.title),
       el("div", { className: "author" }, (post.books.authors || []).join(", ")),
       stars || "",
