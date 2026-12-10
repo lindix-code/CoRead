@@ -1193,3 +1193,19 @@ button, .classic { touch-action: manipulation; }
 /* Kopfzeile bleibt oben stehen und lässt sich nicht herunterziehen */
 header { position: sticky; top: 0; z-index: 40; }
 html { overscroll-behavior-y: none; }
+
+/* Statistik: gelesene Seiten pro Monat */
+.stats-card { background: var(--card); border-radius: 14px; padding: 14px 14px 10px; margin: 16px 0; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1); }
+.stats-head { display: flex; justify-content: space-between; align-items: center; }
+.stats-year { display: inline-flex; align-items: center; gap: 4px; font-size: 0.9rem; color: var(--text2); }
+.stats-nav { border: 0; background: none; color: var(--text2); font-size: 1.3rem; line-height: 1; padding: 2px 8px; cursor: pointer; }
+.stats-nav:disabled { opacity: 0.3; cursor: default; }
+.stats-sub { margin: 4px 0 14px; }
+.stats-plot { position: relative; height: 150px; margin-left: 34px; }
+.stats-grid { position: absolute; left: 0; right: 0; border-top: 1px solid var(--hair); }
+.stats-grid span { position: absolute; left: -34px; top: -8px; width: 28px; text-align: right; font-size: 0.7rem; color: var(--muted); }
+.stats-bars { position: absolute; inset: 0; display: flex; align-items: flex-end; gap: 5px; }
+.stats-bar { flex: 1; align-self: flex-end; min-height: 0; padding: 0; border: 0; border-radius: 3px 3px 0 0; background: #8b789f; cursor: pointer; }
+.stats-bar.cur { background: #b1d6c2; }
+.stats-months { display: flex; gap: 5px; margin: 6px 0 0 34px; }
+.stats-months span { flex: 1; text-align: center; font-size: 0.7rem; color: var(--muted); }

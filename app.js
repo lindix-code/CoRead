@@ -1202,6 +1202,71 @@ function goalLabel(goal) {
   return `Gelesen ${formatDate(goal.period_start)} – ${formatDate(goal.period_end)}`;
 }
 
+// ---------- Statistik: gelesene Seiten pro Monat ----------
+let statsYear = new Date().getFullYear();
+const MONTH_SHORT = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
+const MONTH_LONG = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+
+// Gelesene Bücher zählen mit allen Seiten in ihrem Abschlussmonat; Bücher unter "Ich lese gerade" mit dem aktuellen Seitenstand im laufenden Monat
+function pagesPerMonth(year) {
+  const months = new Array(12).fill(0);
+  for (const b of myLibrary) {
+    const e = b.entry;
+    if (e.status === "read" && e.finishedAt && e.finishedAt.startsWith(String(year)) && b.pages) {
+      months[Number(e.finishedAt.slice(5, 7)) - 1] += b.pages;
+    }
+  }
+  const now = new Date();
+  if (year === now.getFullYear()) {
+    for (const b of myLibrary) {
+      if (b.entry.status === "reading") months[now.getMonth()] += Math.max(0, currentPage(b) || 0);
+    }
+  }
+  return months;
+}
+
+function renderPagesChart() {
+  const box = $("home-stats");
+  if (!box) return;
+  const now = new Date();
+  const months = pagesPerMonth(statsYear);
+  const total = months.reduce((a, b) => a + b, 0);
+  const fmt = (n) => n.toLocaleString("de-DE");
+  const isCurrentYear = statsYear === now.getFullYear();
+  const monthsDone = isCurrentYear ? now.getMonth() + 1 : 12;
+  const avg = Math.round(total / monthsDone);
+  const peak = Math.max(...months, 0);
+  const step = peak <= 400 ? 100 : peak <= 1000 ? 250 : peak <= 2000 ? 500 : 1000;
+  const top = Math.max(step, Math.ceil(peak / step) * step);
+
+  const prev = el("button", { className: "stats-nav", type: "button" }, "‹");
+  const next = el("button", { className: "stats-nav", type: "button" }, "›");
+  prev.setAttribute("aria-label", "Vorheriges Jahr");
+  next.setAttribute("aria-label", "Nächstes Jahr");
+  prev.onclick = () => { statsYear--; renderPagesChart(); };
+  next.onclick = () => { statsYear++; renderPagesChart(); };
+  next.disabled = statsYear >= now.getFullYear();
+  const head = el("div", { className: "stats-head" }, el("strong", {}, "Gelesene Seiten"), el("span", { className: "stats-year" }, prev, String(statsYear), next));
+  const caption = el("p", { className: "meta stats-sub", role: "status" }, `${fmt(total)} Seiten ${isCurrentYear ? "in diesem Jahr" : "im Jahr " + statsYear} · Ø ${fmt(avg)} pro Monat`);
+
+  const grid = [0, 0.25, 0.5, 0.75, 1].map((f) => {
+    const line = el("div", { className: "stats-grid" }, el("span", {}, fmt(Math.round(top * f))));
+    line.style.bottom = f * 100 + "%";
+    return line;
+  });
+  const bars = el("div", { className: "stats-bars" });
+  months.forEach((v, i) => {
+    const bar = el("button", { className: "stats-bar" + (isCurrentYear && i === now.getMonth() ? " cur" : ""), type: "button" });
+    bar.style.height = (v ? Math.max(1, (v / top) * 100) : 0) + "%";
+    bar.setAttribute("aria-label", `${MONTH_LONG[i]}: ${fmt(v)} Seiten`);
+    bar.onclick = () => { caption.textContent = `${MONTH_LONG[i]} ${statsYear}: ${fmt(v)} Seiten`; };
+    bars.append(bar);
+  });
+  const plot = el("div", { className: "stats-plot" }, ...grid, bars);
+  const labels = el("div", { className: "stats-months" }, ...MONTH_SHORT.map((m) => el("span", {}, m)));
+  box.replaceChildren(head, caption, plot, labels);
+}
+
 function renderYearTile() {
   const goal = activeGoal();
   if (goal) {
@@ -1410,6 +1475,7 @@ function renderHome() {
   $("shelf-count").textContent = owned;
 
   renderYearTile();
+  renderPagesChart();
   renderYearOverview(); // liegt im Bookjournal, bleibt nach Änderungen aktuell
 
   $("stack-count").textContent = stackBooks().length;
