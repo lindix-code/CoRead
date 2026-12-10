@@ -1696,7 +1696,7 @@ function reactionsBlock(post, initial) {
 }
 
 const openPostComments = new Set();
-function postCommentsBlock(post, list) {
+function postCommentsBlock(post, list, lead) {
   const wrap = el("div", { className: "pc" });
   const toggle = el("button", { className: "pc-toggle", type: "button" }, list.length ? `Kommentare (${list.length})` : "Kommentieren");
   const panel = el("div", { className: "pc-panel" });
@@ -1740,7 +1740,8 @@ function postCommentsBlock(post, list) {
     if (panel.hidden) openPostComments.delete(post.id);
     else openPostComments.add(post.id);
   };
-  wrap.append(toggle, panel);
+  // Reaktionen (Chips + Smiley) und "Kommentieren" teilen sich eine Zeile
+  wrap.append(el("div", { className: "pc-bar" }, ...(lead ? [lead] : []), toggle), panel);
   return wrap;
 }
 
@@ -1823,7 +1824,7 @@ function postCard(post, urls, comments = [], reactions = []) {
     card.append(el("div", { className: "actions" }, ...(post.auto ? [del] : [edit, del])));
   }
   // Automatische Beiträge ("... hat ... abgeschlossen") bleiben ohne Reaktionen und Kommentare
-  if (!post.auto) card.append(reactionsBlock(post, reactions), postCommentsBlock(post, comments));
+  if (!post.auto) card.append(postCommentsBlock(post, comments, reactionsBlock(post, reactions)));
   return card;
 }
 
