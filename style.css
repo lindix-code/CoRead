@@ -1204,7 +1204,11 @@ html, body { overscroll-behavior-y: none; }
 .stats-grid { position: absolute; left: 0; right: 0; border-top: 1px solid var(--hair); }
 .stats-grid span { position: absolute; left: -34px; top: -8px; width: 28px; text-align: right; font-size: 0.7rem; color: var(--muted); }
 .stats-bars { position: absolute; inset: 0; display: flex; align-items: flex-end; gap: 5px; }
-.stats-bar { flex: 1; align-self: flex-end; min-height: 0; padding: 0; border: 0; border-radius: 3px 3px 0 0; background: #8b789f; cursor: pointer; }
-.stats-bar.cur { background: #b1d6c2; }
+.stats-bar { flex: 1; align-self: flex-end; min-height: 0; padding: 0; border: 0; border-radius: 3px 3px 0 0; background: var(--bar, #4a7a7d); cursor: pointer; }
+.stats-bar.cur { background: var(--mint); }
+/* Balkenfarbe passend zur Farbwelt (aktueller Monat: Mint-Ton der Farbwelt) */
+:root[data-theme="dark"] { --bar: #5f9a9d; }
+:root[data-theme="flieder-hell"], :root[data-theme="flieder-dunkel"] { --bar: #8b789f; }
+:root[data-theme="pastel"] { --bar: #866886; }
 .stats-months { display: flex; gap: 5px; margin: 6px 0 0 34px; }
 .stats-months span { flex: 1; text-align: center; font-size: 0.7rem; color: var(--muted); }
