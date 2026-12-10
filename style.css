@@ -1190,9 +1190,8 @@ button, .classic { touch-action: manipulation; }
 .pr-pick { position: absolute; left: 0; bottom: 38px; z-index: 5; display: flex; gap: 2px; padding: 4px 6px; background: var(--card); border: 1px solid var(--line); border-radius: 22px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18); }
 .pr-opt { border: 0; background: none; padding: 4px 5px; font-size: 1.35rem; line-height: 1; cursor: pointer; border-radius: 50%; }
 
-/* Kopfzeile bleibt oben stehen und lässt sich nicht herunterziehen */
-header { position: sticky; top: 0; z-index: 40; }
-html { overscroll-behavior-y: none; }
+/* Kopfzeile scrollt mit nach oben, lässt sich aber am Seitenanfang nicht herunterziehen */
+html, body { overscroll-behavior-y: none; }
 
 /* Statistik: gelesene Seiten pro Monat */
 .stats-card { background: var(--card); border-radius: 14px; padding: 14px 14px 10px; margin: 16px 0; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1); }
