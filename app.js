@@ -1148,10 +1148,26 @@ function heroCard(book) {
   cover.setAttribute("aria-label", `Details zu ${book.title}`);
   cover.onclick = () => showDetail(book);
 
+  // Buch direkt von der Startseite als gelesen abschließen (bei 100 % hervorgehoben)
+  const finishBtn = el("button", { className: "btn finish-btn" + (info.pct >= 100 ? " ready" : " secondary"), type: "button" }, "Als gelesen abschließen");
+  finishBtn.onclick = async () => {
+    finishBtn.disabled = true;
+    try {
+      await saveEntry(book, { ...e, status: "read", finishedAt: e.finishedAt || todayLocal(), startedAt: e.startedAt || null, progress: null });
+      await reloadMyLibrary();
+      renderLibrary();
+      renderHome();
+      openFinishDialog(myLibrary.find((b) => b.id === book.id));
+    } catch (err) {
+      msg.textContent = "Abschließen hat nicht geklappt: " + err.message;
+      finishBtn.disabled = false;
+    }
+  };
+
   const authors = el("div", { className: "author" }, book.authors.join(", "));
   const body = compact
-    ? el("div", { className: "hero-info" }, labelRow, el("div", { className: "hero-title-btn" }, book.title), authors, bar, progressText, form, msg)
-    : el("div", { className: "hero-info" }, labelRow, el("h2", {}, book.title), authors, bar, progressText, form, msg);
+    ? el("div", { className: "hero-info" }, labelRow, el("div", { className: "hero-title-btn" }, book.title), authors, bar, progressText, form, msg, finishBtn)
+    : el("div", { className: "hero-info" }, labelRow, el("h2", {}, book.title), authors, bar, progressText, form, msg, finishBtn);
   return el("div", { className: compact ? "hero compact" : "hero" }, cover, body);
 }
 
@@ -1556,9 +1572,16 @@ async function loadFeed() {
     for (const c of cs || []) (commentsByPost[c.post_id] = commentsByPost[c.post_id] || []).push(c);
   }
 
+  // Emoji-Reaktionen ebenfalls in einer Abfrage (falls Migration 024 noch fehlt: Feed läuft trotzdem)
+  const reactionsByPost = {};
+  if (posts.length) {
+    const { data: rs } = await sb.from("post_reactions").select("post_id, user_id, emoji").in("post_id", posts.map((p) => p.id));
+    for (const r of rs || []) (reactionsByPost[r.post_id] = reactionsByPost[r.post_id] || []).push(r);
+  }
+
   if (posts.length) markFeedSeen(posts[0].created_at);
   $("feed-status").textContent = posts.length ? "" : "Noch keine Einträge. Schreib den ersten!";
-  $("feed").replaceChildren(...posts.map((p) => postCard(p, urls, commentsByPost[p.id] || [])));
+  $("feed").replaceChildren(...posts.map((p) => postCard(p, urls, commentsByPost[p.id] || [], reactionsByPost[p.id] || [])));
   $("feed-more").hidden = !hasMore;
   requestAnimationFrame(checkClamps);
 }
@@ -1610,6 +1633,41 @@ function clampedBody(text) {
   return [body, more];
 }
 
+// Emoji-Reaktionen: Auswahl zum Antippen, nochmal antippen nimmt die Reaktion zurück
+const REACTION_EMOJIS = ["❤️", "😍", "😂", "😢", "👏", "🔥"];
+function reactionsBlock(post, initial) {
+  let list = [...initial];
+  const row = el("div", { className: "pr" });
+  const paint = () => {
+    row.replaceChildren(
+      ...REACTION_EMOJIS.map((emoji) => {
+        const all = list.filter((r) => r.emoji === emoji);
+        const mineOn = all.some((r) => r.user_id === me.id);
+        const btn = el("button", { className: "pr-btn" + (mineOn ? " on" : "") + (all.length ? " has" : ""), type: "button" }, el("span", { className: "pr-emoji" }, emoji), all.length ? el("span", { className: "pr-count" }, String(all.length)) : "");
+        btn.setAttribute("aria-pressed", mineOn ? "true" : "false");
+        btn.setAttribute("aria-label", `Mit ${emoji} reagieren${all.length ? `, ${all.length}` : ""}`);
+        btn.onclick = async () => {
+          btn.disabled = true;
+          const before = list;
+          list = mineOn ? list.filter((r) => !(r.user_id === me.id && r.emoji === emoji)) : [...list, { post_id: post.id, user_id: me.id, emoji }];
+          paint();
+          const { error } = mineOn
+            ? await sb.from("post_reactions").delete().eq("post_id", post.id).eq("user_id", me.id).eq("emoji", emoji)
+            : await sb.from("post_reactions").insert({ post_id: post.id, emoji });
+          if (error) {
+            list = before;
+            paint();
+            $("feed-status").textContent = "Reagieren hat nicht geklappt: " + error.message;
+          }
+        };
+        return btn;
+      })
+    );
+  };
+  paint();
+  return row;
+}
+
 const openPostComments = new Set();
 function postCommentsBlock(post, list) {
   const wrap = el("div", { className: "pc" });
@@ -1659,7 +1717,7 @@ function postCommentsBlock(post, list) {
   return wrap;
 }
 
-function postCard(post, urls, comments = []) {
+function postCard(post, urls, comments = [], reactions = []) {
   const mine = post.user_id === me.id;
   const name = mine ? "Du" : (post.profiles && post.profiles.display_name) || "Freundin";
   const authorName = mine ? me.display_name : (post.profiles && post.profiles.display_name) || "Freundin";
@@ -1737,7 +1795,7 @@ function postCard(post, urls, comments = []) {
     // Automatisierte Beiträge nur löschen; ihre Sterne folgen der Bewertung in der Bibliothek
     card.append(el("div", { className: "actions" }, ...(post.auto ? [del] : [edit, del])));
   }
-  card.append(postCommentsBlock(post, comments));
+  card.append(reactionsBlock(post, reactions), postCommentsBlock(post, comments));
   return card;
 }
 
@@ -2334,7 +2392,13 @@ async function renderBuddy() {
   } catch (e) {}
   const nick = friendNick || "deine Freundin";
   const active = buddy.reads.find((r) => r.status === "active");
-  const proposals = buddy.reads.filter((r) => r.status === "proposed");
+  // Dasselbe Buch (z. B. andere Ausgabe) nur einmal zeigen; auch nicht, wenn es schon der aktuelle Buddy Read ist
+  const proposals = [];
+  for (const r of buddy.reads.filter((x) => x.status === "proposed").sort((x, y) => (x.rank ?? 999) - (y.rank ?? 999) || (x.created_at < y.created_at ? -1 : 1))) {
+    if (active && sameBook(active.book, r.book)) continue;
+    if (proposals.some((q) => sameBook(q.book, r.book))) continue;
+    proposals.push(r);
+  }
   box.replaceChildren();
 
   // --- aktuelles Buch: kompakte weiße Karte mit gemeinsamem Lesepfad ---
@@ -3912,6 +3976,11 @@ async function addProfileBook(kind, book) {
     const { error: bookError } = await sb.from("books").upsert(bookToDb(book), { onConflict: "id", ignoreDuplicates: true });
     if (bookError) throw bookError;
     if (kind === "buddy") {
+      const dup = buddy.reads.find((r) => r.status !== "done" && (r.book_id === book.id || sameBook(r.book, book)));
+      if (dup) {
+        $("add-status").textContent = dup.status === "active" ? "Dieses Buch ist schon euer aktueller Buddy Read." : "Dieses Buch steht schon unter Next Read.";
+        return;
+      }
       const { error } = await sb.from("buddy_reads").upsert({ book_id: book.id, status: "proposed", proposed_by: me.id, rank: buddy.reads.filter((r) => r.status === "proposed").length + 1 }, { onConflict: "book_id", ignoreDuplicates: true });
       if (error) throw error;
       $("add-dialog").close();

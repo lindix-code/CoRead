@@ -391,6 +391,12 @@ header { flex-wrap: wrap; gap: 4px; }
 #finish-form textarea { resize: vertical; }
 .post-stars { color: var(--accent); font-size: 1.15rem; letter-spacing: 2px; margin: 2px 0 6px; }
 .post.auto { background: var(--tint-auto); }
+/* Dunkle Farbwelten: neutral hellere Karte mit Akzentstreifen statt verwaschenem Braunton */
+:root[data-theme="dark"] .post.auto,
+:root[data-theme="flieder-dunkel"] .post.auto { background: #44454e; box-shadow: inset 4px 0 0 var(--accent), 0 1px 4px rgba(0, 0, 0, 0.3); }
+:root[data-theme="flieder-dunkel"] .post.auto { background: #43434f; box-shadow: inset 4px 0 0 #c9c9de, 0 1px 4px rgba(0, 0, 0, 0.3); }
+:root[data-theme="dark"] .post.auto .post-book,
+:root[data-theme="flieder-dunkel"] .post.auto .post-book { background: rgba(0, 0, 0, 0.18); }
 
 /* Lange Beiträge einklappen (8 Zeilen) */
 .post-body.clamp {
@@ -1167,3 +1173,15 @@ button, .classic { touch-action: manipulation; }
 @media (min-width: 700px) {
   .bgal { grid-template-columns: repeat(auto-fill, 104px); justify-content: start; gap: 14px 12px; }
 }
+
+/* Abschließen-Button auf der Startseite */
+.finish-btn { margin-top: 10px; width: 100%; }
+.finish-btn.ready { background: var(--accent); color: var(--on-accent); font-weight: 700; }
+
+/* Emoji-Reaktionen unter Pinnwand-Beiträgen */
+.pr { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.pr-btn { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; min-height: 34px; border: 1px solid var(--line); border-radius: 18px; background: transparent; color: var(--text2); font: inherit; font-size: 0.85rem; cursor: pointer; }
+.pr-btn:disabled { opacity: 0.6; }
+.pr-emoji { font-size: 1.1rem; line-height: 1; }
+.pr-btn:not(.has) .pr-emoji { opacity: 0.55; }
+.pr-btn.on { border-color: var(--accent); background: var(--tint-fresh); color: var(--text); font-weight: 600; }
