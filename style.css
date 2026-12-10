@@ -1178,10 +1178,13 @@ button, .classic { touch-action: manipulation; }
 .finish-btn { margin-top: 10px; width: 100%; }
 .finish-btn.ready { background: var(--accent); color: var(--on-accent); font-weight: 700; }
 
-/* Emoji-Reaktionen unter Pinnwand-Beiträgen */
-.pr { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-.pr-btn { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; min-height: 34px; border: 1px solid var(--line); border-radius: 18px; background: transparent; color: var(--text2); font: inherit; font-size: 0.85rem; cursor: pointer; }
-.pr-btn:disabled { opacity: 0.6; }
-.pr-emoji { font-size: 1.1rem; line-height: 1; }
-.pr-btn:not(.has) .pr-emoji { opacity: 0.55; }
-.pr-btn.on { border-color: var(--accent); background: var(--tint-fresh); color: var(--text); font-weight: 600; }
+/* Emoji-Reaktionen unter Pinnwand-Beiträgen: dezent, Auswahl klappt erst nach Tippen auf den Smiley auf */
+.pr { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.pr-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; min-height: 28px; border: 0; border-radius: 14px; background: var(--surface2); color: var(--text2); font: inherit; font-size: 0.8rem; cursor: pointer; }
+.pr-chip.on { background: var(--tint-fresh); box-shadow: inset 0 0 0 1px var(--accent); color: var(--text); font-weight: 600; }
+.pr-emoji { font-size: 1rem; line-height: 1; }
+.pr-wrap { position: relative; display: inline-flex; }
+.pr-add { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 16px; background: none; color: var(--muted); cursor: pointer; }
+.pr-add[aria-expanded="true"] { background: var(--surface2); color: var(--text); }
+.pr-pick { position: absolute; left: 0; bottom: 38px; z-index: 5; display: flex; gap: 2px; padding: 4px 6px; background: var(--card); border: 1px solid var(--line); border-radius: 22px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18); }
+.pr-opt { border: 0; background: none; padding: 4px 5px; font-size: 1.35rem; line-height: 1; cursor: pointer; border-radius: 50%; }

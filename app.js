@@ -1633,36 +1633,63 @@ function clampedBody(text) {
   return [body, more];
 }
 
-// Emoji-Reaktionen: Auswahl zum Antippen, nochmal antippen nimmt die Reaktion zurück
+// Emoji-Reaktionen: nur vergebene Emojis als kleine Chips, die Auswahl klappt hinter einem Smiley-Button auf
 const REACTION_EMOJIS = ["❤️", "😍", "😂", "😢", "👏", "🔥"];
+const SMILEY_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.9 12.5A9 9 0 1 1 11.5 3.1"/><path d="M9 10h.01M15 10h.01M9.5 14.5a3.5 3.5 0 0 0 5 0M18 3v4M16 5h4"/></svg>';
 function reactionsBlock(post, initial) {
   let list = [...initial];
+  let open = false;
   const row = el("div", { className: "pr" });
+  const toggleReaction = async (emoji) => {
+    const mineOn = list.some((r) => r.user_id === me.id && r.emoji === emoji);
+    const before = list;
+    list = mineOn ? list.filter((r) => !(r.user_id === me.id && r.emoji === emoji)) : [...list, { post_id: post.id, user_id: me.id, emoji }];
+    open = false;
+    paint();
+    const { error } = mineOn
+      ? await sb.from("post_reactions").delete().eq("post_id", post.id).eq("user_id", me.id).eq("emoji", emoji)
+      : await sb.from("post_reactions").insert({ post_id: post.id, emoji });
+    if (error) {
+      list = before;
+      paint();
+      $("feed-status").textContent = "Reagieren hat nicht geklappt: " + error.message;
+    }
+  };
   const paint = () => {
-    row.replaceChildren(
-      ...REACTION_EMOJIS.map((emoji) => {
-        const all = list.filter((r) => r.emoji === emoji);
-        const mineOn = all.some((r) => r.user_id === me.id);
-        const btn = el("button", { className: "pr-btn" + (mineOn ? " on" : "") + (all.length ? " has" : ""), type: "button" }, el("span", { className: "pr-emoji" }, emoji), all.length ? el("span", { className: "pr-count" }, String(all.length)) : "");
-        btn.setAttribute("aria-pressed", mineOn ? "true" : "false");
-        btn.setAttribute("aria-label", `Mit ${emoji} reagieren${all.length ? `, ${all.length}` : ""}`);
-        btn.onclick = async () => {
-          btn.disabled = true;
-          const before = list;
-          list = mineOn ? list.filter((r) => !(r.user_id === me.id && r.emoji === emoji)) : [...list, { post_id: post.id, user_id: me.id, emoji }];
-          paint();
-          const { error } = mineOn
-            ? await sb.from("post_reactions").delete().eq("post_id", post.id).eq("user_id", me.id).eq("emoji", emoji)
-            : await sb.from("post_reactions").insert({ post_id: post.id, emoji });
-          if (error) {
-            list = before;
-            paint();
-            $("feed-status").textContent = "Reagieren hat nicht geklappt: " + error.message;
-          }
+    const chips = REACTION_EMOJIS.filter((emoji) => list.some((r) => r.emoji === emoji)).map((emoji) => {
+      const all = list.filter((r) => r.emoji === emoji);
+      const mineOn = all.some((r) => r.user_id === me.id);
+      const chip = el("button", { className: "pr-chip" + (mineOn ? " on" : ""), type: "button" }, el("span", { className: "pr-emoji" }, emoji), el("span", { className: "pr-count" }, String(all.length)));
+      chip.setAttribute("aria-pressed", mineOn ? "true" : "false");
+      chip.setAttribute("aria-label", `${emoji} ${all.length}${mineOn ? ", von dir" : ""}`);
+      chip.onclick = () => toggleReaction(emoji);
+      return chip;
+    });
+    const add = el("button", { className: "pr-add", type: "button" });
+    add.innerHTML = SMILEY_SVG;
+    add.setAttribute("aria-label", "Mit Emoji reagieren");
+    add.setAttribute("aria-expanded", open ? "true" : "false");
+    add.onclick = (ev) => {
+      ev.stopPropagation();
+      open = !open;
+      paint();
+    };
+    const wrap = el("span", { className: "pr-wrap" }, add);
+    if (open) {
+      const pick = el("div", { className: "pr-pick", role: "group" }, ...REACTION_EMOJIS.map((emoji) => {
+        const b = el("button", { className: "pr-opt", type: "button" }, emoji);
+        b.setAttribute("aria-label", `Mit ${emoji} reagieren`);
+        b.onclick = (ev) => {
+          ev.stopPropagation();
+          toggleReaction(emoji);
         };
-        return btn;
-      })
-    );
+        return b;
+      }));
+      wrap.append(pick);
+      // Außerhalb tippen schließt die Auswahl
+      setTimeout(() => document.addEventListener("click", () => { if (open) { open = false; paint(); } }, { once: true }), 0);
+    }
+    row.replaceChildren(...chips, wrap);
   };
   paint();
   return row;
@@ -1795,7 +1822,8 @@ function postCard(post, urls, comments = [], reactions = []) {
     // Automatisierte Beiträge nur löschen; ihre Sterne folgen der Bewertung in der Bibliothek
     card.append(el("div", { className: "actions" }, ...(post.auto ? [del] : [edit, del])));
   }
-  card.append(reactionsBlock(post, reactions), postCommentsBlock(post, comments));
+  // Automatische Beiträge ("... hat ... abgeschlossen") bleiben ohne Reaktionen und Kommentare
+  if (!post.auto) card.append(reactionsBlock(post, reactions), postCommentsBlock(post, comments));
   return card;
 }
 
