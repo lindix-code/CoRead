@@ -1547,7 +1547,7 @@ async function loadFeed() {
   $("feed-status").textContent = "Lade …";
   const { data, error } = await sb
     .from("posts")
-    .select("id, user_id, title, body, images, rating, auto, started_at, finished_at, created_at, books(id, title, authors, cover), profiles(display_name)")
+    .select("id, user_id, title, body, images, rating, auto, started_at, finished_at, created_at, books(id, title, authors, cover), profiles!user_id(display_name)")
     .order("created_at", { ascending: false })
     .range(0, feedLimit); // ein Eintrag mehr als angezeigt, um "mehr laden" zu erkennen
   if (error) {
