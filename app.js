@@ -3396,6 +3396,14 @@ async function refreshBell() {
       .gt("created_at", me.events_seen_at);
     if (!proposalError) bellEvents += proposalCount || 0;
   }
+  // Neuigkeiten der App (ab Migration 026), unabhängig von der Freundin
+  if (me.events_seen_at) {
+    const { count: newsCount, error: newsError } = await sb
+      .from("app_news")
+      .select("id", { count: "exact", head: true })
+      .gt("created_at", me.events_seen_at);
+    if (!newsError) bellEvents += newsCount || 0;
+  }
   setBell(bellPosts + bellEvents);
 }
 
@@ -3416,6 +3424,11 @@ $("bell").onclick = async () => {
     rows.push({ text: `${nick} hat ${bellPosts === 1 ? "einen neuen Beitrag" : bellPosts + " neue Beiträge"} auf der Pinnwand gepostet.`, go: "feed", fresh: true });
   }
   let newest = null;
+  const events = [];
+  if (me.events_seen_at) {
+    const { data: news, error: newsError } = await sb.from("app_news").select("created_at, text").order("created_at", { ascending: false }).limit(8);
+    if (!newsError) for (const n of news || []) events.push({ at: n.created_at, text: n.text, go: null });
+  }
   if (friend && me.events_seen_at) {
     const [fav, cls, rec, prop] = await Promise.all([
       sb.from("profile_books").select("created_at, books(title)").eq("user_id", friend.id).eq("kind", "favorite").order("created_at", { ascending: false }).limit(8),
@@ -3423,7 +3436,6 @@ $("bell").onclick = async () => {
       sb.from("profile_books").select("created_at, books(title)").eq("user_id", friend.id).eq("kind", "recommendation").order("created_at", { ascending: false }).limit(8),
       sb.from("buddy_reads").select("created_at, books(title)").eq("proposed_by", friend.id).eq("status", "proposed").order("created_at", { ascending: false }).limit(8),
     ]);
-    const events = [];
     for (const r of rec.data || []) events.push({ at: r.created_at, text: `${nick} hat dir eine Buchempfehlung eingetragen: ${r.books ? r.books.title : ""}`, go: "friend" });
     for (const r of prop.data || []) events.push({ at: r.created_at, text: `${nick} hat einen Next-Read-Vorschlag eingetragen: ${r.books ? r.books.title : ""}`, go: "bookclub" });
     for (const r of fav.data || []) events.push({ at: r.created_at, text: `${nick} hat ein neues Lieblingsbuch markiert: ${r.books ? r.books.title : ""}`, go: "friend" });
@@ -3431,6 +3443,8 @@ $("bell").onclick = async () => {
       const c = CLASSICS.find((x) => x[0] === r.classic_id);
       events.push({ at: r.created_at, text: `${nick} hat einen Klassiker abgehakt: ${c ? c[1] : r.classic_id}`, go: "bookclub" });
     }
+  }
+  if (me.events_seen_at) {
     events.sort((a, b) => (a.at < b.at ? 1 : -1));
     for (const e of events) rows.push({ ...e, fresh: e.at > me.events_seen_at });
     if (events.length) newest = events[0].at;
@@ -3441,7 +3455,7 @@ $("bell").onclick = async () => {
           const b = el("button", { className: "bell-row" + (r.fresh ? " fresh" : ""), type: "button" }, r.text);
           b.onclick = () => {
             $("bell-dialog").close();
-            showTab(r.go);
+            if (r.go) showTab(r.go);
           };
           return b;
         })
@@ -3529,7 +3543,7 @@ $("tab-profile").onclick = () => showTab("profile");
 const SHELVES = {
   favorite: { add: "Lieblingsbuch hinzufügen", notePlaceholder: "Was liebst du an diesem Buch? (optional)", noteLabel: "Deine Notiz", empty: "Noch kein Lieblingsbuch. Mit + fügst du eins hinzu." },
   recommendation: { add: "Buchempfehlung hinzufügen", notePlaceholder: "Warum sollte sie es lesen? (optional)", noteLabel: "Deine Empfehlung", empty: "Noch keine Empfehlung. Mit + fügst du eine hinzu." },
-  borrowed: { add: "Ausgeliehenes Buch hinzufügen", notePlaceholder: "An wen oder von wem, bis wann? (optional)", noteLabel: "Ausgeliehen an/von", empty: "Nichts ausgeliehen. Mit + merkst du dir ein Buch." },
+  borrowed: { add: "Ausgeliehenes Buch hinzufügen", notePlaceholder: "z. B. an Zaza, bis Weihnachten", noteLabel: "An wen oder von wem ausgeliehen?", empty: "Nichts ausgeliehen. Mit + merkst du dir ein Buch." },
 };
 
 let profileBooks = []; // eigene
@@ -4315,6 +4329,7 @@ function openProfileBook(item, readOnly) {
       renderProfile();
     };
     if (loanDate) box.append(el("div", { className: "field" }, "Ausgeliehen am (optional)", loanDate.root));
+    if (item.kind === "borrowed" && !item.note) setTimeout(() => area.focus(), 100);
     box.append(el("label", { className: "field" }, cfg.noteLabel, area), msg, el("div", { className: "actions" }, save, remove));
   }
   $("pb-dialog").showModal();
@@ -4366,6 +4381,11 @@ async function addProfileBook(kind, book) {
     $("add-dialog").close();
     addKind = null;
     await renderProfile();
+    // Ausgeliehen: gleich nach der Person fragen
+    if (kind === "borrowed") {
+      const item = profileBooks.find((i) => i.kind === "borrowed" && i.id === book.id);
+      if (item) openProfileBook(item, false);
+    }
   } catch (err) {
     $("add-status").textContent = "Das hat nicht geklappt: " + err.message;
   }

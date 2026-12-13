@@ -538,3 +538,18 @@ alter table public.library_entries
   add column if not exists ebook boolean not null default false;
 alter table public.profile_books
   add column if not exists borrowed_at date;
+
+-- ---------- Neuigkeiten fürs Glöckchen (Migration 026) ----------
+create table if not exists public.app_news (
+  id uuid primary key default gen_random_uuid(),
+  created_at timestamptz not null default now(),
+  text text not null check (length(text) <= 300),
+  for_user uuid references public.profiles (id) on delete cascade
+);
+
+alter table public.app_news enable row level security;
+
+drop policy if exists "app_news_select" on public.app_news;
+create policy "app_news_select" on public.app_news for select to authenticated
+  using (for_user is null or for_user = auth.uid());
+
