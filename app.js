@@ -1100,55 +1100,27 @@ function renderGenreManage() {
   box.replaceChildren(auto, ...rows, msg);
 }
 
-// Startseite: Liste "Möchte ich lesen", wahlweise meine oder die der Freundin, als wischbare Cover
-let homeWantView = "mine";
-let homeFriendWant = null; // { at, books }
+// Startseite: meine Liste "Möchte ich lesen" als wischbare Cover
 function wantTest() {
   return LISTS.find(([key]) => key === "want")[2];
 }
-async function renderHomeWant() {
+function wantCovers(books, readOnly) {
+  return books.map((b) => {
+    const btn = el("button", { className: "genre-cover", type: "button", title: b.title }, coverElement(b));
+    btn.onclick = () => showDetail(b, readOnly);
+    return btn;
+  });
+}
+function renderHomeWant() {
   const box = $("home-genres");
   if (!box) return;
-  try { homeWantView = localStorage.getItem("coread-home-want") || homeWantView; } catch (e) {}
   const mine = myLibrary.filter(wantTest());
-  if (homeWantView === "friend" && !friend) homeWantView = "mine";
-  let theirs = null;
-  if (friend) {
-    if (!homeFriendWant || Date.now() - homeFriendWant.at > 120000) {
-      try {
-        homeFriendWant = { at: Date.now(), books: (await fetchLibrary(friend.id)).filter(wantTest()) };
-      } catch (e) {
-        homeFriendWant = homeFriendWant || { at: Date.now(), books: [] };
-      }
-    }
-    theirs = homeFriendWant.books;
-  }
-  if (!mine.length && !(theirs && theirs.length)) {
+  if (!mine.length) {
     box.hidden = true;
     return;
   }
-  const pick = (view) => {
-    homeWantView = view;
-    try { localStorage.setItem("coread-home-want", view); } catch (e) {}
-    renderHomeWant();
-  };
-  const chips = [
-    el("button", { className: "chip toggle" + (homeWantView === "mine" ? " on" : ""), type: "button", onclick: () => pick("mine") }, `Meine (${mine.length})`),
-  ];
-  if (theirs) chips.push(el("button", { className: "chip toggle" + (homeWantView === "friend" ? " on" : ""), type: "button", onclick: () => pick("friend") }, `${friendNick} (${theirs.length})`));
-  const friendView = homeWantView === "friend" && theirs;
-  const books = friendView ? theirs : mine;
-  const covers = books.map((b) => {
-    const btn = el("button", { className: "genre-cover", type: "button", title: b.title }, coverElement(b));
-    btn.onclick = () => showDetail(b, !!friendView);
-    return btn;
-  });
   box.hidden = false;
-  box.replaceChildren(
-    el("h3", {}, "Möchte ich lesen"),
-    el("div", { className: "genre-chips-row" }, ...chips),
-    covers.length ? el("div", { className: "genre-covers" }, ...covers) : el("p", { className: "meta" }, "Noch nichts auf dieser Liste.")
-  );
+  box.replaceChildren(el("h3", {}, `Möchte ich lesen (${mine.length})`), el("div", { className: "genre-covers" }, ...wantCovers(mine, false)));
 }
 
 function showDetail(book, readOnly = false, preset = null) {
@@ -4987,6 +4959,13 @@ async function renderFriendShelves() {
     $("friend-year-label").textContent = `Gelesen ${year}`;
     $("friend-year-count").textContent = readIn(`${year}-01-01`, `${year}-12-31`).length;
   }
+
+  // Möchte-ich-lesen-Liste der Freundin
+  const theirWant = lib.filter(wantTest());
+  $("friend-want-title").textContent = `${nick}: Möchte ich lesen (${theirWant.length})`;
+  $("friend-want").replaceChildren(
+    ...(theirWant.length ? wantCovers(theirWant, true) : [el("p", { className: "meta" }, "Noch nichts auf dieser Liste.")])
+  );
 
   // Lieblingsbücher als Galerie
   try {
