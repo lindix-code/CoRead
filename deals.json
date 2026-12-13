@@ -1,4 +1,13 @@
 {
-  "updated": "2026-12-06",
-  "deals": []
+  "updated": "2026-12-13",
+  "deals": [
+    {
+      "shop": "Thalia",
+      "percent": 12,
+      "scope": "Medien & gebrauchte Bücher",
+      "until": "2026-12-14",
+      "code": "WEIHNACHTEN",
+      "url": "https://www.thalia.de/"
+    }
+  ]
 }
