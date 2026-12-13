@@ -4108,7 +4108,11 @@ $("bell").onclick = async () => {
   const events = [];
   if (me.events_seen_at) {
     const { data: news, error: newsError } = await sb.from("app_news").select("created_at, text").order("created_at", { ascending: false }).limit(8);
-    if (!newsError) for (const n of news || []) events.push({ at: n.created_at, text: n.text, go: null });
+    if (!newsError && news && news.length) {
+      // Nur die neueste Runde zeigen: Nachrichten, die höchstens eine Stunde älter sind als die neueste; ältere sind damit ersetzt
+      const cutoff = new Date(news[0].created_at).getTime() - 3600000;
+      for (const n of news) if (new Date(n.created_at).getTime() >= cutoff) events.push({ at: n.created_at, text: n.text, go: null });
+    }
   }
   if (friend && me.events_seen_at) {
     const [fav, cls, rec, prop] = await Promise.all([
