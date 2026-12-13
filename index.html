@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>BookClub</title>
-  <link rel="stylesheet" href="style.css?v=79">
+  <link rel="stylesheet" href="style.css?v=80">
   <link id="fav-link" rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=2">
   <link id="touch-link" rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=2">
   <link rel="manifest" href="manifest.webmanifest?v=3">
@@ -402,6 +402,19 @@
       </select>
       <button type="submit">Suchen</button>
     </form>
+    <button id="scan-start" class="btn secondary scan-start" type="button">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M7 8v8M10 8v8M14 8v8M17 8v8"/></svg>
+      ISBN scannen
+    </button>
+    <div id="scan-panel" class="scan-panel" hidden>
+      <div id="scan-view" class="scan-view"><video id="scan-video" playsinline muted></video></div>
+      <p id="scan-status" class="meta" role="status"></p>
+      <div class="actions">
+        <button id="scan-photo-btn" class="btn secondary" type="button">Stattdessen Foto aufnehmen</button>
+        <button id="scan-cancel" class="btn secondary" type="button">Abbrechen</button>
+      </div>
+      <input id="scan-photo" type="file" accept="image/*" capture="environment" hidden>
+    </div>
     <p id="add-status" role="status"></p>
     <div id="add-results" class="grid"></div>
   </dialog>
@@ -418,6 +431,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=78"></script>
+  <script src="app.js?v=79"></script>
 </body>
 </html>

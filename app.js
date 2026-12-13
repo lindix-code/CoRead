@@ -133,7 +133,29 @@ async function searchOpenLibrary(input, lang) {
   });
 }
 
+// Gescannte oder eingetippte ISBN: ohne Sprachfilter suchen (die ISBN ist eindeutig),
+// und wenn Google nichts kennt, noch bei Open Library nachsehen
+async function searchIsbn(input) {
+  const isbn = input.replace(/[-\s]/g, "");
+  let books = [];
+  let googleError = null;
+  try {
+    books = await searchGoogle(isbn, "");
+  } catch (err) {
+    googleError = err;
+  }
+  if (!books.length) {
+    try {
+      books = await searchOpenLibrary(isbn, "");
+    } catch (err) {
+      if (googleError) throw new Error(`Die Suche ist gerade nicht erreichbar (${googleError.message}; ${err.message}).`);
+    }
+  }
+  return books.map((b) => (b.isbn ? b : { ...b, isbn, cover: b.cover || openLibraryCover(isbn), fallbackCover: openLibraryCover(isbn) }));
+}
+
 async function searchBooks(input, lang) {
+  if (isIsbn(input.trim())) return searchIsbn(input.trim());
   try {
     const books = await searchGoogle(input, lang);
     // Bei Sprachfilter ohne Treffer: ohne Filter nochmal versuchen
@@ -971,6 +993,129 @@ $("add-form").onsubmit = async (event) => {
     $("add-status").textContent = err.message;
   }
 };
+
+// ---------- ISBN-Scan mit der Handykamera ----------
+
+// iPhone/Safari kann Barcodes nicht selbst lesen, daher wird bei Bedarf eine kleine Bibliothek nachgeladen
+const SCANNER_URL = "https://cdn.jsdelivr.net/npm/barcode-detector@3.2.6/dist/iife/ponyfill.js";
+const SCANNER_HASH = "sha384-SC+eeXw6D/wcY+7WXZ/FOrAewXC8KjstorLGl/wE/i/pnh5n3WzfaIuDyOHylAof";
+let scanLib = null;
+let scanStream = null;
+let scanRun = 0; // zählt hoch, sobald ein Scan beendet wird; ältere Durchläufe hören dann auf
+
+function loadScanner() {
+  if (!scanLib) {
+    scanLib = new Promise((resolve, reject) => {
+      const script = el("script", { src: SCANNER_URL, integrity: SCANNER_HASH, crossOrigin: "anonymous" });
+      script.onload = () => resolve(new window.BarcodeDetectionAPI.BarcodeDetector({ formats: ["ean_13"] }));
+      script.onerror = () => {
+        script.remove();
+        scanLib = null; // beim nächsten Versuch neu laden
+        reject(new Error("Der Scanner konnte nicht geladen werden."));
+      };
+      document.head.append(script);
+    });
+  }
+  return scanLib;
+}
+
+// Buch-Barcodes sind EAN-13 mit 978/979 vorne (der Preis-Barcode daneben wird so ignoriert)
+function bookIsbn(codes) {
+  const hit = codes.find((c) => /^97[89]\d{10}$/.test(c.rawValue));
+  return hit ? hit.rawValue : null;
+}
+
+function stopScan() {
+  scanRun++;
+  if (scanStream) scanStream.getTracks().forEach((track) => track.stop());
+  scanStream = null;
+  $("scan-video").srcObject = null;
+  $("scan-panel").hidden = true;
+  $("scan-start").hidden = false;
+}
+
+async function startScan() {
+  stopScan();
+  const run = scanRun;
+  $("scan-start").hidden = true;
+  $("scan-panel").hidden = false;
+  $("scan-view").hidden = false;
+  $("scan-status").textContent = "Kamera wird gestartet …";
+  $("add-status").textContent = "";
+  $("add-results").replaceChildren();
+  $("add-query").blur(); // Tastatur einklappen
+  try {
+    const detectorReady = loadScanner();
+    detectorReady.catch(() => {}); // Fehler wird unten beim await behandelt
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false,
+    });
+    if (run !== scanRun) return stream.getTracks().forEach((track) => track.stop());
+    scanStream = stream;
+    const video = $("scan-video");
+    video.srcObject = stream;
+    await video.play();
+    const detector = await detectorReady;
+    if (run !== scanRun) return;
+    $("scan-status").textContent = "Halte den Barcode auf der Buchrückseite in den Rahmen.";
+    while (run === scanRun) {
+      const isbn = bookIsbn(await detector.detect(video));
+      if (run !== scanRun) return;
+      if (isbn) return finishScan(isbn);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+  } catch (err) {
+    if (run !== scanRun) return;
+    if (scanStream) scanStream.getTracks().forEach((track) => track.stop());
+    scanStream = null;
+    $("scan-view").hidden = true;
+    $("scan-status").textContent =
+      err.name === "NotAllowedError"
+        ? "Kein Zugriff auf die Kamera. Erlaube ihn in den Einstellungen oder nimm ein Foto vom Barcode auf."
+        : "Die Live-Kamera klappt gerade nicht. Nimm ein Foto vom Barcode auf oder tippe die ISBN oben ein.";
+  }
+}
+
+async function scanFromPhoto(file) {
+  const run = scanRun;
+  $("scan-status").textContent = "Foto wird gelesen …";
+  try {
+    const detector = await loadScanner();
+    const isbn = bookIsbn(await detector.detect(file));
+    if (run !== scanRun) return;
+    if (isbn) return finishScan(isbn);
+    $("scan-status").textContent = "Keinen ISBN-Barcode erkannt. Versuch es näher, gerade und mit mehr Licht.";
+  } catch (err) {
+    if (run === scanRun) $("scan-status").textContent = "Das Foto konnte nicht gelesen werden.";
+  }
+}
+
+async function finishScan(isbn) {
+  stopScan();
+  if (navigator.vibrate) navigator.vibrate(80);
+  $("add-query").value = isbn;
+  await $("add-form").onsubmit(new Event("submit", { cancelable: true }));
+  if (!$("add-dialog").open || $("add-query").value !== isbn) return;
+  const cards = $("add-results").children;
+  if (!cards.length && $("add-status").textContent === "Keine Treffer.") {
+    $("add-status").textContent = `Zur ISBN ${isbn} wurde nichts gefunden. Suche stattdessen nach Titel oder Autor:in.`;
+  }
+  // Genau ein Treffer in der Bibliothek: direkt das Buch öffnen
+  if (cards.length === 1 && !addKind) cards[0].click();
+}
+
+$("scan-start").onclick = startScan;
+$("scan-cancel").onclick = stopScan;
+$("scan-photo-btn").onclick = () => $("scan-photo").click();
+$("scan-photo").onchange = (event) => {
+  const file = event.target.files[0];
+  event.target.value = ""; // dasselbe Foto darf erneut gewählt werden
+  if (file) scanFromPhoto(file);
+};
+$("add-dialog").addEventListener("close", stopScan);
+$("add-form").addEventListener("submit", stopScan);
+document.addEventListener("visibilitychange", () => { if (document.hidden && scanStream) stopScan(); });
 
 $("lib-sort").onchange = (event) => {
   libSort = event.target.value;

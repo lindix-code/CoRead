@@ -313,6 +313,13 @@ header { flex-wrap: wrap; gap: 4px; }
 }
 #add-title { margin: 0 32px 0 0; font-size: 1.15rem; }
 
+/* ISBN-Scan */
+.scan-start { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: 8px; }
+.scan-panel { margin-top: 8px; }
+.scan-view { position: relative; overflow: hidden; border-radius: 12px; background: #000; aspect-ratio: 4 / 3; max-height: 45vh; margin: 0 auto; }
+.scan-view video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.scan-view::after { content: ""; position: absolute; left: 10%; right: 10%; top: 32%; bottom: 32%; border: 3px solid var(--accent); border-radius: 10px; pointer-events: none; }
+
 .sort-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 0.9rem; color: var(--text2); }
 .sort-row select {
   padding: 6px 8px;

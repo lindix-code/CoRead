@@ -37,7 +37,7 @@ Kein Zugriff auf Thalia/Hugendubel (keine öffentliche API, Scraping verstößt 
 - [x] 4. Bibliothek (inkl. Einsicht in die der anderen)
 - [ ] 5. Bewertungen (Sterne sind drin) und Kommentare (Tabelle fertig, Oberfläche fehlt)
 - [ ] 6. Top-Listen
-- [ ] 7. Optional: ISBN-Barcode-Scan mit der Handykamera
+- [x] 7. ISBN-Barcode-Scan mit der Handykamera (beim Hinzufügen eines Buchs)
 - [x] Pinnwand: Blogeinträge mit Fotos und optionalem Buch
 - [x] 8. Automatischer Aufruf zweimal pro Woche (GitHub Action), damit das kostenlose Supabase-Projekt nicht pausiert
 - [x] Glöckchen mit Zähler für neue Pinnwand-Beiträge der anderen (Migration 009)
