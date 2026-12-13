@@ -1100,35 +1100,55 @@ function renderGenreManage() {
   box.replaceChildren(auto, ...rows, msg);
 }
 
-// Startseite: ein Genre wählen, darunter die passenden Cover zum Wischen
-let homeGenre = null;
-function renderHomeGenres() {
+// Startseite: Liste "Möchte ich lesen", wahlweise meine oder die der Freundin, als wischbare Cover
+let homeWantView = "mine";
+let homeFriendWant = null; // { at, books }
+function wantTest() {
+  return LISTS.find(([key]) => key === "want")[2];
+}
+async function renderHomeWant() {
   const box = $("home-genres");
   if (!box) return;
-  const counts = genreCounts(myLibrary);
-  if (!counts.length) {
+  try { homeWantView = localStorage.getItem("coread-home-want") || homeWantView; } catch (e) {}
+  const mine = myLibrary.filter(wantTest());
+  if (homeWantView === "friend" && !friend) homeWantView = "mine";
+  let theirs = null;
+  if (friend) {
+    if (!homeFriendWant || Date.now() - homeFriendWant.at > 120000) {
+      try {
+        homeFriendWant = { at: Date.now(), books: (await fetchLibrary(friend.id)).filter(wantTest()) };
+      } catch (e) {
+        homeFriendWant = homeFriendWant || { at: Date.now(), books: [] };
+      }
+    }
+    theirs = homeFriendWant.books;
+  }
+  if (!mine.length && !(theirs && theirs.length)) {
     box.hidden = true;
     return;
   }
-  try { homeGenre = homeGenre || localStorage.getItem("coread-home-genre"); } catch (e) {}
-  if (!counts.some(([g]) => g === homeGenre)) homeGenre = counts[0][0];
-  const chips = counts.map(([g, n]) => {
-    const c = el("button", { className: "chip toggle" + (g === homeGenre ? " on" : ""), type: "button" }, `${g} (${n})`);
-    c.onclick = () => {
-      homeGenre = g;
-      try { localStorage.setItem("coread-home-genre", g); } catch (e) {}
-      renderHomeGenres();
-    };
-    return c;
-  });
-  const books = myLibrary.filter((b) => (b.entry.genres || []).includes(homeGenre));
+  const pick = (view) => {
+    homeWantView = view;
+    try { localStorage.setItem("coread-home-want", view); } catch (e) {}
+    renderHomeWant();
+  };
+  const chips = [
+    el("button", { className: "chip toggle" + (homeWantView === "mine" ? " on" : ""), type: "button", onclick: () => pick("mine") }, `Meine (${mine.length})`),
+  ];
+  if (theirs) chips.push(el("button", { className: "chip toggle" + (homeWantView === "friend" ? " on" : ""), type: "button", onclick: () => pick("friend") }, `${friendNick} (${theirs.length})`));
+  const friendView = homeWantView === "friend" && theirs;
+  const books = friendView ? theirs : mine;
   const covers = books.map((b) => {
     const btn = el("button", { className: "genre-cover", type: "button", title: b.title }, coverElement(b));
-    btn.onclick = () => showDetail(b, false);
+    btn.onclick = () => showDetail(b, !!friendView);
     return btn;
   });
   box.hidden = false;
-  box.replaceChildren(el("h3", {}, "Nach Genre"), el("div", { className: "genre-chips-row" }, ...chips), el("div", { className: "genre-covers" }, ...covers));
+  box.replaceChildren(
+    el("h3", {}, "Möchte ich lesen"),
+    el("div", { className: "genre-chips-row" }, ...chips),
+    covers.length ? el("div", { className: "genre-covers" }, ...covers) : el("p", { className: "meta" }, "Noch nichts auf dieser Liste.")
+  );
 }
 
 function showDetail(book, readOnly = false, preset = null) {
@@ -2351,7 +2371,7 @@ function renderHome() {
   renderYearOverview(); // liegt im Bookjournal, bleibt nach Änderungen aktuell
 
   $("stack-count").textContent = stackBooks().length;
-  renderHomeGenres();
+  renderHomeWant();
   renderGenreManage();
   renderRecs();
   refreshRecs();
