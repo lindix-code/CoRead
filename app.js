@@ -471,7 +471,9 @@ function coverCandidates(book) {
     if (isbn.length === 13) add(`https://cover.ekz.de/${isbn}.jpg`); // Büchereien-Dienst, viele deutsche Titel
     add(olCover(isbn, "L"));
     const i10 = isbn10Of(isbn);
-    if (i10) add(`https://images-na.ssl-images-amazon.com/images/P/${i10}.01.LZZZZZZZ.jpg`); // liefert ein Mini-Bild, wenn es keins gibt (wird übersprungen)
+    if (isbn.length === 13) add(`https://pictures.abebooks.com/isbn/${isbn}-us-300.jpg`); // AbeBooks, viele englische Ausgaben
+    if (i10) add(`https://images-na.ssl-images-amazon.com/images/P/${i10}.01.LZZZZZZZ.jpg`); // Amazon; liefert ein Mini-Bild, wenn es keins gibt (wird übersprungen)
+    if (i10) add(`https://images-eu.ssl-images-amazon.com/images/P/${i10}.03.LZZZZZZZ.jpg`);
     add(olCover(isbn, "M"));
   }
   add(book.fallbackCover);
@@ -519,6 +521,25 @@ function findCoverOnline(book) {
           if (doc) {
             const u = `https://covers.openlibrary.org/b/id/${doc.cover_i}-L.jpg`;
             if (!(await looksBlank(u))) url = u;
+          }
+        }
+      } catch (e) {}
+    }
+    if (!url) {
+      // Apple Books: echte Cover, kostenlos und ohne Schlüssel
+      try {
+        const q = isbn ? `https://itunes.apple.com/lookup?isbn=${isbn}&entity=ebook&country=de` : null;
+        const tries = [q, `https://itunes.apple.com/search?${new URLSearchParams({ term: `${title} ${author}`, media: "ebook", entity: "ebook", country: "de", limit: "10" })}`].filter(Boolean);
+        for (const t of tries) {
+          const res = await fetch(t);
+          if (!res.ok) continue;
+          const hit = ((await res.json()).results || []).find((r) => r.artworkUrl100 && (t === q || nameScore(title, r.trackName || "") >= 0.8));
+          if (hit) {
+            const u = hit.artworkUrl100.replace(/\d+x\d+bb/, "600x600bb");
+            if (!(await looksBlank(u, true))) {
+              url = u;
+              break;
+            }
           }
         }
       } catch (e) {}
@@ -596,7 +617,28 @@ async function looksBlank(url, trusted) {
   if (trusted) return false; // selbst gewähltes Cover nicht anzweifeln
   const ratio = size.w / size.h;
   if (ratio > 0.95 || ratio < 0.4) return true;
+  // Deutsche und weitere Anbieter liefern bei unbekannter ISBN ebenfalls immer dasselbe Ersatzbild ("leider kein Bild vorhanden")
+  if (/(portal\.dnb\.de|cover\.ekz\.de|pictures\.abebooks\.com|ssl-images-amazon\.com)/.test(url)) {
+    const fake = url.replace(/\d{13}/, "9780000000002").replace(/\/P\/\d{9}[\dX]/, "/P/0000000000");
+    if (fake !== url) {
+      const ph = await imgSize(fake);
+      if (ph && ph.w === size.w && ph.h === size.h) return true;
+    }
+  }
   if (/^https?:\/\/(books|www)\.google\./.test(url)) {
+    // Größen, die bei mehreren verschiedenen Büchern vorkommen, sind der Google-Platzhalter (wird auf dem Gerät gemerkt)
+    const idm = url.match(/[?&]id=([^&]+)/);
+    if (idm) {
+      try {
+        const key = size.w + "x" + size.h + (/zoom=2/.test(url) ? "z2" : "z1");
+        const all = JSON.parse(localStorage.getItem("coread-gsizes")) || {};
+        const ids = all[key] || [];
+        if (!ids.includes(idm[1])) ids.push(idm[1]);
+        all[key] = ids.slice(0, 8);
+        localStorage.setItem("coread-gsizes", JSON.stringify(all));
+        if (ids.length >= 4) return true;
+      } catch (e) {}
+    }
     // Die große Fassung (zoom=2) fehlt bei manchen Büchern und wird dann durch "image not available" ersetzt:
     // dann passt das Seitenverhältnis nicht zur kleinen Fassung
     if (/zoom=2/.test(url)) {
@@ -630,6 +672,17 @@ async function coverChoices(book) {
     } catch (e) {}
   };
   const isbn = (book.isbn || "").replace(/[^0-9Xx]/g, "");
+  // Apple Books: echte Cover zu Titel und Autorin
+  try {
+    const res = await fetch(`https://itunes.apple.com/search?${new URLSearchParams({ term: `${title} ${author}`.trim(), media: "ebook", entity: "ebook", country: "de", limit: "15" })}`);
+    if (res.ok) {
+      for (const r of (await res.json()).results || []) {
+        if (r.artworkUrl100 && nameScore(title, r.trackName || "") >= 0.6) add(r.artworkUrl100.replace(/\d+x\d+bb/, "600x600bb"));
+      }
+    }
+  } catch (e) {}
+  // Quellen zur ISBN dieser Ausgabe (AbeBooks, Amazon, DNB …)
+  for (const u of coverCandidates({ ...book, cover: null, fallbackCover: null })) add(u);
   if (isbn) await tryOl(new URLSearchParams({ isbn, limit: "5", fields: "title,cover_i" }));
   const p = new URLSearchParams({ title, limit: "20", fields: "title,cover_i" });
   if (author) p.set("author", author);
@@ -883,7 +936,8 @@ function showDetail(book, readOnly = false, preset = null) {
   const description = el("p", { className: "description" });
   description.textContent = tmp.textContent || "Keine Beschreibung vorhanden.";
 
-  const content = el("div", { className: "detail" }, top, description);
+  const coverTools = el("div", { className: "cover-tools" });
+  const content = el("div", { className: "detail" }, top, coverTools, description);
 
   if (readOnly) {
     const line = entryLine(book);
@@ -1018,7 +1072,7 @@ function showDetail(book, readOnly = false, preset = null) {
         choices.append(img);
       }
     };
-    coverSlot.append(el("div", { className: "cover-actions" }, uploadBtn, findBtn, resetBtn, fileInput), coverMsg, choices);
+    coverTools.append(el("div", { className: "cover-actions" }, uploadBtn, findBtn, resetBtn, fileInput), coverMsg, choices);
 
     // Eigener Titel (nur für dein Regal; leer = Originaltitel)
     const origTitle = book.originalTitle || book.title;

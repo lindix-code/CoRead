@@ -277,7 +277,9 @@ header { flex-wrap: wrap; gap: 4px; }
 
 /* Cover-Upload im Detailfenster */
 .cover-slot { width: 110px; flex-shrink: 0; }
-.cover-actions { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.cover-tools { margin-top: 10px; }
+.cover-actions { display: flex; flex-direction: row; gap: 6px; }
+.cover-actions .btn { flex: 1; min-width: 0; white-space: normal; line-height: 1.15; }
 .btn.small { padding: 6px 8px; font-size: 0.8rem; }
 
 /* Suche in der Bibliothek */
@@ -1263,5 +1265,5 @@ header { padding-top: calc(8px + env(safe-area-inset-top)); min-height: calc(52p
 .pslide-since { font-size: 0.75rem; margin-top: 4px; font-weight: 600; color: var(--text2); }
 
 /* Cover aussuchen */
-.cover-choices { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.cover-choices img { width: 64px; height: 96px; object-fit: cover; border-radius: 4px; cursor: pointer; background: var(--surface2, #0001); }
+.cover-choices { display: flex; flex-wrap: nowrap; gap: 8px; margin-top: 8px; overflow-x: auto; padding-bottom: 6px; -webkit-overflow-scrolling: touch; }
+.cover-choices img { flex: 0 0 auto; width: 80px; height: 120px; object-fit: cover; border-radius: 4px; cursor: pointer; background: var(--surface2, #0001); }
