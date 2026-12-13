@@ -1744,9 +1744,9 @@ function stackBooks() {
 
 
 // Bücher, die im angegebenen Jahr beendet wurden (neueste zuerst)
-function booksReadIn(year) {
-  if (year === "none") return myLibrary.filter((b) => b.entry.status === "read" && !b.entry.finishedAt);
-  return myLibrary
+function booksReadIn(year, lib = myLibrary) {
+  if (year === "none") return lib.filter((b) => b.entry.status === "read" && !b.entry.finishedAt);
+  return lib
     .filter((b) => b.entry.status === "read" && b.entry.finishedAt && b.entry.finishedAt.startsWith(year))
     .sort((a, b) => b.entry.finishedAt.localeCompare(a.entry.finishedAt));
 }
@@ -1772,10 +1772,10 @@ function readingPeriod(entry) {
 let overviewYear = String(new Date().getFullYear());
 
 // Jahre für den Filter: die letzten vier plus alle Jahre mit Einträgen
-function overviewYears() {
+function overviewYears(lib = myLibrary) {
   const current = new Date().getFullYear();
   const years = new Set([0, 1, 2, 3].map((i) => String(current - i)));
-  for (const b of myLibrary) {
+  for (const b of lib) {
     if (b.entry.status === "read" && b.entry.finishedAt) years.add(b.entry.finishedAt.slice(0, 4));
   }
   const list = [...years].sort().reverse();
@@ -1784,18 +1784,52 @@ function overviewYears() {
 
 const yearLabel = (year) => (year === "none" ? "Ohne Datum" : year);
 
-function renderYearOverview() {
+// Bookjournal: das eigene oder das der Freundin (aus deren Bibliothek, nur zum Ansehen)
+let journalView = "mine";
+try {
+  if (localStorage.getItem("coread-journal-view") === "friend") journalView = "friend";
+} catch (e) {}
+let journalFriendLib = null; // wird beim Öffnen des Journals frisch geladen
+let journalSeq = 0;
+
+async function renderYearOverview() {
   const box = $("year-overview");
   box.hidden = false; // Jahreslisten bleiben immer sichtbar
+  const seq = ++journalSeq;
+
+  // Umschalter: nur wenn eine Freundin verbunden ist
+  const sw = $("journal-switch");
+  sw.hidden = !friend;
+  if (!friend) journalView = "mine";
+  $("journal-mine").className = journalView === "mine" ? "btn" : "btn secondary";
+  $("journal-friend").className = journalView === "friend" ? "btn" : "btn secondary";
+  $("journal-friend").textContent = `${friendNick}s Journal`;
+  $("journal-title").textContent = journalView === "friend" ? `Bookjournal von ${friendNick}` : "Bookjournal";
+
+  let lib = myLibrary;
+  const readOnly = journalView === "friend";
+  if (readOnly) {
+    if (!journalFriendLib) {
+      box.replaceChildren(el("p", { className: "meta" }, "Lade …"));
+      try {
+        journalFriendLib = await fetchLibrary(friend.id);
+      } catch (err) {
+        box.replaceChildren(el("p", { className: "meta" }, "Konnte das Journal nicht laden."));
+        return;
+      }
+      if (seq !== journalSeq) return; // inzwischen wurde neu gezeichnet
+    }
+    lib = journalFriendLib;
+  }
 
   const filter = el(
     "div",
     { className: "actions subtabs" },
-    ...overviewYears().map((year) => {
+    ...overviewYears(lib).map((year) => {
       const chip = el(
         "button",
         { className: year === overviewYear ? "btn" : "btn secondary", type: "button" },
-        `${yearLabel(year)} (${booksReadIn(year).length})`
+        `${yearLabel(year)} (${booksReadIn(year, lib).length})`
       );
       chip.onclick = () => {
         overviewYear = year;
@@ -1805,7 +1839,7 @@ function renderYearOverview() {
     })
   );
 
-  const books = booksReadIn(overviewYear);
+  const books = booksReadIn(overviewYear, lib);
   if (!books.length) {
     box.replaceChildren(
       filter,
@@ -1825,7 +1859,7 @@ function renderYearOverview() {
       book.entry.rating ? el("div", { className: "meta" }, "★".repeat(book.entry.rating)) : ""
     );
     row.append(cover, info, audioBadge(book));
-    row.onclick = () => showDetail(book);
+    row.onclick = () => showDetail(book, readOnly);
     return row;
   });
   box.replaceChildren(
@@ -1833,6 +1867,17 @@ function renderYearOverview() {
     ...rows
   );
 }
+
+function setJournalView(view) {
+  journalView = view;
+  journalFriendLib = null; // beim Wechsel frisch laden
+  try {
+    localStorage.setItem("coread-journal-view", view);
+  } catch (e) {}
+  renderYearOverview();
+}
+$("journal-mine").onclick = () => setJournalView("mine");
+$("journal-friend").onclick = () => setJournalView("friend");
 
 $("tile-shelf").onclick = () => {
   libView = "mine";
@@ -3530,7 +3575,10 @@ function showTab(name) {
   }
   window.scrollTo(0, 0);
   if (name === "library") renderLibrary();
-  if (name === "journal") renderYearOverview();
+  if (name === "journal") {
+    journalFriendLib = null; // Zazas Einträge beim Öffnen neu laden
+    renderYearOverview();
+  }
   if (name === "home") renderHome();
   if (name === "profile") renderProfile();
   if (name === "settings") renderSettings();
