@@ -610,13 +610,26 @@ function imgSize(url) {
   imgSizeCache.set(url, p);
   return p;
 }
-async function looksBlank(url, trusted) {
+async function looksBlank(url, trusted, bookId) {
   const size = await imgSize(url);
   if (!size) return true;
   if (size.w < 60 || size.h < 80) return true;
   if (trusted) return false; // selbst gewähltes Cover nicht anzweifeln
   const ratio = size.w / size.h;
   if (ratio > 0.95 || ratio < 0.4) return true;
+  // Gleiche Größe bei mehreren verschiedenen Büchern vom selben Anbieter = Ersatzbild ("leider kein aktuelles Bild vorhanden")
+  if (bookId && !/(openlibrary\.org|mzstatic\.com|google\.)/.test(url)) {
+    try {
+      const host = new URL(url).hostname;
+      const key = host + "|" + size.w + "x" + size.h;
+      const all = JSON.parse(localStorage.getItem("coread-psizes")) || {};
+      const ids = all[key] || [];
+      if (!ids.includes(bookId)) ids.push(bookId);
+      all[key] = ids.slice(0, 8);
+      localStorage.setItem("coread-psizes", JSON.stringify(all));
+      if (ids.length >= 4) return true;
+    } catch (e) {}
+  }
   // Deutsche und weitere Anbieter liefern bei unbekannter ISBN ebenfalls immer dasselbe Ersatzbild ("leider kein Bild vorhanden")
   if (/(portal\.dnb\.de|cover\.ekz\.de|pictures\.abebooks\.com|ssl-images-amazon\.com)/.test(url)) {
     const fake = url.replace(/\d{13}/, "9780000000002").replace(/\/P\/\d{9}[\dX]/, "/P/0000000000");
@@ -746,10 +759,25 @@ function coverElement(book) {
   };
   img.onerror = advance;
   // Manche Anbieter liefern statt eines Fehlers ein winziges Ersatzbild
+  let upgraded = false;
   img.onload = async () => {
     const src = img.currentSrc || img.src;
     const trusted = !!(book.entry && book.entry.customCover && src === book.entry.customCover);
-    if (await looksBlank(src, trusted)) advance();
+    if (await looksBlank(src, trusted, book.id)) return advance();
+    // Ist das Bild klein (wirkt pixelig), im Hintergrund nach einer größeren Fassung suchen
+    if (!trusted && !upgraded && img.naturalWidth < 260) {
+      upgraded = true;
+      let best = { w: img.naturalWidth, url: null };
+      const rest = list.slice(next);
+      const online = await findCoverOnline(book);
+      if (online && !rest.includes(online) && online !== src) rest.push(online);
+      for (const u of rest.slice(0, 8)) {
+        if (u === src) continue;
+        const sz = await imgSize(u);
+        if (sz && sz.w > best.w * 1.3 && !(await looksBlank(u, false, book.id))) best = { w: sz.w, url: u };
+      }
+      if (best.url && img.isConnected !== false) img.src = best.url;
+    }
   };
   advance();
   return img;
