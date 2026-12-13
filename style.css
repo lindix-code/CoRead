@@ -1241,3 +1241,8 @@ html, body { overscroll-behavior-y: none; }
 .hero.compact .progress-input { flex-wrap: wrap; gap: 6px; }
 .hero.compact .progress-input input { min-width: 0; }
 .hero.compact .progress-input .pages-total { width: auto; flex: 1 1 110px; }
+
+/* Kopfzeilen-Farbe reicht bis zum oberen Bildschirmrand (Uhrzeit, Akku) */
+html { background: var(--primary); }
+body { min-height: 100dvh; }
+header { padding-top: calc(8px + env(safe-area-inset-top)); min-height: calc(52px + env(safe-area-inset-top)); }
