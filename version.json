@@ -1,4 +1,4 @@
 {
-  "build": 98,
-  "notes": "Neu: Cover werden jetzt zuverlässiger gefunden. Mit „Cover suchen“ im Buch kannst du außerdem ein anderes Cover auswählen."
+  "build": 100,
+  "notes": "Fehler behoben: Cover von Kinderbüchern werden jetzt wieder angezeigt."
 }
