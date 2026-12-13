@@ -269,8 +269,7 @@ async function saveEntry(book, entry) {
   if (entry.ebook !== undefined) extra.ebook = !!entry.ebook;
   if (entry.genres !== undefined) extra.genres = entry.genres || [];
 
-  const { error } = await sb.from("library_entries").upsert(
-    {
+  const row = {
       ...extra,
       user_id: me.id,
       book_id: book.id,
@@ -282,9 +281,13 @@ async function saveEntry(book, entry) {
       finished_at: entry.finishedAt,
       progress_page: entry.progress,
       rating: entry.rating,
-    },
-    { onConflict: "user_id,book_id" }
-  );
+  };
+  let { error } = await sb.from("library_entries").upsert(row, { onConflict: "user_id,book_id" });
+  if (error && /genres/.test(error.message || "")) {
+    // Migration für Genres noch nicht gelaufen: ohne Genres speichern
+    delete row.genres;
+    ({ error } = await sb.from("library_entries").upsert(row, { onConflict: "user_id,book_id" }));
+  }
   if (error) throw error;
 }
 
@@ -938,6 +941,119 @@ function makeDateField(iso) {
 }
 
 // preset: Vorbelegung für neue Einträge (kommt vom "+"-Button der jeweiligen Liste)
+// ---------- Genres ----------
+
+const DEFAULT_GENRES = ["Krimi", "Thriller", "Fantasy", "Science-Fiction", "Liebesroman", "Historischer Roman", "Roman", "Klassiker", "Horror", "Biografie", "Ratgeber", "Sachbuch", "Humor"];
+
+// Kategorien aus der Buchsuche (meist englisch) in unsere Genre-Namen übersetzen
+function suggestGenres(book) {
+  const text = (book.categories || []).join(" ").toLowerCase();
+  const found = [];
+  const add = (re, name) => { if (re.test(text) && !found.includes(name)) found.push(name); };
+  add(/thriller|suspense|spannung/, "Thriller");
+  add(/mystery|crime|detective|krimi|kriminal/, "Krimi");
+  add(/fantasy/, "Fantasy");
+  add(/science fiction|sci-fi/, "Science-Fiction");
+  add(/romance|liebe/, "Liebesroman");
+  add(/historical|historisch/, "Historischer Roman");
+  add(/horror/, "Horror");
+  add(/biograph|memoir|autobio/, "Biografie");
+  add(/self-help|ratgeber|psychology|selbsthilfe/, "Ratgeber");
+  add(/classic|klassiker/, "Klassiker");
+  add(/humor|comedy|comic fiction/, "Humor");
+  if (!found.length) add(/fiction|novel|roman|literary|literatur/, "Roman");
+  return found.slice(0, 3);
+}
+
+// Genres der eigenen Bibliothek mit Anzahl, häufigste zuerst
+function genreCounts(lib) {
+  const counts = new Map();
+  for (const b of lib) for (const g of (b.entry && b.entry.genres) || []) counts.set(g, (counts.get(g) || 0) + 1);
+  return [...counts.entries()].sort((a, b) => b[1] - a[1] || collator.compare(a[0], b[0]));
+}
+
+// Genre in allen eigenen Einträgen umbenennen (auch zum Zusammenlegen) oder löschen (newName = null)
+async function changeGenre(oldName, newName) {
+  const todo = myLibrary.filter((b) => (b.entry.genres || []).includes(oldName));
+  for (const b of todo) {
+    const next = [];
+    for (const g of b.entry.genres) {
+      const mapped = g === oldName ? newName : g;
+      if (mapped && !next.includes(mapped)) next.push(mapped);
+    }
+    const { error } = await sb.from("library_entries").update({ genres: next }).eq("user_id", me.id).eq("book_id", b.id);
+    if (error) throw error;
+  }
+  await reloadMyLibrary();
+  renderLibrary();
+  renderHome();
+}
+
+function renderGenreManage() {
+  const box = $("genre-manage");
+  if (!box) return;
+  const counts = genreCounts(myLibrary);
+  if (!counts.length) {
+    box.replaceChildren(el("p", { className: "meta" }, "Noch keine Genres. Du vergibst sie im Fenster eines Buchs."));
+    return;
+  }
+  const msg = el("p", { className: "meta", role: "status" });
+  const rows = counts.map(([name, n]) => {
+    const ren = el("button", { className: "btn secondary small", type: "button" }, "Umbenennen");
+    ren.onclick = async () => {
+      const next = (prompt(`Neuer Name für „${name}“. Gibt es den Namen schon, werden beide zusammengelegt.`, name) || "").trim();
+      if (!next || next === name) return;
+      try {
+        await changeGenre(name, next.slice(0, 40));
+      } catch (err) {
+        msg.textContent = "Hat nicht geklappt: " + err.message;
+      }
+    };
+    const del = el("button", { className: "btn secondary small", type: "button" }, "Löschen");
+    del.onclick = async () => {
+      if (!confirm(`Genre „${name}“ bei ${n} ${n === 1 ? "Buch" : "Büchern"} entfernen? Die Bücher bleiben erhalten.`)) return;
+      try {
+        await changeGenre(name, null);
+      } catch (err) {
+        msg.textContent = "Hat nicht geklappt: " + err.message;
+      }
+    };
+    return el("div", { className: "genre-row" }, el("span", { className: "genre-name" }, `${name} (${n})`), ren, del);
+  });
+  box.replaceChildren(...rows, msg);
+}
+
+// Startseite: ein Genre wählen, darunter die passenden Cover zum Wischen
+let homeGenre = null;
+function renderHomeGenres() {
+  const box = $("home-genres");
+  if (!box) return;
+  const counts = genreCounts(myLibrary);
+  if (!counts.length) {
+    box.hidden = true;
+    return;
+  }
+  try { homeGenre = homeGenre || localStorage.getItem("coread-home-genre"); } catch (e) {}
+  if (!counts.some(([g]) => g === homeGenre)) homeGenre = counts[0][0];
+  const chips = counts.map(([g, n]) => {
+    const c = el("button", { className: "chip toggle" + (g === homeGenre ? " on" : ""), type: "button" }, `${g} (${n})`);
+    c.onclick = () => {
+      homeGenre = g;
+      try { localStorage.setItem("coread-home-genre", g); } catch (e) {}
+      renderHomeGenres();
+    };
+    return c;
+  });
+  const books = myLibrary.filter((b) => (b.entry.genres || []).includes(homeGenre));
+  const covers = books.map((b) => {
+    const btn = el("button", { className: "genre-cover", type: "button", title: b.title }, coverElement(b));
+    btn.onclick = () => showDetail(b, false);
+    return btn;
+  });
+  box.hidden = false;
+  box.replaceChildren(el("h3", {}, "Nach Genre"), el("div", { className: "genre-chips-row" }, ...chips), el("div", { className: "genre-covers" }, ...covers));
+}
+
 function showDetail(book, readOnly = false, preset = null) {
   // Falls das Buch schon in meiner Bibliothek ist, den gespeicherten Stand zeigen
   const mine = myLibrary.find((b) => b.id === book.id);
@@ -1127,6 +1243,39 @@ function showDetail(book, readOnly = false, preset = null) {
       return t && t !== origTitle ? t : null;
     };
 
+    // Genres: Vorschläge aus der Buchsuche, eigene Genres und neue; bei neuen Büchern sofort übernommen
+    const selGenres = new Set(entry ? entry.genres || [] : suggestGenres(book));
+    const genreBox = el("div", { className: "chips genre-chips" });
+    const drawGenres = () => {
+      const names = [...new Set([...selGenres, ...suggestGenres(book), ...genreCounts(myLibrary).map(([g]) => g), ...DEFAULT_GENRES])];
+      genreBox.replaceChildren(
+        ...names.map((g) => {
+          const c = el("button", { className: "chip toggle" + (selGenres.has(g) ? " on" : ""), type: "button" }, g);
+          c.onclick = () => {
+            if (selGenres.has(g)) selGenres.delete(g);
+            else selGenres.add(g);
+            quickSave.hidden = false;
+            drawGenres();
+          };
+          return c;
+        })
+      );
+    };
+    const newGenre = el("input", { type: "text", maxLength: 40, placeholder: "Neues Genre" });
+    const addGenre = el("button", { className: "btn secondary small", type: "button" }, "Hinzufügen");
+    const submitGenre = () => {
+      const g = newGenre.value.trim();
+      if (!g) return;
+      selGenres.add(g);
+      newGenre.value = "";
+      quickSave.hidden = false;
+      drawGenres();
+    };
+    addGenre.onclick = submitGenre;
+    newGenre.onkeydown = (ev) => { if (ev.key === "Enter") { ev.preventDefault(); submitGenre(); } };
+    drawGenres();
+    const genreField = el("div", { className: "field" }, "Genres", genreBox, el("div", { className: "genre-new" }, newGenre, addGenre));
+
     const saveBtn = el("button", { className: "btn", type: "button" }, entry ? "Speichern" : "Zur Bibliothek");
     const msg = el("p", { role: "status", className: "meta" });
 
@@ -1171,6 +1320,7 @@ function showDetail(book, readOnly = false, preset = null) {
           owned,
           audiobook: $("f-audio").checked,
           ebook: $("f-ebook").checked,
+          genres: [...selGenres],
           startedAt,
           finishedAt,
           customCover,
@@ -1215,7 +1365,7 @@ function showDetail(book, readOnly = false, preset = null) {
       };
       actions.append(removeBtn);
     }
-    content.append(titleField, statusField, startedField, finishedField, ownedField, audioField, ebookField, progressField, pagesField, chaptersField, ratingField, actions, msg, quickSave);
+    content.append(titleField, statusField, startedField, finishedField, ownedField, audioField, ebookField, genreField, progressField, pagesField, chaptersField, ratingField, actions, msg, quickSave);
   }
 
   $("detail-content").replaceChildren(content);
@@ -1259,6 +1409,7 @@ let libBooks = [];
 let libReadOnly = false;
 let libQuery = "";
 let libSort = "added";
+let libGenre = "";
 
 function normalize(text) {
   return String(text || "")
@@ -1311,10 +1462,27 @@ function renderLists(books, readOnly) {
   libBooks = books;
   libReadOnly = readOnly;
   $("lib-add").hidden = readOnly; // bei der Bibliothek der Freundin nicht hinzufügen
-  const searching = normalize(libQuery).trim() !== "";
+  const searching = normalize(libQuery).trim() !== "" || libGenre !== "";
+
+  // Genre-Auswahl mit Anzahl; "Ohne Genre" zeigt, was noch zugeordnet werden muss
+  const gSel = $("lib-genre");
+  const gCounts = genreCounts(books);
+  const noGenre = books.filter((b) => !(b.entry.genres || []).length).length;
+  if (libGenre && libGenre !== "__none" && !gCounts.some(([g]) => g === libGenre)) libGenre = "";
+  gSel.replaceChildren(
+    el("option", { value: "" }, "Alle Genres"),
+    ...gCounts.map(([g, n]) => el("option", { value: g }, `${g} (${n})`)),
+    el("option", { value: "__none" }, `Ohne Genre (${noGenre})`)
+  );
+  gSel.value = libGenre;
+  gSel.onchange = () => {
+    libGenre = gSel.value;
+    renderLists(libBooks, libReadOnly);
+  };
+  const matchesGenre = (b) => !libGenre || (libGenre === "__none" ? !(b.entry.genres || []).length : (b.entry.genres || []).includes(libGenre));
 
   const buttons = LISTS.map(([key, label, test]) => {
-    const count = books.filter(test).filter(matchesQuery).length;
+    const count = books.filter(test).filter(matchesQuery).filter(matchesGenre).length;
     const btn = el(
       "button",
       { className: key === libList ? "btn" : "btn secondary", type: "button" },
@@ -1329,7 +1497,7 @@ function renderLists(books, readOnly) {
   $("lib-lists").replaceChildren(...buttons);
 
   const [, label, test] = LISTS.find(([key]) => key === libList);
-  const shown = sortBooks(books.filter(test).filter(matchesQuery));
+  const shown = sortBooks(books.filter(test).filter(matchesQuery).filter(matchesGenre));
   const who = readOnly && friend ? friend.display_name + ": " : "";
   if (shown.length) {
     $("library-status").textContent = searching ? `${who}${label}: ${shown.length} Treffer` : `${who}${label}`;
@@ -2106,6 +2274,8 @@ function renderHome() {
   renderYearOverview(); // liegt im Bookjournal, bleibt nach Änderungen aktuell
 
   $("stack-count").textContent = stackBooks().length;
+  renderHomeGenres();
+  renderGenreManage();
   renderRecs();
   refreshRecs();
 }

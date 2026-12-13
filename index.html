@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>BookClub</title>
-  <link rel="stylesheet" href="style.css?v=103">
+  <link rel="stylesheet" href="style.css?v=104">
   <link id="fav-link" rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=2">
   <link id="touch-link" rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=2">
   <link rel="manifest" href="manifest.webmanifest?v=3">
@@ -77,6 +77,7 @@
         </button>
       </div>
       <div id="home-stats" class="stats-card"></div>
+      <div id="home-genres" class="genre-home" hidden></div>
       <div id="home-recs" class="recs" hidden></div>
     </section>
 
@@ -211,6 +212,14 @@
         </details>
 
         <details class="settings-item">
+          <summary><span class="sum-left"><svg class="sum-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1"/></svg>Genres verwalten</span></summary>
+          <div class="settings-body">
+            <p class="meta">Genres umbenennen, zusammenlegen (gleichen Namen eingeben) oder löschen.</p>
+            <div id="genre-manage"></div>
+          </div>
+        </details>
+
+        <details class="settings-item">
           <summary><span class="sum-left"><svg class="sum-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5"/><circle cx="12" cy="16.5" r=".6"/></svg>Support / Problem melden</span></summary>
           <div class="settings-body">
             <p>Etwas hakt oder du hast eine Idee? Schreib mir, ich kümmere mich darum.</p>
@@ -249,6 +258,9 @@
           <option value="author">Autor:in (A–Z)</option>
           <option value="rating">Bewertung (beste zuerst)</option>
         </select>
+      </label>
+      <label class="sort-row">Genre:
+        <select id="lib-genre"><option value="">Alle Genres</option></select>
       </label>
       <div id="lib-lists" class="actions subtabs"></div>
       <p id="library-status" role="status"></p>
@@ -467,7 +479,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=100"></script>
+  <script src="app.js?v=101"></script>
   <script src="import.js?v=3"></script>
 </body>
 </html>

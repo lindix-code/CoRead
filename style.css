@@ -1267,3 +1267,17 @@ header { padding-top: calc(8px + env(safe-area-inset-top)); min-height: calc(52p
 /* Cover aussuchen */
 .cover-choices { display: flex; flex-wrap: nowrap; gap: 8px; margin-top: 8px; overflow-x: auto; padding-bottom: 6px; -webkit-overflow-scrolling: touch; }
 .cover-choices img { flex: 0 0 auto; width: 80px; height: 120px; object-fit: cover; border-radius: 4px; cursor: pointer; background: var(--surface2, #0001); }
+
+/* Genres */
+.genre-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.genre-new { display: flex; gap: 6px; margin-top: 6px; }
+.genre-new input { flex: 1; min-width: 0; }
+.genre-home { margin-top: 18px; }
+.genre-home h3 { margin: 0 0 8px; }
+.genre-chips-row { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; -webkit-overflow-scrolling: touch; }
+.genre-chips-row .chip { flex: 0 0 auto; white-space: nowrap; }
+.genre-covers { display: flex; gap: 10px; overflow-x: auto; padding: 6px 0 10px; -webkit-overflow-scrolling: touch; scroll-snap-type: x proximity; }
+.genre-cover { flex: 0 0 auto; width: 96px; height: 144px; padding: 0; border: 0; background: none; border-radius: 6px; overflow: hidden; cursor: pointer; scroll-snap-align: start; }
+.genre-cover img, .genre-cover .cover-placeholder { width: 100%; height: 100%; object-fit: cover; border-radius: 6px; }
+#genre-manage .genre-row { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
+#genre-manage .genre-name { flex: 1; min-width: 0; }
