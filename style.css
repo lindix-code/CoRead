@@ -313,6 +313,13 @@ header { flex-wrap: wrap; gap: 4px; }
 }
 #add-title { margin: 0 32px 0 0; font-size: 1.15rem; }
 
+/* CSV-Import */
+.import-open { display: block; width: 100%; margin-top: 10px; }
+.import-check { display: flex; gap: 8px; align-items: flex-start; margin: 12px 0 4px; font-size: 0.9rem; }
+#import-file { width: 100%; margin-top: 10px; }
+#import-status { white-space: pre-wrap; overflow-wrap: anywhere; }
+#import-start, #import-undo { width: 100%; margin-top: 12px; }
+
 /* ISBN-Scan */
 .scan-start { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: 8px; }
 .scan-panel { margin-top: 8px; }

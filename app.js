@@ -954,6 +954,7 @@ const PRESETS = {
 
 $("lib-add").onclick = () => {
   addKind = null;
+  $("import-open").hidden = false;
   const [, label] = LISTS.find(([key]) => key === libList);
   $("add-title").textContent = `Buch hinzufügen: ${label}`;
   $("add-query").value = ""; // altes Suchwort nicht stehen lassen
@@ -2743,6 +2744,7 @@ async function renderBuddy() {
     addBtn.setAttribute("aria-label", "Buch vorschlagen");
     addBtn.onclick = () => {
       addKind = "buddy";
+      $("import-open").hidden = true;
       $("add-title").textContent = "Buddy Read vorschlagen";
       $("add-query").value = "";
       $("add-status").textContent = "";
@@ -4242,6 +4244,7 @@ async function addProfileBook(kind, book) {
 for (const btn of document.querySelectorAll(".shelf-add")) {
   btn.onclick = () => {
     addKind = btn.dataset.kind;
+    $("import-open").hidden = true;
     $("add-title").textContent = SHELVES[addKind].add;
     $("add-query").value = "";
     $("add-status").textContent = "";

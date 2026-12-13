@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>BookClub</title>
-  <link rel="stylesheet" href="style.css?v=80">
+  <link rel="stylesheet" href="style.css?v=81">
   <link id="fav-link" rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=2">
   <link id="touch-link" rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=2">
   <link rel="manifest" href="manifest.webmanifest?v=3">
@@ -415,8 +415,34 @@
       </div>
       <input id="scan-photo" type="file" accept="image/*" capture="environment" hidden>
     </div>
+    <button id="import-open" class="link-btn import-open" type="button">Ganze Liste aus einer anderen App importieren (CSV)</button>
     <p id="add-status" role="status"></p>
     <div id="add-results" class="grid"></div>
+  </dialog>
+
+  <dialog id="import-dialog">
+    <button id="import-close" class="close" aria-label="Schließen">×</button>
+    <h2>Liste importieren</h2>
+    <div id="import-pick">
+      <p class="meta">Exportiere deine Bücher in der anderen App als CSV-Datei (bei Goodreads und StoryGraph heißt das „Export“) und wähle die Datei hier aus.</p>
+      <input id="import-file" type="file" accept=".csv,.txt,text/csv,text/comma-separated-values">
+    </div>
+    <div id="import-preview" hidden>
+      <p id="import-summary"></p>
+      <ul id="import-sample" class="meta"></ul>
+      <label class="field">Bücher ohne Lesestatus
+        <select id="import-fallback">
+          <option value="" selected>Nur ins Bücherregal</option>
+          <option value="read">Als gelesen</option>
+          <option value="want">Als „möchte ich lesen“</option>
+        </select>
+      </label>
+      <label class="import-check"><input id="import-owned" type="checkbox"> Gelesene und laufende Bücher gehören mir (ins Bücherregal stellen)</label>
+      <p class="meta">Bücher, die du schon hast, bleiben unverändert.</p>
+      <button id="import-start" class="btn" type="button">Importieren</button>
+    </div>
+    <p id="import-status" class="pre" role="status"></p>
+    <button id="import-undo" class="btn secondary" type="button" hidden>Import rückgängig machen</button>
   </dialog>
 
   <dialog id="pb-dialog">
@@ -431,6 +457,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=79"></script>
+  <script src="app.js?v=80"></script>
+  <script src="import.js?v=1"></script>
 </body>
 </html>
