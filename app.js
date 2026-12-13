@@ -616,7 +616,7 @@ async function looksBlank(url, trusted, bookId) {
   if (size.w < 60 || size.h < 80) return true;
   if (trusted) return false; // selbst gewähltes Cover nicht anzweifeln
   const ratio = size.w / size.h;
-  if (ratio > 0.95 || ratio < 0.4) return true;
+  if (ratio > 1.6 || ratio < 0.35) return "soft"; // Kinderbücher sind oft quadratisch oder quer: nur Extremformate (Logos, Banner) aussortieren
   // Gleiche Größe bei mehreren verschiedenen Büchern vom selben Anbieter = Ersatzbild ("leider kein aktuelles Bild vorhanden")
   if (bookId && !/(openlibrary\.org|mzstatic\.com|google\.)/.test(url)) {
     try {
@@ -627,7 +627,7 @@ async function looksBlank(url, trusted, bookId) {
       if (!ids.includes(bookId)) ids.push(bookId);
       all[key] = ids.slice(0, 8);
       localStorage.setItem("coread-psizes", JSON.stringify(all));
-      if (ids.length >= 4) return true;
+      if (ids.length >= 4) return "soft";
     } catch (e) {}
   }
   // Deutsche und weitere Anbieter liefern bei unbekannter ISBN ebenfalls immer dasselbe Ersatzbild ("leider kein Bild vorhanden")
@@ -755,15 +755,29 @@ function coverElement(book) {
         return;
       }
     }
+    if (softUrl) {
+      // Nichts Sicheres gefunden: lieber das unsichere Cover zeigen als gar keins
+      forceShow = true;
+      img.src = softUrl;
+      softUrl = null;
+      return;
+    }
     img.replaceWith(el("div", { className: "cover-placeholder" }, "Kein Cover"));
   };
-  img.onerror = advance;
+  img.onerror = () => { if (!forceShow) advance(); };
   // Manche Anbieter liefern statt eines Fehlers ein winziges Ersatzbild
   let upgraded = false;
+  let softUrl = null;
+  let forceShow = false;
   img.onload = async () => {
     const src = img.currentSrc || img.src;
+    if (forceShow) return;
     const trusted = !!(book.entry && book.entry.customCover && src === book.entry.customCover);
-    if (await looksBlank(src, trusted, book.id)) return advance();
+    const bad = await looksBlank(src, trusted, book.id);
+    if (bad) {
+      if (bad === "soft" && !softUrl) softUrl = src; // unsicher: nur zeigen, wenn sonst nichts gefunden wird
+      return advance();
+    }
     // Ist das Bild klein (wirkt pixelig), im Hintergrund nach einer größeren Fassung suchen
     if (!trusted && !upgraded && img.naturalWidth < 260) {
       upgraded = true;
