@@ -1261,3 +1261,7 @@ header { padding-top: calc(8px + env(safe-area-inset-top)); min-height: calc(52p
 
 /* Ausgeliehen: "seit 3 Wochen" unter dem Cover */
 .pslide-since { font-size: 0.75rem; margin-top: 4px; font-weight: 600; color: var(--text2); }
+
+/* Cover aussuchen */
+.cover-choices { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.cover-choices img { width: 64px; height: 96px; object-fit: cover; border-radius: 4px; cursor: pointer; background: var(--surface2, #0001); }

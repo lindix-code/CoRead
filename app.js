@@ -549,6 +549,37 @@ function findCoverOnline(book) {
   return job;
 }
 
+// Auswahl an Covern zum Aussuchen (Google Books und Open Library, alle Ausgaben dieses Titels)
+async function coverChoices(book) {
+  const title = book.title.replace(/\s*[(\[].*?[)\]]/g, "").trim();
+  const author = (book.authors || [])[0] || "";
+  const urls = [];
+  const add = (u) => { if (u && !urls.includes(u)) urls.push(u); };
+  try {
+    const params = new URLSearchParams({ q: `intitle:${title}` + (author ? ` inauthor:${author}` : ""), maxResults: "20", printType: "books" });
+    if (typeof GOOGLE_BOOKS_KEY !== "undefined" && GOOGLE_BOOKS_KEY) params.set("key", GOOGLE_BOOKS_KEY);
+    const res = await fetch(`${GOOGLE_BOOKS_URL}?${params}`);
+    if (res.ok) {
+      for (const it of (await res.json()).items || []) {
+        const v = it.volumeInfo || {};
+        const link = v.imageLinks && (v.imageLinks.thumbnail || v.imageLinks.smallThumbnail);
+        if (link && nameScore(title, (v.title || "").replace(/\s*[(\[].*?[)\]]/g, "")) >= 0.6) add(googleLarge(link));
+      }
+    }
+  } catch (e) {}
+  try {
+    const p = new URLSearchParams({ title, limit: "20", fields: "title,cover_i" });
+    if (author) p.set("author", author);
+    const res = await fetch(`https://openlibrary.org/search.json?${p}`);
+    if (res.ok) {
+      for (const d of (await res.json()).docs || []) {
+        if (d.cover_i && nameScore(title, d.title || "") >= 0.6) add(`https://covers.openlibrary.org/b/id/${d.cover_i}-L.jpg`);
+      }
+    }
+  } catch (e) {}
+  return urls.slice(0, 16);
+}
+
 function coverElement(book) {
   const list = coverCandidates(book);
   if (!list.length && !((book.authors || []).length && book.title)) return el("div", { className: "cover-placeholder" }, "Kein Cover");
@@ -872,7 +903,31 @@ function showDetail(book, readOnly = false, preset = null) {
       coverMsg.textContent = "Standard-Cover. Mit „Speichern“ übernehmen.";
       refreshCover();
     };
-    coverSlot.append(el("div", { className: "cover-actions" }, uploadBtn, resetBtn, fileInput), coverMsg);
+    // Anderes Cover aus dem Netz aussuchen (z. B. wenn das gezeigte Cover falsch oder ein Platzhalter ist)
+    const findBtn = el("button", { className: "btn secondary small", type: "button" }, "Cover suchen");
+    const choices = el("div", { className: "cover-choices" });
+    findBtn.onclick = async () => {
+      findBtn.disabled = true;
+      coverMsg.textContent = "Suche Cover …";
+      choices.replaceChildren();
+      const urls = await coverChoices(book);
+      findBtn.disabled = false;
+      coverMsg.textContent = urls.length ? "Tippe auf das passende Cover." : "Leider nichts gefunden. Du kannst ein eigenes Cover hochladen.";
+      for (const url of urls) {
+        const img = el("img", { src: url, alt: "Cover-Vorschlag", loading: "lazy" });
+        img.onerror = () => img.remove();
+        img.onload = () => { if (img.naturalWidth < 60) img.remove(); };
+        img.onclick = () => {
+          customCover = url;
+          book = { ...book, cover: url, originalCover: book.originalCover !== undefined ? book.originalCover : book.cover };
+          choices.replaceChildren();
+          coverMsg.textContent = "Cover gewählt. Mit „Speichern“ übernehmen.";
+          refreshCover();
+        };
+        choices.append(img);
+      }
+    };
+    coverSlot.append(el("div", { className: "cover-actions" }, uploadBtn, findBtn, resetBtn, fileInput), coverMsg, choices);
 
     // Eigener Titel (nur für dein Regal; leer = Originaltitel)
     const origTitle = book.originalTitle || book.title;
