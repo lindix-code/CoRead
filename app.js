@@ -1204,9 +1204,19 @@ function buildProgressForm(book, opts = {}) {
     mode = modeSelect.value;
     renderForm();
   };
+  // Kompakte Karte: Eingabefeld für die Seitenzahl erst nach Tippen auf "Seitenzahl ergänzen" zeigen (beide Karten bleiben gleich hoch)
+  let totalShown = !opts.collapseTotal;
+  const totalToggle = el("button", { className: "link-btn", type: "button" }, "Seitenzahl ergänzen");
+  totalToggle.onclick = () => {
+    totalShown = true;
+    totalToggle.hidden = true;
+    renderForm();
+    pagesTotalInput.focus();
+  };
   function renderForm() {
     modeSelect.value = mode;
-    pagesTotalInput.hidden = !(mode === "page" && !book.pages);
+    pagesTotalInput.hidden = !(mode === "page" && !book.pages && totalShown);
+    totalToggle.hidden = totalShown || !!book.pages || mode !== "page";
     input.removeAttribute("max");
     if (mode === "page") {
       input.value = e.progress != null ? e.progress : "";
@@ -1257,7 +1267,7 @@ function buildProgressForm(book, opts = {}) {
   if (opts.compact) saveBtn.classList.add("small");
 
   const form = el("div", { className: "progress-form" }, el("div", { className: "progress-input" }, modeSelect, input, unit, pagesTotalInput, saveBtn));
-  return { form, msg };
+  return { form, msg, totalToggle };
 }
 
 function heroCard(book) {
@@ -1270,8 +1280,9 @@ function heroCard(book) {
   const bar = el("div", { className: "bar" }, fill);
   const progressText = el("div", { className: "progress-text" }, info.text);
 
-  const { form, msg } = buildProgressForm(book, {
+  const { form, msg, totalToggle } = buildProgressForm(book, {
     compact,
+    collapseTotal: compact,
     onSaved: async () => {
       const before = currentPage(book);
       homeBookId = book.id;
@@ -1280,6 +1291,8 @@ function heroCard(book) {
       if (isBuddyBook(book.id)) checkBuddyUnlocks(book.id, before);
     },
   });
+
+  if (compact) progressText.append(" ", totalToggle);
 
   const toggle = el("button", { className: "hero-toggle", type: "button" });
   toggle.innerHTML = compact
