@@ -1035,7 +1035,7 @@ function autoGenreControls() {
       const list = [...per.entries()].sort((a, b) => b[1] - a[1]).map(([g, n]) => `${g} ${n}`).join(", ");
       out.textContent = result.plan.size
         ? `Für ${result.plan.size} von ${result.total} Büchern ohne Genre gibt es einen Vorschlag (${list}).` + (result.stopped ? " Die Online-Suche wurde unterbrochen, versuche es später nochmal für den Rest." : "")
-        : `Keine Vorschläge gefunden.` + (result.stopped ? " Die Online-Suche wurde unterbrochen, versuche es später nochmal." : "");
+        : `Für die ${result.total} Bücher ohne Genre habe ich nichts gefunden` + (result.stopped ? ": Google hat weitere Anfragen kurz gesperrt. Versuche es in ein paar Minuten nochmal." : ". Sie haben keine Kategorie. Du findest sie in der Bibliothek unter „Genre → Ohne Genre“ und kannst sie von Hand zuordnen.");
       apply.hidden = !result.plan.size;
     } catch (err) {
       out.textContent = "Hat nicht geklappt: " + err.message;
@@ -1068,7 +1068,8 @@ function renderGenreManage() {
   if (!box) return;
   const counts = genreCounts(myLibrary);
   autoCtl = autoCtl || autoGenreControls(); // bleibt bestehen, damit Fortschritt und Ergebnis beim Neuzeichnen nicht verschwinden
-  const auto = autoCtl;
+  const missing = myLibrary.filter((b) => !(b.entry.genres || []).length).length;
+  const auto = missing ? autoCtl : el("span"); // ohne Bücher ohne Genre ist der Knopf überflüssig
   if (!counts.length) {
     box.replaceChildren(auto, el("p", { className: "meta" }, "Noch keine Genres. Du vergibst sie im Fenster eines Buchs oder lässt sie vorschlagen."));
     return;
