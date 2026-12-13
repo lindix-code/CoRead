@@ -459,15 +459,17 @@ header { flex-wrap: wrap; gap: 4px; }
 
 /* Hörbuch-Symbol */
 .card, .row { position: relative; }
-.badge-audio {
+.badge-formats {
   position: absolute;
   top: 10px;
   right: 10px;
-  width: 26px;
-  height: 26px;
+  display: flex;
+  gap: 4px;
   line-height: 0;
   pointer-events: none;
 }
+.row .badge-formats { top: 8px; right: 8px; }
+.badge-audio, .badge-ebook { width: 26px; height: 26px; line-height: 0; display: block; }
 .badge-audio img {
   width: 100%;
   height: 100%;
@@ -475,7 +477,8 @@ header { flex-wrap: wrap; gap: 4px; }
   /* heller Rand, damit das schwarze Symbol auch auf dunklen Covern sichtbar bleibt */
   filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1px #fff);
 }
-.row .badge-audio { top: 8px; right: 8px; }
+.badge-ebook { color: #111; }
+.badge-ebook svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1px #fff); }
 
 /* Eintrag bearbeiten: Felder untereinander, groß, volle Breite */
 #edit-post-dialog { width: min(640px, 98vw); padding: 16px; }
@@ -990,6 +993,10 @@ body.auth-mode input { background: #fff; color: #2d2e34; }
 /* Kopfhörer weiß in dunklen Themes */
 :root[data-theme="dark"] .badge-audio img,
 :root[data-theme="flieder-dunkel"] .badge-audio img { filter: brightness(0) invert(1) drop-shadow(0 0 1.5px #000); }
+:root[data-theme="dark"] .badge-ebook,
+:root[data-theme="flieder-dunkel"] .badge-ebook { color: #fff; }
+:root[data-theme="dark"] .badge-ebook svg,
+:root[data-theme="flieder-dunkel"] .badge-ebook svg { filter: drop-shadow(0 0 1.5px #000); }
 /* Etwas mehr Abstand zwischen den Jahres-Reitern */
 .subtabs { gap: 6px; margin-bottom: 12px; }
 
@@ -1251,3 +1258,6 @@ header { padding-top: calc(8px + env(safe-area-inset-top)); min-height: calc(52p
 .link-btn { border: 0; background: none; padding: 0; font: inherit; font-size: 0.8rem; color: var(--primary); text-decoration: underline; cursor: pointer; }
 :root[data-theme="dark"] .link-btn, :root[data-theme="flieder-dunkel"] .link-btn { color: var(--mint); }
 .link-btn[hidden] { display: none; }
+
+/* Ausgeliehen: "seit 3 Wochen" unter dem Cover */
+.pslide-since { font-size: 0.75rem; margin-top: 4px; font-weight: 600; color: var(--text2); }

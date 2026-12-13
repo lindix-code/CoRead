@@ -111,6 +111,7 @@ function readBookList(text) {
       startedAt: status === "read" || status === "reading" ? csvDate(get(r, "started"), false) : null,
       pages: Math.round(number(get(r, "pages"))) || null,
       audiobook: /audio|hörbuch|audible/i.test(get(r, "format")),
+      ebook: /e-?book|kindle|epub/i.test(get(r, "format")),
       publisher: get(r, "publisher"),
     };
   });
@@ -243,6 +244,7 @@ $("import-start").onclick = async () => {
           // ohne Status wäre das Buch in keiner Liste zu sehen, daher dann ins Regal
           owned: row.owned || !status || (allOwned && status !== "want"),
           audiobook: row.audiobook,
+          ebook: row.ebook,
           startedAt: row.startedAt,
           finishedAt: row.finishedAt,
           customCover: null,

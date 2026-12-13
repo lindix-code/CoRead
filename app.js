@@ -154,16 +154,22 @@ async function searchIsbn(input) {
   return books.map((b) => (b.isbn ? b : { ...b, isbn, cover: b.cover || openLibraryCover(isbn), fallbackCover: openLibraryCover(isbn) }));
 }
 
+// Gewählte Sprache zuerst, sonst alles in der Reihenfolge der Quelle (stabil sortiert)
+function preferGerman(books, lang) {
+  if (!lang) return books;
+  const codes = lang === "de" ? /^(de|ger)/ : new RegExp("^" + lang);
+  const rank = (b) => (codes.test(String(b.language || "").toLowerCase()) ? 0 : 1);
+  return books.map((b, i) => ({ b, i })).sort((x, y) => rank(x.b) - rank(y.b) || x.i - y.i).map((x) => x.b);
+}
+
 async function searchBooks(input, lang) {
   if (isIsbn(input.trim())) return searchIsbn(input.trim());
   try {
-    const books = await searchGoogle(input, lang);
-    // Bei Sprachfilter ohne Treffer: ohne Filter nochmal versuchen
-    if (!books.length && lang) return await searchGoogle(input, "");
-    return books;
+    // Ohne Sprachfilter suchen und deutsche Ausgaben nach oben sortieren (englische Originale bleiben auffindbar)
+    return preferGerman(await searchGoogle(input, ""), lang);
   } catch (googleError) {
     try {
-      return await searchOpenLibrary(input, lang);
+      return preferGerman(await searchOpenLibrary(input, ""), lang);
     } catch (openLibraryError) {
       throw new Error(
         `Die Suche ist gerade nicht erreichbar (${googleError.message}; ${openLibraryError.message}).`
@@ -212,7 +218,7 @@ function bookToDb(book) {
 async function fetchLibrary(userId) {
   const { data, error } = await sb
     .from("library_entries")
-    .select("status, owned, audiobook, started_at, finished_at, custom_cover, custom_title, progress_page, progress_mode, progress_chapter, chapters_total, progress_percent, pages_total, rating, books(*)")
+    .select("status, owned, audiobook, ebook, started_at, finished_at, custom_cover, custom_title, progress_page, progress_mode, progress_chapter, chapters_total, progress_percent, pages_total, rating, books(*)")
     .eq("user_id", userId)
     .order("added_at", { ascending: false });
   if (error) throw error;
@@ -230,6 +236,7 @@ async function fetchLibrary(userId) {
       status: r.status,
       owned: r.owned,
       audiobook: r.audiobook,
+      ebook: !!r.ebook,
       startedAt: r.started_at,
       finishedAt: r.finished_at,
       progress: r.progress_page,
@@ -258,6 +265,7 @@ async function saveEntry(book, entry) {
   if (entry.chaptersTotal !== undefined) extra.chapters_total = entry.chaptersTotal;
   if (entry.progressPercent !== undefined) extra.progress_percent = entry.progressPercent;
   if (entry.pagesTotal !== undefined) extra.pages_total = entry.pagesTotal;
+  if (entry.ebook !== undefined) extra.ebook = !!entry.ebook;
 
   const { error } = await sb.from("library_entries").upsert(
     {
@@ -465,14 +473,26 @@ function entryLine(book, listKey) {
   return parts.join(" · ");
 }
 
-// Kleines Kopfhörer-Symbol für Hörbücher
+// Kleine Format-Symbole: Kopfhörer für Hörbücher, Tablet für E-Books (beides möglich)
 function audioBadge(book) {
-  if (!book.entry || !book.entry.audiobook) return "";
-  const badge = el("span", { className: "badge-audio", title: "Hörbuch" });
-  badge.append(el("img", { src: "assets/kopfhoerer.png", alt: "" }));
-  badge.setAttribute("role", "img");
-  badge.setAttribute("aria-label", "Hörbuch");
-  return badge;
+  const e = book.entry;
+  if (!e || (!e.audiobook && !e.ebook)) return "";
+  const wrap = el("span", { className: "badge-formats" });
+  if (e.ebook) {
+    const b = el("span", { className: "badge-ebook", title: "E-Book" });
+    b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2"/><path d="M10 6.5h4M10 10h4M10 13.5h2.5"/></svg>';
+    b.setAttribute("role", "img");
+    b.setAttribute("aria-label", "E-Book");
+    wrap.append(b);
+  }
+  if (e.audiobook) {
+    const badge = el("span", { className: "badge-audio", title: "Hörbuch" });
+    badge.append(el("img", { src: "assets/kopfhoerer.png", alt: "" }));
+    badge.setAttribute("role", "img");
+    badge.setAttribute("aria-label", "Hörbuch");
+    wrap.append(badge);
+  }
+  return wrap;
 }
 
 function bookCard(book, readOnly, listKey) {
@@ -626,6 +646,8 @@ function showDetail(book, readOnly = false, preset = null) {
     const ownedField = el("label", { className: "check" }, ownedBox, " Bücherregal hinzufügen");
     const audioBox = el("input", { id: "f-audio", type: "checkbox", checked: !!(entry && entry.audiobook) });
     const audioField = el("label", { className: "check" }, audioBox, " Hörbuch");
+    const ebookBox = el("input", { id: "f-ebook", type: "checkbox", checked: !!(entry && entry.ebook) });
+    const ebookField = el("label", { className: "check" }, ebookBox, " E-Book");
     const startedDate = makeDateField(entry && entry.startedAt);
     const finishedDate = makeDateField(entry && entry.finishedAt);
     const startedField = el("div", { className: "field" }, "Begonnen am", startedDate.root);
@@ -775,6 +797,7 @@ function showDetail(book, readOnly = false, preset = null) {
           status,
           owned,
           audiobook: $("f-audio").checked,
+          ebook: $("f-ebook").checked,
           startedAt,
           finishedAt,
           customCover,
@@ -819,7 +842,7 @@ function showDetail(book, readOnly = false, preset = null) {
       };
       actions.append(removeBtn);
     }
-    content.append(titleField, statusField, startedField, finishedField, ownedField, audioField, progressField, pagesField, chaptersField, ratingField, actions, msg, quickSave);
+    content.append(titleField, statusField, startedField, finishedField, ownedField, audioField, ebookField, progressField, pagesField, chaptersField, ratingField, actions, msg, quickSave);
   }
 
   $("detail-content").replaceChildren(content);
@@ -3516,7 +3539,7 @@ let addKind = null; // gesetzt, wenn die Buchsuche für das Profil geöffnet wur
 async function fetchProfileBooks(userId) {
   const { data, error } = await sb
     .from("profile_books")
-    .select("id, kind, note, created_at, books(*)")
+    .select("id, kind, note, created_at, borrowed_at, books(*)")
     .eq("user_id", userId)
     .order("created_at", { ascending: false });
   if (error) throw error;
@@ -3528,13 +3551,27 @@ async function fetchProfileBooks(userId) {
   } catch (e) {}
   return data.map((r) => {
     const book = dbToBook(r.books);
-    return { ...book, cover: covers[book.id] || book.cover, pbId: r.id, kind: r.kind, note: r.note || "" };
+    return { ...book, cover: covers[book.id] || book.cover, pbId: r.id, kind: r.kind, note: r.note || "", borrowedAt: r.borrowed_at || null };
   });
+}
+
+// "seit 3 Wochen" für ausgeliehene Bücher
+function sinceText(iso) {
+  if (!iso) return "";
+  const days = Math.floor((new Date(todayLocal() + "T00:00:00") - new Date(iso + "T00:00:00")) / 86400000);
+  if (days < 0) return "";
+  if (days === 0) return "seit heute";
+  if (days === 1) return "seit gestern";
+  if (days < 14) return `seit ${days} Tagen`;
+  if (days < 60) return `seit ${Math.floor(days / 7)} Wochen`;
+  if (days < 730) return `seit ${Math.floor(days / 30)} Monaten`;
+  return `seit ${Math.floor(days / 365)} Jahren`;
 }
 
 function slideCard(item, readOnly) {
   const card = el("button", { className: "pslide", type: "button" });
   card.append(coverElement(item), el("div", { className: "title" }, item.title), el("div", { className: "author" }, item.authors.join(", ")));
+  if (item.kind === "borrowed" && item.borrowedAt) card.append(el("div", { className: "pslide-since" }, sinceText(item.borrowedAt)));
   if (item.note) card.append(el("div", { className: "pslide-note" }, item.note));
   card.onclick = () => openProfileBook(item, readOnly);
   return card;
@@ -4247,10 +4284,17 @@ function openProfileBook(item, readOnly) {
     const area = el("textarea", { rows: 4, maxLength: 500, placeholder: cfg.notePlaceholder });
     area.value = item.note;
     const msg = el("p", { className: "meta", role: "status" });
+    const loanDate = item.kind === "borrowed" ? makeDateField(item.borrowedAt) : null;
     const save = el("button", { className: "btn", type: "button" }, "Speichern");
     save.onclick = async () => {
+      if (loanDate && loanDate.bad()) {
+        msg.textContent = "Bitte gib das Datum als TT.MM.JJJJ ein (z. B. 14.03.2026) oder lösche es ganz.";
+        return;
+      }
       save.disabled = true;
-      const { error } = await sb.from("profile_books").update({ note: area.value.trim() || null }).eq("id", item.pbId);
+      const changes = { note: area.value.trim() || null };
+      if (loanDate) changes.borrowed_at = loanDate.value();
+      const { error } = await sb.from("profile_books").update(changes).eq("id", item.pbId);
       if (error) {
         msg.textContent = "Das hat nicht geklappt: " + error.message;
         save.disabled = false;
@@ -4270,6 +4314,7 @@ function openProfileBook(item, readOnly) {
       $("pb-dialog").close();
       renderProfile();
     };
+    if (loanDate) box.append(el("div", { className: "field" }, "Ausgeliehen am (optional)", loanDate.root));
     box.append(el("label", { className: "field" }, cfg.noteLabel, area), msg, el("div", { className: "actions" }, save, remove));
   }
   $("pb-dialog").showModal();
@@ -4316,7 +4361,7 @@ async function addProfileBook(kind, book) {
       await renderBuddy();
       return;
     }
-    const { error } = await sb.from("profile_books").upsert({ user_id: me.id, kind, book_id: book.id }, { onConflict: "user_id,kind,book_id", ignoreDuplicates: true });
+    const { error } = await sb.from("profile_books").upsert({ user_id: me.id, kind, book_id: book.id, ...(kind === "borrowed" ? { borrowed_at: todayLocal() } : {}) }, { onConflict: "user_id,kind,book_id", ignoreDuplicates: true });
     if (error) throw error;
     $("add-dialog").close();
     addKind = null;

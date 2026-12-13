@@ -532,3 +532,9 @@ create policy "post_reactions_insert" on public.post_reactions for insert to aut
   with check (user_id = auth.uid() and exists (select 1 from public.posts p where p.id = post_id));
 create policy "post_reactions_delete" on public.post_reactions for delete to authenticated
   using (user_id = auth.uid());
+
+-- ---------- E-Book-Markierung und "Ausgeliehen am" (Migration 025) ----------
+alter table public.library_entries
+  add column if not exists ebook boolean not null default false;
+alter table public.profile_books
+  add column if not exists borrowed_at date;
