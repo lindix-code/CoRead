@@ -447,6 +447,17 @@ function googleLarge(url) {
   return url.replace("http://", "https://").replace("&edge=curl", "").replace(/zoom=\d/, "zoom=2");
 }
 
+// ISBN-13 (978…) -> ISBN-10, für Anbieter, die nur diese kennen
+function isbn10Of(isbn) {
+  if (/^\d{9}[\dXx]$/.test(isbn)) return isbn.toUpperCase();
+  if (!/^978\d{10}$/.test(isbn)) return null;
+  const body = isbn.slice(3, 12);
+  let sum = 0;
+  for (let i = 0; i < 9; i++) sum += (10 - i) * Number(body[i]);
+  const check = (11 - (sum % 11)) % 11;
+  return body + (check === 10 ? "X" : String(check));
+}
+
 // Reihenfolge: gespeichertes Cover (größer, dann wie gespeichert), dann Quellen über die ISBN
 function coverCandidates(book) {
   const list = [];
@@ -457,7 +468,10 @@ function coverCandidates(book) {
   const isbn = (book.isbn || "").replace(/[^0-9Xx]/g, "");
   if (isbn) {
     add(`https://portal.dnb.de/opac/mvb/cover?isbn=${isbn}`); // Deutsche Nationalbibliothek, gut für deutsche Ausgaben
+    if (isbn.length === 13) add(`https://cover.ekz.de/${isbn}.jpg`); // Büchereien-Dienst, viele deutsche Titel
     add(olCover(isbn, "L"));
+    const i10 = isbn10Of(isbn);
+    if (i10) add(`https://images-na.ssl-images-amazon.com/images/P/${i10}.01.LZZZZZZZ.jpg`); // liefert ein Mini-Bild, wenn es keins gibt (wird übersprungen)
     add(`https://books.google.com/books/content?vid=ISBN${isbn}&printsec=frontcover&img=1&zoom=2`);
     add(olCover(isbn, "M"));
   }
@@ -466,7 +480,7 @@ function coverCandidates(book) {
 }
 
 // Suche nach Titel und Autorin, wenn über die ISBN nichts zu finden war (Ergebnis wird auf dem Gerät gemerkt)
-const COVER_CACHE_KEY = "coread-cover-cache-v1";
+const COVER_CACHE_KEY = "coread-cover-cache-v2";
 const COVER_RETRY_MS = 7 * 86400000;
 function coverCacheGet(id) {
   try {
@@ -484,6 +498,7 @@ function coverCacheSet(id, url) {
 }
 
 let coverQueue = Promise.resolve();
+let coverBackoffUntil = 0; // nach "zu viele Anfragen" kurz Pause bei Google
 function findCoverOnline(book) {
   const authors = book.authors || [];
   if (!book.title || !authors.length) return Promise.resolve(null);
@@ -494,7 +509,9 @@ function findCoverOnline(book) {
     const title = book.title.replace(/\s*[(\[].*?[)\]]/g, "").trim();
     const author = authors[0];
     let url = null;
+    let answered = true; // false, wenn ein Anbieter nicht geantwortet hat: dann kein "nichts gefunden" merken
     try {
+      if (Date.now() < coverBackoffUntil) throw new Error("pause");
       const params = new URLSearchParams({ q: `intitle:${title} inauthor:${author}`, maxResults: "20", printType: "books" });
       if (typeof GOOGLE_BOOKS_KEY !== "undefined" && GOOGLE_BOOKS_KEY) params.set("key", GOOGLE_BOOKS_KEY);
       const res = await fetch(`${GOOGLE_BOOKS_URL}?${params}`);
@@ -505,8 +522,13 @@ function findCoverOnline(book) {
         const want = (book.language || "de").toLowerCase();
         items.sort((a, b) => (b.language === want) - (a.language === want));
         if (items.length) url = googleLarge(items[0].imageLinks.thumbnail || items[0].imageLinks.smallThumbnail);
+      } else {
+        answered = false;
+        if (res.status === 429 || res.status === 403) coverBackoffUntil = Date.now() + 60000;
       }
-    } catch (e) {}
+    } catch (e) {
+      answered = false;
+    }
     if (!url) {
       try {
         const p = new URLSearchParams({ title, author, limit: "10", fields: "title,cover_i" });
@@ -514,10 +536,12 @@ function findCoverOnline(book) {
         if (res.ok) {
           const doc = ((await res.json()).docs || []).find((d) => d.cover_i && nameScore(title, d.title || "") >= 0.8);
           if (doc) url = `https://covers.openlibrary.org/b/id/${doc.cover_i}-L.jpg`;
-        }
-      } catch (e) {}
+        } else answered = false;
+      } catch (e) {
+        answered = false;
+      }
     }
-    if (book.id) coverCacheSet(book.id, url);
+    if (book.id && (url || answered)) coverCacheSet(book.id, url);
     await new Promise((r) => setTimeout(r, 300));
     return url;
   });
