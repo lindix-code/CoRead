@@ -472,7 +472,6 @@ function coverCandidates(book) {
     add(olCover(isbn, "L"));
     const i10 = isbn10Of(isbn);
     if (i10) add(`https://images-na.ssl-images-amazon.com/images/P/${i10}.01.LZZZZZZZ.jpg`); // liefert ein Mini-Bild, wenn es keins gibt (wird übersprungen)
-    add(`https://books.google.com/books/content?vid=ISBN${isbn}&printsec=frontcover&img=1&zoom=2`);
     add(olCover(isbn, "M"));
   }
   add(book.fallbackCover);
@@ -521,7 +520,13 @@ function findCoverOnline(book) {
           .filter((v) => v.imageLinks && (v.imageLinks.thumbnail || v.imageLinks.smallThumbnail) && nameScore(title, (v.title || "").replace(/\s*[(\[].*?[)\]]/g, "")) >= 0.8);
         const want = (book.language || "de").toLowerCase();
         items.sort((a, b) => (b.language === want) - (a.language === want));
-        if (items.length) url = googleLarge(items[0].imageLinks.thumbnail || items[0].imageLinks.smallThumbnail);
+        for (const v of items) {
+          const u = googleLarge(v.imageLinks.thumbnail || v.imageLinks.smallThumbnail);
+          if ((await looksBlank(u)) !== true) {
+            url = u;
+            break;
+          }
+        }
       } else {
         answered = false;
         if (res.status === 429 || res.status === 403) coverBackoffUntil = Date.now() + 60000;
@@ -549,32 +554,77 @@ function findCoverOnline(book) {
   return job;
 }
 
+// Google liefert bei fehlendem Cover ein Bild "image not available" (hell, fast leer). Das erkennen wir an den Pixeln,
+// sofern der Anbieter das Auslesen erlaubt; sonst (null) bleibt alles wie es ist.
+const blankCache = new Map();
+function looksBlank(url) {
+  if (!/^https?:\/\/(books|www)\.google\./.test(url)) return Promise.resolve(false);
+  if (blankCache.has(url)) return blankCache.get(url);
+  const p = new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      try {
+        const w = 40, h = 60;
+        const c = document.createElement("canvas");
+        c.width = w;
+        c.height = h;
+        const ctx = c.getContext("2d");
+        ctx.drawImage(img, 0, 0, w, h);
+        const d = ctx.getImageData(0, 0, w, h).data;
+        let light = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          const r = d[i], g = d[i + 1], b = d[i + 2];
+          if (Math.min(r, g, b) > 170 && Math.max(r, g, b) - Math.min(r, g, b) < 20) light++;
+        }
+        resolve(light / (w * h) >= 0.9);
+      } catch (e) {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+  blankCache.set(url, p);
+  return p;
+}
+
 // Auswahl an Covern zum Aussuchen (Google Books und Open Library, alle Ausgaben dieses Titels)
 async function coverChoices(book) {
   const title = book.title.replace(/\s*[(\[].*?[)\]]/g, "").trim();
   const author = (book.authors || [])[0] || "";
   const urls = [];
   const add = (u) => { if (u && !urls.includes(u)) urls.push(u); };
+  // Open Library zuerst: liefert nur echte Cover (sonst gibt es keinen Eintrag)
+  const tryOl = async (params) => {
+    try {
+      const res = await fetch(`https://openlibrary.org/search.json?${params}`);
+      if (res.ok) {
+        for (const d of (await res.json()).docs || []) {
+          if (d.cover_i && nameScore(title, d.title || "") >= 0.6) add(`https://covers.openlibrary.org/b/id/${d.cover_i}-L.jpg`);
+        }
+      }
+    } catch (e) {}
+  };
+  const isbn = (book.isbn || "").replace(/[^0-9Xx]/g, "");
+  if (isbn) await tryOl(new URLSearchParams({ isbn, limit: "5", fields: "title,cover_i" }));
+  const p = new URLSearchParams({ title, limit: "20", fields: "title,cover_i" });
+  if (author) p.set("author", author);
+  await tryOl(p);
   try {
     const params = new URLSearchParams({ q: `intitle:${title}` + (author ? ` inauthor:${author}` : ""), maxResults: "20", printType: "books" });
     if (typeof GOOGLE_BOOKS_KEY !== "undefined" && GOOGLE_BOOKS_KEY) params.set("key", GOOGLE_BOOKS_KEY);
     const res = await fetch(`${GOOGLE_BOOKS_URL}?${params}`);
     if (res.ok) {
+      const found = [];
       for (const it of (await res.json()).items || []) {
         const v = it.volumeInfo || {};
         const link = v.imageLinks && (v.imageLinks.thumbnail || v.imageLinks.smallThumbnail);
-        if (link && nameScore(title, (v.title || "").replace(/\s*[(\[].*?[)\]]/g, "")) >= 0.6) add(googleLarge(link));
+        if (link && nameScore(title, (v.title || "").replace(/\s*[(\[].*?[)\]]/g, "")) >= 0.6) found.push(googleLarge(link));
       }
-    }
-  } catch (e) {}
-  try {
-    const p = new URLSearchParams({ title, limit: "20", fields: "title,cover_i" });
-    if (author) p.set("author", author);
-    const res = await fetch(`https://openlibrary.org/search.json?${p}`);
-    if (res.ok) {
-      for (const d of (await res.json()).docs || []) {
-        if (d.cover_i && nameScore(title, d.title || "") >= 0.6) add(`https://covers.openlibrary.org/b/id/${d.cover_i}-L.jpg`);
-      }
+      // leere "image not available"-Bilder aussortieren
+      const checks = await Promise.all(found.map((u) => looksBlank(u)));
+      found.forEach((u, i) => { if (checks[i] !== true) add(u); });
     }
   } catch (e) {}
   return urls.slice(0, 16);
@@ -604,8 +654,9 @@ function coverElement(book) {
   };
   img.onerror = advance;
   // Manche Anbieter liefern statt eines Fehlers ein winziges Ersatzbild
-  img.onload = () => {
-    if (img.naturalWidth > 0 && img.naturalWidth < 60) advance();
+  img.onload = async () => {
+    if (img.naturalWidth > 0 && img.naturalWidth < 60) return advance();
+    if ((await looksBlank(img.currentSrc || img.src)) === true) advance();
   };
   advance();
   return img;
