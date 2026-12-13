@@ -289,6 +289,7 @@ async function removeEntry(bookId) {
 
 async function reloadMyLibrary() {
   myLibrary = await fetchLibrary(me.id);
+  checkGoalParty();
 }
 
 async function loadFriend() {
@@ -1348,6 +1349,76 @@ function goalLabel(goal) {
   return `Gelesen ${formatDate(goal.period_start)} – ${formatDate(goal.period_end)}`;
 }
 
+// ---------- Konfetti, wenn der Meilenstein erreicht ist ----------
+
+// Pro Meilenstein nur einmal feiern (pro Gerät gemerkt); neues Ziel oder neuer Zeitraum = neue Feier
+const partied = new Set();
+
+function checkGoalParty() {
+  const goal = me && activeGoal();
+  if (!goal || booksReadBetween(goal.period_start, goal.period_end).length < goal.target) return;
+  const key = `coread-party:${goal.id}:${goal.target}:${goal.period_start}:${goal.period_end}`;
+  if (partied.has(key)) return;
+  partied.add(key);
+  try {
+    if (localStorage.getItem(key)) return;
+    localStorage.setItem(key, "1");
+  } catch (e) {}
+  startParty(goal.target);
+}
+
+function startParty(target) {
+  // Erst nach dem Startbild und nach einem gerade aufgehenden Fenster, damit das Konfetti ganz oben liegt
+  const splash = $("splash");
+  if (splash && !splash.hidden && splash.isConnected) return setTimeout(() => startParty(target), 500);
+  setTimeout(() => {
+    const canvas = el("canvas", { className: "party-canvas" });
+    const text = el("div", { className: "party-text" }, `🎉 Meilenstein erreicht: ${target} ${target === 1 ? "Buch" : "Bücher"}!`);
+    const layer = el("div", { className: "party" }, canvas, text);
+    layer.setAttribute("role", "status");
+    document.body.append(layer);
+    // "popover" hebt die Ebene auch über geöffnete Fenster (ältere Geräte: nur z-index)
+    if (layer.showPopover) {
+      layer.popover = "manual";
+      layer.showPopover();
+    }
+    setTimeout(() => layer.remove(), 6000);
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) rainConfetti(canvas, 5500);
+  }, 400);
+}
+
+function rainConfetti(canvas, duration) {
+  const width = window.innerWidth, height = window.innerHeight, ratio = window.devicePixelRatio || 1;
+  canvas.width = width * ratio;
+  canvas.height = height * ratio;
+  const ctx = canvas.getContext("2d");
+  const colors = ["#e4bc7f", "#b1d6c2", "#345457", "#8b789f", "#c9c9de", "#e58f8f"];
+  const pieces = Array.from({ length: 180 }, (_, i) => ({
+    x: Math.random() * width,
+    y: -20 - Math.random() * height, // gestaffelt, damit es eine Weile regnet
+    w: 6 + Math.random() * 6,
+    speed: 0.14 + Math.random() * 0.18, // Pixel pro Millisekunde
+    phase: Math.random() * Math.PI * 2,
+    color: colors[i % colors.length],
+  }));
+  const start = performance.now();
+  (function frame(now) {
+    const t = Math.max(0, now - start);
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    ctx.globalAlpha = Math.max(0, Math.min(1, (duration - t) / 900)); // am Ende ausblenden
+    for (const p of pieces) {
+      ctx.save();
+      ctx.translate(p.x + Math.sin(t / 400 + p.phase) * 18, p.y + p.speed * t);
+      ctx.rotate(t / 300 + p.phase);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(-p.w / 2, -p.w / 4, p.w, (p.w / 2) * (0.4 + Math.abs(Math.cos(t / 200 + p.phase))));
+      ctx.restore();
+    }
+    if (t < duration && canvas.isConnected) requestAnimationFrame(frame);
+  })(start);
+}
+
 // ---------- Statistik: gelesene Seiten pro Monat ----------
 let statsYear = new Date().getFullYear();
 const MONTH_SHORT = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
@@ -1414,6 +1485,7 @@ function renderPagesChart() {
 }
 
 function renderYearTile() {
+  checkGoalParty();
   const goal = activeGoal();
   if (goal) {
     $("year-label").textContent = goalLabel(goal);

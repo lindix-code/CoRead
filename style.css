@@ -313,6 +313,11 @@ header { flex-wrap: wrap; gap: 4px; }
 }
 #add-title { margin: 0 32px 0 0; font-size: 1.15rem; }
 
+/* Konfetti beim erreichten Meilenstein (blockiert keine Berührungen) */
+.party { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: transparent; overflow: hidden; pointer-events: none; z-index: 10001; }
+.party-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.party-text { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); width: max-content; max-width: 90%; text-align: center; padding: 14px 20px; border-radius: 14px; background: var(--card); color: var(--text); font-weight: 700; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25); }
+
 /* CSV-Import */
 .import-open { display: block; width: 100%; margin-top: 10px; }
 .import-check { display: flex; gap: 8px; align-items: flex-start; margin: 12px 0 4px; font-size: 0.9rem; }
