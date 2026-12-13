@@ -438,16 +438,121 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-function coverElement(book) {
-  if (!book.cover) return el("div", { className: "cover-placeholder" }, "Kein Cover");
-  const img = el("img", { src: book.cover, alt: "Cover: " + book.title, loading: "lazy", decoding: "async" });
-  img.onerror = () => {
-    if (book.fallbackCover && img.src !== book.fallbackCover) {
-      img.src = book.fallbackCover;
-    } else {
-      img.replaceWith(el("div", { className: "cover-placeholder" }, "Kein Cover"));
+// ---------- Cover: mehrere Quellen nacheinander, größere Bilder zuerst ----------
+
+const olCover = (isbn, size) => `https://covers.openlibrary.org/b/isbn/${isbn}-${size}.jpg?default=false`;
+
+// Google liefert kleine Vorschaubilder (zoom=1) mit Seitenrand; zoom=2 ist größer und sieht schärfer aus
+function googleLarge(url) {
+  return url.replace("http://", "https://").replace("&edge=curl", "").replace(/zoom=\d/, "zoom=2");
+}
+
+// Reihenfolge: gespeichertes Cover (größer, dann wie gespeichert), dann Quellen über die ISBN
+function coverCandidates(book) {
+  const list = [];
+  const add = (u) => { if (u && !list.includes(u)) list.push(u); };
+  const c = book.cover;
+  if (c && /^https?:\/\/(books|www)\.google\./.test(c)) add(googleLarge(c));
+  add(c);
+  const isbn = (book.isbn || "").replace(/[^0-9Xx]/g, "");
+  if (isbn) {
+    add(`https://portal.dnb.de/opac/mvb/cover?isbn=${isbn}`); // Deutsche Nationalbibliothek, gut für deutsche Ausgaben
+    add(olCover(isbn, "L"));
+    add(`https://books.google.com/books/content?vid=ISBN${isbn}&printsec=frontcover&img=1&zoom=2`);
+    add(olCover(isbn, "M"));
+  }
+  add(book.fallbackCover);
+  return list;
+}
+
+// Suche nach Titel und Autorin, wenn über die ISBN nichts zu finden war (Ergebnis wird auf dem Gerät gemerkt)
+const COVER_CACHE_KEY = "coread-cover-cache-v1";
+const COVER_RETRY_MS = 7 * 86400000;
+function coverCacheGet(id) {
+  try {
+    const hit = (JSON.parse(localStorage.getItem(COVER_CACHE_KEY)) || {})[id];
+    if (hit && (hit.url || Date.now() - hit.at < COVER_RETRY_MS)) return hit;
+  } catch (e) {}
+  return null;
+}
+function coverCacheSet(id, url) {
+  try {
+    const all = JSON.parse(localStorage.getItem(COVER_CACHE_KEY)) || {};
+    all[id] = { url: url || null, at: Date.now() };
+    localStorage.setItem(COVER_CACHE_KEY, JSON.stringify(all));
+  } catch (e) {}
+}
+
+let coverQueue = Promise.resolve();
+function findCoverOnline(book) {
+  const authors = book.authors || [];
+  if (!book.title || !authors.length) return Promise.resolve(null);
+  const cached = book.id ? coverCacheGet(book.id) : null;
+  if (cached) return Promise.resolve(cached.url);
+  // nacheinander und mit kleiner Pause, damit die Anbieter nicht blockieren
+  const job = coverQueue.then(async () => {
+    const title = book.title.replace(/\s*[(\[].*?[)\]]/g, "").trim();
+    const author = authors[0];
+    let url = null;
+    try {
+      const params = new URLSearchParams({ q: `intitle:${title} inauthor:${author}`, maxResults: "20", printType: "books" });
+      if (typeof GOOGLE_BOOKS_KEY !== "undefined" && GOOGLE_BOOKS_KEY) params.set("key", GOOGLE_BOOKS_KEY);
+      const res = await fetch(`${GOOGLE_BOOKS_URL}?${params}`);
+      if (res.ok) {
+        const items = ((await res.json()).items || [])
+          .map((it) => it.volumeInfo || {})
+          .filter((v) => v.imageLinks && (v.imageLinks.thumbnail || v.imageLinks.smallThumbnail) && nameScore(title, (v.title || "").replace(/\s*[(\[].*?[)\]]/g, "")) >= 0.8);
+        const want = (book.language || "de").toLowerCase();
+        items.sort((a, b) => (b.language === want) - (a.language === want));
+        if (items.length) url = googleLarge(items[0].imageLinks.thumbnail || items[0].imageLinks.smallThumbnail);
+      }
+    } catch (e) {}
+    if (!url) {
+      try {
+        const p = new URLSearchParams({ title, author, limit: "10", fields: "title,cover_i" });
+        const res = await fetch(`https://openlibrary.org/search.json?${p}`);
+        if (res.ok) {
+          const doc = ((await res.json()).docs || []).find((d) => d.cover_i && nameScore(title, d.title || "") >= 0.8);
+          if (doc) url = `https://covers.openlibrary.org/b/id/${doc.cover_i}-L.jpg`;
+        }
+      } catch (e) {}
     }
+    if (book.id) coverCacheSet(book.id, url);
+    await new Promise((r) => setTimeout(r, 300));
+    return url;
+  });
+  coverQueue = job.catch(() => null);
+  return job;
+}
+
+function coverElement(book) {
+  const list = coverCandidates(book);
+  if (!list.length && !((book.authors || []).length && book.title)) return el("div", { className: "cover-placeholder" }, "Kein Cover");
+  const img = el("img", { alt: "Cover: " + book.title, loading: "lazy", decoding: "async" });
+  let next = 0;
+  let searched = false;
+  // nächste Quelle probieren; zuletzt die Suche nach Titel und Autorin; sonst Platzhalter
+  const advance = async () => {
+    if (next < list.length) {
+      img.src = list[next++];
+      return;
+    }
+    if (!searched) {
+      searched = true;
+      const url = await findCoverOnline(book);
+      if (url && !list.includes(url)) {
+        img.src = url;
+        return;
+      }
+    }
+    img.replaceWith(el("div", { className: "cover-placeholder" }, "Kein Cover"));
   };
+  img.onerror = advance;
+  // Manche Anbieter liefern statt eines Fehlers ein winziges Ersatzbild
+  img.onload = () => {
+    if (img.naturalWidth > 0 && img.naturalWidth < 60) advance();
+  };
+  advance();
   return img;
 }
 
