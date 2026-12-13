@@ -989,12 +989,88 @@ async function changeGenre(oldName, newName) {
   renderHome();
 }
 
+// Genres für Bücher ohne Genre vorschlagen: erst aus den gespeicherten Kategorien, dann (nur wenn nötig) online über die ISBN
+async function planAutoGenres(onProgress) {
+  const plan = new Map();
+  const missing = [];
+  for (const b of myLibrary) {
+    if ((b.entry.genres || []).length) continue;
+    const g = suggestGenres(b);
+    if (g.length) plan.set(b.id, g);
+    else missing.push(b);
+  }
+  let done = 0;
+  let stopped = false;
+  for (const b of missing) {
+    const isbn = (b.isbn || "").replace(/[^0-9Xx]/g, "");
+    onProgress(`Schlage Kategorien nach … ${++done}/${missing.length}`);
+    if (!isbn || stopped) continue;
+    try {
+      const res = await fetch(`${GOOGLE_BOOKS_URL}?${new URLSearchParams({ q: "isbn:" + isbn, maxResults: "1" })}`);
+      if (res.status === 429 || res.status === 403) { stopped = true; continue; }
+      if (res.ok) {
+        const v = (((await res.json()).items || [])[0] || {}).volumeInfo || {};
+        const g = suggestGenres({ categories: v.categories || [] });
+        if (g.length) plan.set(b.id, g);
+      }
+    } catch (e) {}
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  return { plan, total: myLibrary.filter((b) => !(b.entry.genres || []).length).length, stopped };
+}
+
+function autoGenreControls() {
+  const out = el("p", { className: "meta", role: "status" });
+  const btn = el("button", { className: "btn secondary small", type: "button" }, "Genres automatisch vorschlagen");
+  const apply = el("button", { className: "btn small", type: "button", hidden: true }, "Übernehmen");
+  let result = null;
+  btn.onclick = async () => {
+    btn.disabled = true;
+    apply.hidden = true;
+    out.textContent = "Suche …";
+    try {
+      result = await planAutoGenres((t) => (out.textContent = t));
+      const per = new Map();
+      for (const gs of result.plan.values()) for (const g of gs) per.set(g, (per.get(g) || 0) + 1);
+      const list = [...per.entries()].sort((a, b) => b[1] - a[1]).map(([g, n]) => `${g} ${n}`).join(", ");
+      out.textContent = result.plan.size
+        ? `Für ${result.plan.size} von ${result.total} Büchern ohne Genre gibt es einen Vorschlag (${list}).` + (result.stopped ? " Die Online-Suche wurde unterbrochen, versuche es später nochmal für den Rest." : "")
+        : `Keine Vorschläge gefunden.` + (result.stopped ? " Die Online-Suche wurde unterbrochen, versuche es später nochmal." : "");
+      apply.hidden = !result.plan.size;
+    } catch (err) {
+      out.textContent = "Hat nicht geklappt: " + err.message;
+    }
+    btn.disabled = false;
+  };
+  apply.onclick = async () => {
+    apply.disabled = true;
+    let n = 0;
+    try {
+      for (const [id, genres] of result.plan) {
+        out.textContent = `Speichere … ${++n}/${result.plan.size}`;
+        const { error } = await sb.from("library_entries").update({ genres }).eq("user_id", me.id).eq("book_id", id);
+        if (error) throw error;
+      }
+      await reloadMyLibrary();
+      renderLibrary();
+      renderHome();
+    } catch (err) {
+      out.textContent = "Speichern hat nicht geklappt: " + err.message;
+      apply.disabled = false;
+    }
+  };
+  return el("div", { className: "genre-auto" }, el("div", { className: "actions" }, btn, apply), out);
+}
+
+let autoCtl = null;
 function renderGenreManage() {
   const box = $("genre-manage");
   if (!box) return;
   const counts = genreCounts(myLibrary);
+  autoCtl = autoCtl || autoGenreControls(); // bleibt bestehen, damit Fortschritt und Ergebnis beim Neuzeichnen nicht verschwinden
+  const auto = autoCtl;
   if (!counts.length) {
-    box.replaceChildren(el("p", { className: "meta" }, "Noch keine Genres. Du vergibst sie im Fenster eines Buchs."));
+    box.replaceChildren(auto, el("p", { className: "meta" }, "Noch keine Genres. Du vergibst sie im Fenster eines Buchs oder lässt sie vorschlagen."));
     return;
   }
   const msg = el("p", { className: "meta", role: "status" });
@@ -1020,7 +1096,7 @@ function renderGenreManage() {
     };
     return el("div", { className: "genre-row" }, el("span", { className: "genre-name" }, `${name} (${n})`), ren, del);
   });
-  box.replaceChildren(...rows, msg);
+  box.replaceChildren(auto, ...rows, msg);
 }
 
 // Startseite: ein Genre wählen, darunter die passenden Cover zum Wischen
