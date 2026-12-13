@@ -537,8 +537,13 @@ function findCoverOnline(book) {
         items.sort((a, b) => (b.language === want) - (a.language === want));
         for (const v of items) {
           const u = googleLarge(v.imageLinks.thumbnail || v.imageLinks.smallThumbnail);
+          const u1 = u.replace(/zoom=2/, "zoom=1");
           if (!(await looksBlank(u))) {
             url = u;
+            break;
+          }
+          if (!(await looksBlank(u1))) {
+            url = u1;
             break;
           }
         }
@@ -592,6 +597,12 @@ async function looksBlank(url, trusted) {
   const ratio = size.w / size.h;
   if (ratio > 0.95 || ratio < 0.4) return true;
   if (/^https?:\/\/(books|www)\.google\./.test(url)) {
+    // Die große Fassung (zoom=2) fehlt bei manchen Büchern und wird dann durch "image not available" ersetzt:
+    // dann passt das Seitenverhältnis nicht zur kleinen Fassung
+    if (/zoom=2/.test(url)) {
+      const small = await imgSize(url.replace(/zoom=2/, "zoom=1"));
+      if (!small || Math.abs(small.w / small.h - ratio) > 0.05 * ratio || size.h < small.h) return true;
+    }
     const fake = url.replace(/([?&](?:id|vid))=[^&]+/, "$1=zzzzzzzzzzzz");
     if (fake !== url) {
       const ph = await imgSize(fake);
@@ -632,14 +643,30 @@ async function coverChoices(book) {
       for (const it of (await res.json()).items || []) {
         const v = it.volumeInfo || {};
         const link = v.imageLinks && (v.imageLinks.thumbnail || v.imageLinks.smallThumbnail);
-        if (link && nameScore(title, (v.title || "").replace(/\s*[(\[].*?[)\]]/g, "")) >= 0.6) found.push(googleLarge(link));
+        if (link && nameScore(title, (v.title || "").replace(/\s*[(\[].*?[)\]]/g, "")) >= 0.6) found.push(googleLarge(link), googleLarge(link).replace(/zoom=2/, "zoom=1"));
       }
       // leere "image not available"-Bilder aussortieren
       found.forEach((u) => add(u));
     }
   } catch (e) {}
-  const ok = await Promise.all(urls.slice(0, 24).map((u) => looksBlank(u).then((bad) => !bad)));
-  return urls.slice(0, 24).filter((u, i) => ok[i]).slice(0, 16);
+  const all = urls.slice(0, 48);
+  const ok = await Promise.all(all.map((u) => looksBlank(u).then((bad) => !bad)));
+  let good = all.filter((u, i) => ok[i]);
+  // Von einem Google-Treffer nur eine Fassung zeigen (große, sonst kleine)
+  const seen = new Set();
+  good = good.filter((u) => {
+    const m = u.match(/[?&]id=([^&]+)/);
+    if (!m || !/google\./.test(u)) return true;
+    if (seen.has(m[1])) return false;
+    seen.add(m[1]);
+    return true;
+  });
+  // Google-Platzhalter ("image not available") haben alle dieselbe Größe: Größen, die bei mehreren Büchern vorkommen, entfernen
+  const sizes = await Promise.all(good.map((u) => (/google\./.test(u) ? imgSize(u) : null)));
+  const count = {};
+  sizes.forEach((z) => { if (z) count[z.w + "x" + z.h] = (count[z.w + "x" + z.h] || 0) + 1; });
+  good = good.filter((u, i) => !sizes[i] || count[sizes[i].w + "x" + sizes[i].h] < 3);
+  return good.slice(0, 16);
 }
 
 function coverElement(book) {
