@@ -4,14 +4,16 @@
 // Mögliche Spaltennamen, ohne Leerzeichen und Sonderzeichen; der erste Treffer gewinnt
 const CSV_COLUMNS = {
   title: ["title", "titel", "buchtitel", "booktitle", "name"],
+  year: ["erscheinungsjahr", "erscheinungsdatum", "publicationyear", "yearpublished", "originalpublicationyear", "jahr"],
+  genre: ["genre", "genres", "kategorie", "kategorien", "categories", "category", "bookshelves"],
   author: ["author", "authors", "autor", "autorin", "autoren", "autorinnen", "verfasser", "authorlf"],
   isbn13: ["isbn13", "ean"],
-  isbn: ["isbn", "isbn10", "isbnuid"],
+  isbn: ["isbn", "isbn10", "isbnuid", "isbnnummer", "isbnnr", "isbnnumber"],
   status: ["exclusiveshelf", "readstatus", "readingstatus", "lesestatus", "status", "regal", "shelf"],
-  rating: ["myrating", "starrating", "meinebewertung", "bewertung", "sterne", "rating"],
-  finished: ["dateread", "lastdateread", "datefinished", "datesread", "gelesenam", "beendetam", "beendet", "enddatum"],
-  started: ["datestarted", "startedat", "begonnenam", "begonnen", "startdatum"],
-  pages: ["numberofpages", "pagecount", "pages", "seiten", "seitenzahl"],
+  rating: ["myrating", "starrating", "meinebewertung", "bewertung", "sterne", "rating", "bewertunginsternen", "sternebewertung"],
+  finished: ["dateread", "lastdateread", "datefinished", "datesread", "gelesenam", "beendetam", "beendet", "enddatum", "leseende", "lesedatumende", "gelesenbis", "ende"],
+  started: ["datestarted", "startedat", "begonnenam", "begonnen", "startdatum", "lesebeginn", "lesedatumbeginn", "gelesenab", "beginn"],
+  pages: ["numberofpages", "pagecount", "pages", "seiten", "seitenzahl", "seitenanzahl", "anzahlseiten"],
   owned: ["ownedcopies", "owned", "besitz", "imbesitz"],
   format: ["binding", "format", "einband"],
   publisher: ["publisher", "verlag"],
@@ -52,10 +54,11 @@ function csvIsbn(value) {
 
 // Erkennt 2024/03/05, 2024-03-05, 05.03.2024 und 05/03/2024; bei Zeiträumen zählt das Ende bzw. der Anfang
 function csvDate(value, last = true) {
-  const found = String(value || "").match(/\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[./]\d{1,2}[./]\d{4}/g);
+  const found = String(value || "").match(/\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[./]\d{1,2}[./]\d{4}|\d{1,2}\.\d{1,2}\.\d{2}(?!\d)/g);
   if (!found) return null;
   const parts = found[last ? found.length - 1 : 0].split(/[-./]/).map(Number);
-  const [y, m, d] = parts[0] > 31 ? parts : [parts[2], parts[1], parts[0]];
+  let [y, m, d] = parts[0] > 31 ? parts : [parts[2], parts[1], parts[0]];
+  if (y < 100) y += 2000; // 05.03.24
   const date = new Date(Date.UTC(y, m - 1, d));
   return date.getUTCMonth() === m - 1 && date.getUTCDate() === d ? date.toISOString().slice(0, 10) : null;
 }
@@ -69,6 +72,16 @@ function csvStatus(value) {
   if (/currently|reading|liest|leseich|amlesen|aktuell/.test(s)) return "reading";
   if (/^read$|^gelesen|finished|beendet|abgeschlossen/.test(s)) return "read";
   return null;
+}
+
+// "Fantasy, Romance; Krimi" -> ["Fantasy", "Romance", "Krimi"]
+function csvGenres(value) {
+  const seen = new Set();
+  return String(value || "")
+    .split(/\s*[;,|/]\s*/)
+    .map((g) => g.trim().replace(/\s+/g, " "))
+    .filter((g) => g && g.length <= 40 && !seen.has(g.toLowerCase()) && seen.add(g.toLowerCase()))
+    .slice(0, 12);
 }
 
 function csvAuthors(value) {
@@ -87,8 +100,9 @@ function readBookList(text) {
   const names = head.map((h) => h.toLowerCase().replace(/[^a-zäöü0-9]/g, ""));
   const col = {};
   for (const [key, options] of Object.entries(CSV_COLUMNS)) {
+    // erst genauer Treffer, dann Spaltenname, der mit einem längeren Suchwort beginnt ("Bewertung in Sternen")
     const name = options.find((o) => names.includes(o));
-    col[key] = name ? names.indexOf(name) : -1;
+    col[key] = name ? names.indexOf(name) : names.findIndex((n) => options.some((o) => o.length >= 5 && n.startsWith(o)));
   }
   if (col.title < 0) throw new Error("Ich finde keine Spalte „Titel“ bzw. „Title“. Die erste Zeile muss die Spaltennamen enthalten.");
   const get = (r, key) => (col[key] < 0 ? "" : String(r[col[key]] || "").trim());
@@ -113,6 +127,8 @@ function readBookList(text) {
       audiobook: /audio|hörbuch|audible/i.test(get(r, "format")),
       ebook: /e-?book|kindle|epub/i.test(get(r, "format")),
       publisher: get(r, "publisher"),
+      year: (get(r, "year").match(/\d{4}/) || [""])[0],
+      genres: csvGenres(get(r, "genre")),
     };
   });
 }
@@ -125,7 +141,12 @@ const csvMatches = (row, book) =>
 const csvKey = (row) => `${row.title}|${row.authors[0] || ""}`.toLocaleLowerCase("de").replace(/\s+/g, " ");
 
 function inMyLibrary(row, book) {
-  return myLibrary.some(
+  return !!findMine(row, book);
+}
+
+// Das passende Buch aus der eigenen Bibliothek (oder undefined)
+function findMine(row, book) {
+  return myLibrary.find(
     (b) =>
       (book && b.id === book.id) ||
       (row.isbn && b.isbn === row.isbn) ||
@@ -151,7 +172,7 @@ async function csvLookup(row) {
     subtitle: "",
     authors: row.authors,
     publisher: row.publisher,
-    publishedDate: "",
+    publishedDate: row.year || "",
     pages: row.pages,
     language: "",
     categories: [],
@@ -206,7 +227,12 @@ $("import-file").onchange = async (event) => {
   const parts = [["read", "gelesen"], ["reading", "lese ich gerade"], ["want", "möchte ich lesen"], [null, "ohne Lesestatus"], ["dnf", "abgebrochen (ohne Status)"]]
     .filter(([status]) => count(status))
     .map(([status, label]) => `${count(status)} ${label}`);
-  $("import-summary").textContent = `${csvRows.length} Bücher gefunden: ${parts.join(", ")}.`;
+  const withStart = csvRows.filter((r) => r.startedAt).length;
+  const withEnd = csvRows.filter((r) => r.finishedAt).length;
+  const withGenre = csvRows.filter((r) => r.genres.length).length;
+  $("import-summary").textContent =
+    `${csvRows.length} Bücher gefunden: ${parts.join(", ")}.\n` +
+    `Erkannt: Lesebeginn bei ${withStart}, Leseende bei ${withEnd}, Genre bei ${withGenre} Büchern.`;
   $("import-sample").replaceChildren(
     ...csvRows.slice(0, 3).map((r) => el("li", {}, r.authors.length ? `${r.title} – ${r.authors.join(", ")}` : r.title))
   );
@@ -221,10 +247,12 @@ $("import-start").onclick = async () => {
   const rows = csvRows;
   const fallback = $("import-fallback").value; // für Bücher ohne Status
   const allOwned = $("import-owned").checked;
+  const overwrite = $("import-mode").value === "overwrite";
   $("import-preview").hidden = true;
   $("import-pick").hidden = true;
   $("import-status").textContent = "Lese deine Bibliothek …";
   const added = [];
+  const updated = [];
   let skipped = 0;
   const failed = [];
   try {
@@ -233,26 +261,52 @@ $("import-start").onclick = async () => {
       if (run !== csvRun) break;
       const row = rows[i];
       $("import-status").textContent = `Importiere ${i + 1} von ${rows.length}: ${row.title}\nBitte lass die App so lange offen.`;
-      if (inMyLibrary(row)) { skipped++; continue; }
-      const book = await csvLookup(row);
-      if (run !== csvRun) break;
-      if (added.includes(book.id) || inMyLibrary(row, book)) { skipped++; continue; }
-      const status = row.status === "dnf" ? "" : row.status || fallback;
+      let mine = findMine(row);
+      let book = mine;
+      if (!mine) {
+        book = await csvLookup(row);
+        if (run !== csvRun) break;
+        mine = findMine(row, book);
+        if (added.includes(book.id) || updated.includes(book.id)) { skipped++; continue; }
+      } else if (updated.includes(mine.id)) { skipped++; continue; }
+      if (mine && !overwrite) { skipped++; continue; }
       try {
-        await saveEntry(book, {
-          status: status || null,
-          // ohne Status wäre das Buch in keiner Liste zu sehen, daher dann ins Regal
-          owned: row.owned || !status || (allOwned && status !== "want"),
-          audiobook: row.audiobook,
-          ebook: row.ebook,
-          startedAt: row.startedAt,
-          finishedAt: row.finishedAt,
-          customCover: null,
-          pagesTotal: !book.pages && row.pages ? row.pages : undefined,
-          progress: null,
-          rating: row.rating,
-        });
-        added.push(book.id);
+        if (mine) {
+          // Überschreiben: Werte aus der Datei gelten; fehlt etwas in der Datei, bleibt der bisherige Wert
+          const e = mine.entry;
+          const status = row.status === "dnf" ? e.status : row.status || e.status;
+          await saveEntry(mine, {
+            status: status || null,
+            owned: e.owned || row.owned || status === "want" || (allOwned && status !== "want"),
+            audiobook: e.audiobook || row.audiobook,
+            ebook: e.ebook || row.ebook,
+            genres: row.genres.length ? row.genres : e.genres || [],
+            startedAt: status === "read" || status === "reading" ? row.startedAt || e.startedAt : null,
+            finishedAt: status === "read" ? row.finishedAt || e.finishedAt : null,
+            customCover: e.customCover,
+            progress: status === "reading" ? e.progress : null,
+            rating: row.rating || e.rating,
+          });
+          updated.push(mine.id);
+        } else {
+          const status = row.status === "dnf" ? "" : row.status || fallback;
+          await saveEntry(book, {
+            status: status || null,
+            // ohne Status wäre das Buch in keiner Liste zu sehen, daher dann ins Regal;
+            // bei "möchte ich lesen" im Zweifel in den Stapel ungelesener Bücher (Haken bei Bücherregal lässt sich später wegnehmen)
+            owned: row.owned || !status || status === "want" || allOwned,
+            audiobook: row.audiobook,
+            ebook: row.ebook,
+            genres: row.genres,
+            startedAt: row.startedAt,
+            finishedAt: row.finishedAt,
+            customCover: null,
+            pagesTotal: !book.pages && row.pages ? row.pages : undefined,
+            progress: null,
+            rating: row.rating,
+          });
+          added.push(book.id);
+        }
       } catch (e) {
         failed.push(row.title);
       }
@@ -267,7 +321,8 @@ $("import-start").onclick = async () => {
   if (run !== csvRun) return;
   csvAdded = added;
   $("import-status").textContent =
-    `Fertig: ${added.length} Bücher importiert` +
+    `Fertig: ${added.length} Bücher neu importiert` +
+    (updated.length ? `, ${updated.length} vorhandene aktualisiert` : "") +
     (skipped ? `, ${skipped} übersprungen (schon vorhanden oder doppelt)` : "") +
     (failed.length ? `.\nNicht geklappt: ${failed.slice(0, 5).join(", ")}${failed.length > 5 ? " …" : ""}` : ".");
   $("import-pick").hidden = false;
@@ -301,3 +356,5 @@ $("import-open").onclick = () => {
 };
 $("import-close").onclick = () => $("import-dialog").close();
 $("import-dialog").addEventListener("close", () => { csvRun++; });
+
+$("import-mode").onchange = () => { $("import-mode-hint").hidden = $("import-mode").value !== "overwrite"; };

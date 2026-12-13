@@ -553,3 +553,7 @@ drop policy if exists "app_news_select" on public.app_news;
 create policy "app_news_select" on public.app_news for select to authenticated
   using (for_user is null or for_user = auth.uid());
 
+
+-- ---------- Genres pro Eintrag (Migration 027) ----------
+alter table public.library_entries
+  add column if not exists genres text[] not null default '{}';

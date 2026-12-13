@@ -216,11 +216,11 @@ function bookToDb(book) {
 }
 
 async function fetchLibrary(userId) {
-  const { data, error } = await sb
-    .from("library_entries")
-    .select("status, owned, audiobook, ebook, started_at, finished_at, custom_cover, custom_title, progress_page, progress_mode, progress_chapter, chapters_total, progress_percent, pages_total, rating, books(*)")
-    .eq("user_id", userId)
-    .order("added_at", { ascending: false });
+  const columns = "status, owned, audiobook, ebook, started_at, finished_at, custom_cover, custom_title, progress_page, progress_mode, progress_chapter, chapters_total, progress_percent, pages_total, rating, books(*)";
+  const query = (cols) => sb.from("library_entries").select(cols).eq("user_id", userId).order("added_at", { ascending: false });
+  // Neue Spalten (z. B. genres) sind erst nach der Migration da; bis dahin ohne sie laden, damit die Bibliothek nie leer bleibt
+  let { data, error } = await query(columns + ", genres");
+  if (error) ({ data, error } = await query(columns));
   if (error) throw error;
   return data.map((r) => ({
     ...dbToBook(r.books),
@@ -237,6 +237,7 @@ async function fetchLibrary(userId) {
       owned: r.owned,
       audiobook: r.audiobook,
       ebook: !!r.ebook,
+      genres: r.genres || [],
       startedAt: r.started_at,
       finishedAt: r.finished_at,
       progress: r.progress_page,
@@ -266,6 +267,7 @@ async function saveEntry(book, entry) {
   if (entry.progressPercent !== undefined) extra.progress_percent = entry.progressPercent;
   if (entry.pagesTotal !== undefined) extra.pages_total = entry.pagesTotal;
   if (entry.ebook !== undefined) extra.ebook = !!entry.ebook;
+  if (entry.genres !== undefined) extra.genres = entry.genres || [];
 
   const { error } = await sb.from("library_entries").upsert(
     {
@@ -617,7 +619,7 @@ function showDetail(book, readOnly = false, preset = null) {
           fact("Erschienen", book.publishedDate),
           fact("Seiten", book.pages),
           fact("Sprache", book.language),
-          fact("Genre", book.categories.join(", ")),
+          fact("Genre", entry && entry.genres && entry.genres.length ? entry.genres.join(", ") : book.categories.join(", ")),
           fact("ISBN", book.isbn),
         ].filter(Boolean)
       )

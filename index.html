@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>BookClub</title>
-  <link rel="stylesheet" href="style.css?v=90">
+  <link rel="stylesheet" href="style.css?v=91">
   <link id="fav-link" rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=2">
   <link id="touch-link" rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=2">
   <link rel="manifest" href="manifest.webmanifest?v=3">
@@ -432,7 +432,7 @@
       <input id="import-file" type="file" accept=".csv,.txt,text/csv,text/comma-separated-values">
     </div>
     <div id="import-preview" hidden>
-      <p id="import-summary"></p>
+      <p id="import-summary" class="pre"></p>
       <ul id="import-sample" class="meta"></ul>
       <label class="field">Bücher ohne Lesestatus
         <select id="import-fallback">
@@ -442,7 +442,13 @@
         </select>
       </label>
       <label class="import-check"><input id="import-owned" type="checkbox"> Gelesene und laufende Bücher gehören mir (ins Bücherregal stellen)</label>
-      <p class="meta">Bücher, die du schon hast, bleiben unverändert.</p>
+      <label class="field">Bücher, die schon in deiner Bibliothek stehen
+        <select id="import-mode">
+          <option value="new" selected>Unverändert lassen (nur neue Bücher hinzufügen)</option>
+          <option value="overwrite">Mit den Daten aus der Datei überschreiben</option>
+        </select>
+      </label>
+      <p id="import-mode-hint" class="meta" hidden>Überschrieben werden Lesestatus, Lesebeginn, Leseende, Bewertung und Genre, soweit sie in der Datei stehen. Eigene Cover und Titel bleiben erhalten. Das lässt sich nicht rückgängig machen.</p>
       <button id="import-start" class="btn" type="button">Importieren</button>
     </div>
     <p id="import-status" class="pre" role="status"></p>
@@ -461,7 +467,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=87"></script>
-  <script src="import.js?v=2"></script>
+  <script src="app.js?v=88"></script>
+  <script src="import.js?v=3"></script>
 </body>
 </html>
