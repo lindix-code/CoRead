@@ -1773,8 +1773,8 @@ let overviewYear = String(new Date().getFullYear());
 
 // Jahre für den Filter: die letzten vier plus alle Jahre mit Einträgen
 function overviewYears(lib = myLibrary) {
-  const current = new Date().getFullYear();
-  const years = new Set([0, 1, 2, 3].map((i) => String(current - i)));
+  // Das laufende Jahr immer, frühere Jahre nur, wenn es Einträge gibt
+  const years = new Set([String(new Date().getFullYear())]);
   for (const b of lib) {
     if (b.entry.status === "read" && b.entry.finishedAt) years.add(b.entry.finishedAt.slice(0, 4));
   }
@@ -1822,10 +1822,12 @@ async function renderYearOverview() {
     lib = journalFriendLib;
   }
 
+  const yearList = overviewYears(lib);
+  if (!yearList.includes(overviewYear)) overviewYear = yearList[0];
   const filter = el(
     "div",
     { className: "actions subtabs" },
-    ...overviewYears(lib).map((year) => {
+    ...yearList.map((year) => {
       const chip = el(
         "button",
         { className: year === overviewYear ? "btn" : "btn secondary", type: "button" },
