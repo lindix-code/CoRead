@@ -509,7 +509,22 @@ function findCoverOnline(book) {
     const author = authors[0];
     let url = null;
     let answered = true; // false, wenn ein Anbieter nicht geantwortet hat: dann kein "nichts gefunden" merken
+    const isbn = (book.isbn || "").replace(/[^0-9Xx]/g, "");
+    if (isbn) {
+      // genau diese Ausgabe bei Open Library nachschlagen (eigene Cover-Nummer)
+      try {
+        const res = await fetch(`https://openlibrary.org/search.json?${new URLSearchParams({ q: `isbn:${isbn}`, fields: "cover_i", limit: "5" })}`);
+        if (res.ok) {
+          const doc = ((await res.json()).docs || []).find((d) => d.cover_i);
+          if (doc) {
+            const u = `https://covers.openlibrary.org/b/id/${doc.cover_i}-L.jpg`;
+            if (!(await looksBlank(u))) url = u;
+          }
+        }
+      } catch (e) {}
+    }
     try {
+      if (url) throw new Error("fertig");
       if (Date.now() < coverBackoffUntil) throw new Error("pause");
       const params = new URLSearchParams({ q: `intitle:${title} inauthor:${author}`, maxResults: "20", printType: "books" });
       if (typeof GOOGLE_BOOKS_KEY !== "undefined" && GOOGLE_BOOKS_KEY) params.set("key", GOOGLE_BOOKS_KEY);
@@ -522,7 +537,7 @@ function findCoverOnline(book) {
         items.sort((a, b) => (b.language === want) - (a.language === want));
         for (const v of items) {
           const u = googleLarge(v.imageLinks.thumbnail || v.imageLinks.smallThumbnail);
-          if ((await looksBlank(u)) !== true) {
+          if (!(await looksBlank(u))) {
             url = u;
             break;
           }
@@ -532,7 +547,7 @@ function findCoverOnline(book) {
         if (res.status === 429 || res.status === 403) coverBackoffUntil = Date.now() + 60000;
       }
     } catch (e) {
-      answered = false;
+      if (!url) answered = false;
     }
     if (!url) {
       try {
@@ -554,39 +569,36 @@ function findCoverOnline(book) {
   return job;
 }
 
-// Google liefert bei fehlendem Cover ein Bild "image not available" (hell, fast leer). Das erkennen wir an den Pixeln,
-// sofern der Anbieter das Auslesen erlaubt; sonst (null) bleibt alles wie es ist.
-const blankCache = new Map();
-function looksBlank(url) {
-  if (!/^https?:\/\/(books|www)\.google\./.test(url)) return Promise.resolve(false);
-  if (blankCache.has(url)) return blankCache.get(url);
+// Platzhalter erkennen, ohne Pixel auszulesen (das erlaubt Google nicht): Google liefert für unbekannte Bücher immer dasselbe
+// "image not available"-Bild. Wir laden einmal ein Bild mit erfundener ID und merken uns dessen Größe; hat ein Cover genau
+// diese Größe, ist es der Platzhalter. Dazu: Bilder, die nicht wie ein Buch-Hochformat aussehen (Logos, Quadrate), fallen raus.
+const imgSizeCache = new Map();
+function imgSize(url) {
+  if (imgSizeCache.has(url)) return imgSizeCache.get(url);
   const p = new Promise((resolve) => {
     const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.onload = () => {
-      try {
-        const w = 40, h = 60;
-        const c = document.createElement("canvas");
-        c.width = w;
-        c.height = h;
-        const ctx = c.getContext("2d");
-        ctx.drawImage(img, 0, 0, w, h);
-        const d = ctx.getImageData(0, 0, w, h).data;
-        let light = 0;
-        for (let i = 0; i < d.length; i += 4) {
-          const r = d[i], g = d[i + 1], b = d[i + 2];
-          if (Math.min(r, g, b) > 170 && Math.max(r, g, b) - Math.min(r, g, b) < 20) light++;
-        }
-        resolve(light / (w * h) >= 0.9);
-      } catch (e) {
-        resolve(null);
-      }
-    };
+    img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight });
     img.onerror = () => resolve(null);
     img.src = url;
   });
-  blankCache.set(url, p);
+  imgSizeCache.set(url, p);
   return p;
+}
+async function looksBlank(url, trusted) {
+  const size = await imgSize(url);
+  if (!size) return true;
+  if (size.w < 60 || size.h < 80) return true;
+  if (trusted) return false; // selbst gewähltes Cover nicht anzweifeln
+  const ratio = size.w / size.h;
+  if (ratio > 0.95 || ratio < 0.4) return true;
+  if (/^https?:\/\/(books|www)\.google\./.test(url)) {
+    const fake = url.replace(/([?&](?:id|vid))=[^&]+/, "$1=zzzzzzzzzzzz");
+    if (fake !== url) {
+      const ph = await imgSize(fake);
+      if (ph && ph.w === size.w && ph.h === size.h) return true;
+    }
+  }
+  return false;
 }
 
 // Auswahl an Covern zum Aussuchen (Google Books und Open Library, alle Ausgaben dieses Titels)
@@ -623,11 +635,11 @@ async function coverChoices(book) {
         if (link && nameScore(title, (v.title || "").replace(/\s*[(\[].*?[)\]]/g, "")) >= 0.6) found.push(googleLarge(link));
       }
       // leere "image not available"-Bilder aussortieren
-      const checks = await Promise.all(found.map((u) => looksBlank(u)));
-      found.forEach((u, i) => { if (checks[i] !== true) add(u); });
+      found.forEach((u) => add(u));
     }
   } catch (e) {}
-  return urls.slice(0, 16);
+  const ok = await Promise.all(urls.slice(0, 24).map((u) => looksBlank(u).then((bad) => !bad)));
+  return urls.slice(0, 24).filter((u, i) => ok[i]).slice(0, 16);
 }
 
 function coverElement(book) {
@@ -655,8 +667,9 @@ function coverElement(book) {
   img.onerror = advance;
   // Manche Anbieter liefern statt eines Fehlers ein winziges Ersatzbild
   img.onload = async () => {
-    if (img.naturalWidth > 0 && img.naturalWidth < 60) return advance();
-    if ((await looksBlank(img.currentSrc || img.src)) === true) advance();
+    const src = img.currentSrc || img.src;
+    const trusted = !!(book.entry && book.entry.customCover && src === book.entry.customCover);
+    if (await looksBlank(src, trusted)) advance();
   };
   advance();
   return img;
