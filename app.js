@@ -3353,7 +3353,25 @@ async function onSession(session) {
 
 // ---------- Glöckchen: neue Beiträge der Freundin ----------
 
+// Update-Hinweis: Die App vergleicht ihre eigene Version (aus index.html) mit version.json auf dem Server
+const APP_V = Number(((document.querySelector('script[src^="app.js"]') || { getAttribute: () => "" }).getAttribute("src").match(/v=(\d+)/) || [])[1]) || 0;
+let updateInfo = null;
+
+async function checkUpdate() {
+  try {
+    const res = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
+    if (!res.ok) return;
+    const v = await res.json();
+    updateInfo = APP_V && Number(v.build) > APP_V ? v : null;
+  } catch (e) {}
+}
+
+function reloadApp() {
+  location.replace(location.pathname + "?neu=" + Date.now());
+}
+
 function setBell(count) {
+  if (updateInfo) count += 1;
   const badge = $("bell-badge");
   badge.hidden = count < 1;
   badge.textContent = count > 9 ? "9+" : String(count);
@@ -3378,6 +3396,7 @@ async function refreshBell() {
     return;
   }
   bell.hidden = false;
+  await checkUpdate();
   const { count, error } = await sb
     .from("posts")
     .select("id", { count: "exact", head: true })
@@ -3420,6 +3439,9 @@ async function markFeedSeen(newestIso) {
 $("bell").onclick = async () => {
   const nick = friendNick || "Deine Freundin";
   const rows = [];
+  if (updateInfo) {
+    rows.push({ text: "Update verfügbar: " + (updateInfo.notes || "Neue Version der App.") + " Tippe hier zum Neuladen.", action: reloadApp, fresh: true });
+  }
   if (bellPosts > 0) {
     rows.push({ text: `${nick} hat ${bellPosts === 1 ? "einen neuen Beitrag" : bellPosts + " neue Beiträge"} auf der Pinnwand gepostet.`, go: "feed", fresh: true });
   }
@@ -3454,6 +3476,7 @@ $("bell").onclick = async () => {
       ? rows.map((r) => {
           const b = el("button", { className: "bell-row" + (r.fresh ? " fresh" : ""), type: "button" }, r.text);
           b.onclick = () => {
+            if (r.action) return r.action();
             $("bell-dialog").close();
             if (r.go) showTab(r.go);
           };
