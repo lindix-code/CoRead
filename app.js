@@ -1309,6 +1309,18 @@ function showDetail(book, readOnly = false, preset = null) {
   if (readOnly) {
     const line = entryLine(book);
     if (line) content.append(el("p", { className: "meta" }, `${friend ? friend.display_name : ""}: ${line}`));
+    // Buch aus der Bibliothek der anderen auf meine eigenen Listen setzen (mit meinen Werten, nicht ihren)
+    const have = myLibrary.some((b) => b.id === book.id);
+    const toMine = el("button", { className: "btn", type: "button" }, have ? "In meiner Bibliothek öffnen" : "Zu meinen Listen");
+    toMine.onclick = () => {
+      const base = { ...book, title: book.originalTitle || book.title, cover: book.originalCover || book.cover, description: book.originalDescription != null ? book.originalDescription : book.description };
+      delete base.entry;
+      delete base.originalTitle;
+      delete base.originalCover;
+      delete base.originalDescription;
+      showDetail(base, false, PRESETS.want);
+    };
+    content.append(el("div", { className: "actions" }, toMine));
   } else {
     const statusField = selectField(
       "Status",
@@ -1626,7 +1638,7 @@ function showDetail(book, readOnly = false, preset = null) {
   }
 
   $("detail-content").replaceChildren(content);
-  $("detail").showModal();
+  if (!$("detail").open) $("detail").showModal();
 }
 
 // ---------- Bibliothek ----------
