@@ -4465,6 +4465,8 @@ $("tab-kids").onclick = () => showTab("kids");
 // Thea's Library: Kinderbücher zum Vorlesen (Inhalt folgt in den nächsten Schritten)
 let kidsView = "mine"; // "mine" oder "friend"
 let friendKids = [];
+let kidsQuery = "";
+let kidsLang = "";
 async function renderKids() {
   const box = $("kids-content");
   const showFriend = kidsView === "friend" && friend;
@@ -4491,16 +4493,43 @@ async function renderKids() {
     list = friendKids;
   }
   const readOnly = !!showFriend;
-  if (!list.length) {
-    box.replaceChildren(chips, el("p", { className: "meta" }, readOnly ? `${friend.display_name} hat noch keine Kinderbücher.` : "Noch keine Kinderbücher. Gib einem Buch das Genre „Kinderbuch“, dann erscheint es hier."));
-    return;
-  }
-  const sorted = [...list].sort((a, c) => collator.compare(a.title, c.title));
-  box.replaceChildren(
-    chips,
-    el("p", { className: "meta" }, `${sorted.length} ${sorted.length === 1 ? "Buch" : "Bücher"}`),
-    el("div", { className: "grid" }, ...sorted.map((b) => bookCard(b, readOnly, "kids")))
-  );
+  const search = el("input", { className: "lib-search", type: "search", placeholder: "Kinderbücher durchsuchen", autocomplete: "off", value: kidsQuery });
+  const select = el("select");
+  select.setAttribute("aria-label", "Sprache");
+  for (const [val, text] of [["", "Alle Sprachen"], ["en", "Englisch"], ["de", "Deutsch"]]) select.append(el("option", { value: val, selected: kidsLang === val }, text));
+  const bar = el("div", { className: "lib-toolbar" }, search);
+  const langRow = el("div", { className: "chips" }, select);
+  const count = el("p", { className: "meta" });
+  const grid = el("div", { className: "grid" });
+  const draw = () => {
+    const words = normalize(kidsQuery).split(/\s+/).filter(Boolean);
+    const shown = list
+      .filter((b) => !kidsLang || bookLang(b) === kidsLang)
+      .filter((b) => {
+        if (!words.length) return true;
+        const hay = normalize([b.title, b.subtitle, b.authors.join(" "), b.publisher, b.isbn].join(" "));
+        return words.every((w) => hay.includes(w));
+      })
+      .sort((a, c) => collator.compare(a.title, c.title));
+    count.textContent = shown.length ? `${shown.length} ${shown.length === 1 ? "Buch" : "Bücher"}` : "";
+    if (!shown.length) {
+      grid.replaceChildren(
+        el("p", { className: "meta" }, !list.length ? (readOnly ? `${friend.display_name} hat noch keine Kinderbücher.` : "Noch keine Kinderbücher. Gib einem Buch das Genre „Kinderbuch“, dann erscheint es hier.") : "Keine Treffer.")
+      );
+      return;
+    }
+    grid.replaceChildren(...shown.map((b) => bookCard(b, readOnly, "kids")));
+  };
+  search.oninput = () => {
+    kidsQuery = search.value;
+    draw();
+  };
+  select.onchange = () => {
+    kidsLang = select.value;
+    draw();
+  };
+  box.replaceChildren(chips, bar, langRow, count, grid);
+  draw();
 }
 $("tab-profile").onclick = () => showTab("profile");
 
