@@ -1162,6 +1162,13 @@ function renderHomeWant() {
 }
 
 function showDetail(book, readOnly = false, preset = null) {
+  // Sprache im Steckbrief: zeigt die (ggf. korrigierte) Sprache, ändert sich live mit der Auswahl
+  const langFact = el("div", {});
+  const showLangFact = (code) => {
+    const name = LANG_NAMES[code] || "";
+    langFact.textContent = name ? `Sprache: ${name}` : "";
+    langFact.hidden = !name;
+  };
   // Falls das Buch schon in meiner Bibliothek ist, den gespeicherten Stand zeigen
   const mine = myLibrary.find((b) => b.id === book.id);
   const entry = readOnly ? book.entry : mine && mine.entry;
@@ -1169,6 +1176,7 @@ function showDetail(book, readOnly = false, preset = null) {
   if (!readOnly && mine) book = { ...book, cover: mine.cover, originalCover: mine.originalCover, title: mine.title, originalTitle: mine.originalTitle };
   let customCover = entry ? entry.customCover || null : null;
   const coverSlot = el("div", { className: "cover-slot" }, coverElement(book));
+  showLangFact(bookLang({ ...book, entry }));
 
   const top = el(
     "div",
@@ -1187,7 +1195,7 @@ function showDetail(book, readOnly = false, preset = null) {
           fact("Verlag", book.publisher),
           fact("Erschienen", book.publishedDate),
           fact("Seiten", book.pages),
-          fact("Sprache", book.language),
+          langFact,
           fact("Genre", entry && entry.genres && entry.genres.length ? entry.genres.join(", ") : book.categories.join(", ")),
           fact("ISBN", book.isbn),
         ].filter(Boolean)
@@ -1391,7 +1399,10 @@ function showDetail(book, readOnly = false, preset = null) {
       [["", `Automatisch erkannt (${LANG_NAMES[autoLang] || "unbekannt"})`], ["en", "Englisch"], ["de", "Deutsch"], ["other", "Andere"]],
       entry && entry.language ? entry.language : ""
     );
-    langField.querySelector("select").onchange = () => (quickSave.hidden = false);
+    langField.querySelector("select").onchange = (ev) => {
+      quickSave.hidden = false;
+      showLangFact(ev.target.value || autoLang);
+    };
 
     const saveBtn = el("button", { className: "btn", type: "button" }, entry ? "Speichern" : "Zur Bibliothek");
     const msg = el("p", { role: "status", className: "meta" });
