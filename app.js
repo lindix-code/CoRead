@@ -1220,7 +1220,14 @@ function renderHomeWant() {
   const plus = el("button", { className: "shelf-add", type: "button" }, "+");
   plus.setAttribute("aria-label", "Buch zu „Möchte ich lesen“ hinzufügen");
   plus.onclick = () => $("add-sheet").showModal();
-  const head = el("div", { className: "shelf-head" }, el("h3", {}, "Möchte ich lesen"), el("div", { className: "want-head-right" }, el("span", { className: "meta" }, `${mine.length} ${mine.length === 1 ? "Buch" : "Bücher"}`), plus));
+  // Titel und Anzahl öffnen die ganze Liste in der Bibliothek (untereinander durchscrollbar)
+  const openAll = el("button", { className: "want-open", type: "button" }, el("h3", {}, "Möchte ich lesen"), el("span", { className: "meta" }, `${mine.length} ${mine.length === 1 ? "Buch" : "Bücher"} ›`));
+  openAll.onclick = () => {
+    libView = "mine";
+    libList = "want";
+    showTab("library");
+  };
+  const head = el("div", { className: "shelf-head" }, openAll, plus);
   box.replaceChildren(head, mine.length ? el("div", { className: "genre-covers" }, ...wantCovers(mine, false)) : el("p", { className: "meta" }, "Noch nichts drin. Tippe auf +, um ein Buch als Inspiration zu scannen oder zu suchen."));
 }
 

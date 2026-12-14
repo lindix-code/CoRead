@@ -1290,3 +1290,5 @@ header { padding-top: calc(8px + env(safe-area-inset-top)); min-height: calc(52p
 .desc-box textarea { width: 100%; box-sizing: border-box; margin-top: 4px; padding: 10px 12px; font-size: 1rem; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
 .card-band { font-weight: 600; color: var(--gold-text); }
 .want-head-right { display: flex; align-items: center; gap: 10px; }
+.want-open { display: flex; align-items: center; gap: 12px; background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; text-align: left; }
+.want-open .meta { margin: 0; font-size: 0.9rem; }
