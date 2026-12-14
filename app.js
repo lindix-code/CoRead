@@ -10,6 +10,7 @@ const $ = (id) => document.getElementById(id);
 
 let me = null; // eigenes Profil
 let friend = null; // Profil der Freundin (oder null)
+const isOwnerOfThea = () => friendNick === "Lindi"; // Zazas Konto führt Theas Bücherregal
 const kidsEnabled = () => {
   try {
     return localStorage.getItem("coread-kids-off") !== "1";
@@ -1585,7 +1586,7 @@ function showDetail(book, readOnly = false, preset = null) {
 
     const theaBox = el("input", { id: "f-thea", type: "checkbox", checked: theaOn });
     const theaField = el("label", { className: "check" }, theaBox, " Theas Bücherregal hinzufügen");
-    theaField.hidden = !kidsEnabled();
+    theaField.hidden = !kidsEnabled() || !isOwnerOfThea();
     theaBox.onchange = () => {
       theaOn = theaBox.checked;
       updateDateFields();
@@ -4519,9 +4520,9 @@ let kidsLang = "";
 let kidsSort = "added";
 async function renderKids() {
   const box = $("kids-content");
-  // Wer selbst keine Bücher in Theas Bücherregal hat, sieht hier das Bücherregal der anderen Person (nur ansehen)
+  // Zaza führt Theas Bücherregal; Lindi sieht hier Zazas Bücher (nur ansehen)
   let list = myKids;
-  const readOnly = !myKids.length && !!friend;
+  const readOnly = !isOwnerOfThea() && !!friend;
   if (readOnly) {
     box.replaceChildren(el("p", { className: "meta" }, "Lädt…"));
     try {
