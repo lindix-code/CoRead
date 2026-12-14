@@ -2076,8 +2076,8 @@ function showDetail(book, readOnly = false, preset = null) {
     const curVol = entry && entry.volume ? String(entry.volume) : !entry && preset && preset.volume ? preset.volume : "";
     const volOptions = [["", autoVol ? `Automatisch (Band ${autoVol})` : "Kein Band"]];
     volOptions.push(["0", "Prequel (vor Band 1)"], ["0.2", "Prequel 2"], ["0.3", "Prequel 3"]);
-    for (let i = 1; i <= 10; i++) volOptions.push([String(i), `Band ${i}`]);
-    volOptions.push(["101", "Bonus 1"], ["102", "Bonus 2"], ["103", "Bonus 3"]);
+    for (let i = 1; i <= 13; i++) volOptions.push([String(i), `Band ${i}`]);
+    volOptions.push(["101", "Bonus"]);
     if (curVol && !volOptions.some(([v]) => v === curVol)) volOptions.push([curVol, volLabel(curVol)]);
     const volumeField = selectField("Band", "f-volume", volOptions, curVol);
     volumeField.querySelector("select").onchange = (ev) => {
