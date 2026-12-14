@@ -1633,12 +1633,6 @@ function renderSeriesPage() {
         if (it.book) {
           tile = el("button", { className: "genre-cover" + (it.book.entry.status === "read" ? "" : " dim"), type: "button", title: it.book.title }, coverElement(it.book));
           tile.onclick = () => showDetail(it.book, false);
-          if (it.vol != null) {
-            const swap = el("button", { className: "series-swap", type: "button", title: "Anderes Buch für diesen Platz wählen" }, "⇄");
-            swap.setAttribute("aria-label", "Buch tauschen");
-            swap.onclick = (ev) => { ev.stopPropagation(); pickForSeries(name, it.vol, it.book); };
-            wrap.append(swap);
-          }
         } else {
           tile = el("button", { className: "genre-cover ghost", type: "button", title: "Buch aus der Bibliothek wählen" }, volLabel(it.vol));
           tile.onclick = () => pickForSeries(name, it.vol, null);
