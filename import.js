@@ -111,7 +111,7 @@ function readBookList(text) {
   const scale = rows.some((r) => number(get(r, "rating")) > 5) ? 2 : 1;
 
   return rows.filter((r) => get(r, "title")).map((r) => {
-    const rating = Math.round(number(get(r, "rating")) / scale);
+    const rating = Math.round((number(get(r, "rating")) / scale) * 2) / 2; // auch halbe Sterne
     const finishedAt = csvDate(get(r, "finished"));
     const status = csvStatus(get(r, "status")) || (finishedAt ? "read" : null);
     return {
@@ -120,7 +120,7 @@ function readBookList(text) {
       isbn: csvIsbn(get(r, "isbn13")) || csvIsbn(get(r, "isbn")),
       status,
       owned: /^(ja|yes|true|x|wahr)$/i.test(get(r, "owned")) || number(get(r, "owned")) > 0,
-      rating: rating >= 1 && rating <= 5 ? rating : null,
+      rating: rating >= 0.5 && rating <= 5 ? rating : null,
       finishedAt: status === "read" ? finishedAt : null,
       startedAt: status === "read" || status === "reading" ? csvDate(get(r, "started"), false) : null,
       pages: Math.round(number(get(r, "pages"))) || null,

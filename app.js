@@ -228,6 +228,9 @@ function bookToDb(book) {
 }
 
 // Bücher in Theas Bücherregal (Spalte thea) wohnen in Thea's Library, nicht in der Bibliothek
+// Bewertung in halben Schritten: 3,5 wird als ★★★½ gezeigt
+const starText = (n, mark = "★") => mark.repeat(Math.floor(n)) + (n % 1 ? "½" : "");
+const RATING_STEPS = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
 const rateMark = (b) => (isKidBook(b) ? "♥" : "★"); // Bücher in Theas Bücherregal werden mit Herzen bewertet
 const isKidBook = (b) => !!(b.entry && b.entry.thea);
 
@@ -847,7 +850,7 @@ function entryLine(book, listKey) {
     else if (e.status === "reading") parts.push("Lese ich gerade" + (e.progress != null ? (book.pages ? ` (S. ${e.progress}/${book.pages})` : ` (S. ${e.progress})`) : ""));
     else if (e.status === "dropped") parts.push("Abgebrochen" + (e.progress != null ? ` (S. ${e.progress})` : ""));
     else parts.push("Ungelesen");
-    if (e.rating) parts.push(rateMark(book).repeat(e.rating));
+    if (e.rating) parts.push(starText(e.rating, rateMark(book)));
     return parts.join(" · ");
   }
   if (e.status) {
@@ -859,7 +862,7 @@ function entryLine(book, listKey) {
     parts.push(text);
   }
   if (e.owned && listKey !== "unread") parts.push("Im Regal");
-  if (e.rating) parts.push(rateMark(book).repeat(e.rating));
+  if (e.rating) parts.push(starText(e.rating, rateMark(book)));
   return parts.join(" · ");
 }
 
@@ -1420,7 +1423,7 @@ function showDetail(book, readOnly = false, preset = null) {
     const ratingField = selectField(
       "Bewertung",
       "f-rating",
-      [["", "–"], ...[1, 2, 3, 4, 5].map((n) => [n, (theaOn ? "♥" : "★").repeat(n)])],
+      [["", "–"], ...RATING_STEPS.map((n) => [n, starText(n, theaOn ? "♥" : "★")])],
       entry ? entry.rating : ""
     );
 
@@ -1590,7 +1593,7 @@ function showDetail(book, readOnly = false, preset = null) {
     theaBox.onchange = () => {
       theaOn = theaBox.checked;
       updateDateFields();
-      for (const o of ratingField.querySelectorAll("option")) if (o.value) o.textContent = (theaOn ? "♥" : "★").repeat(Number(o.value));
+      for (const o of ratingField.querySelectorAll("option")) if (o.value) o.textContent = starText(Number(o.value), theaOn ? "♥" : "★");
       quickSave.hidden = false;
     };
     const saveBtn = el("button", { className: "btn", type: "button" }, entry ? "Speichern" : theaOn ? "Zu Theas Bücherregal" : "Zur Bibliothek");
@@ -2743,7 +2746,7 @@ async function renderYearOverview() {
       el("div", { className: "title" }, book.title),
       el("div", { className: "author" }, book.authors.join(", ")),
       el("div", { className: "meta" }, readingPeriod(book.entry)),
-      book.entry.rating ? el("div", { className: "meta" }, "★".repeat(book.entry.rating)) : ""
+      book.entry.rating ? el("div", { className: "meta" }, starText(book.entry.rating)) : ""
     );
     row.append(cover, info, audioBadge(book));
     row.onclick = () => showDetail(book, readOnly);
@@ -3008,7 +3011,7 @@ function postCard(post, urls, comments = [], reactions = []) {
     el("div", { className: "post-head" }, el("strong", {}, name), el("span", { className: "meta" }, formatDateTime(post.created_at)))
   );
   const stars = post.rating
-    ? el("div", { className: "post-stars", "aria-label": `${post.rating} von 5 Sternen` }, "★".repeat(post.rating) + "☆".repeat(5 - post.rating))
+    ? el("div", { className: "post-stars", "aria-label": `${post.rating} von 5 Sternen` }, starText(post.rating) + "☆".repeat(5 - Math.ceil(post.rating)))
     : null;
   const hasImages = (post.images || []).length > 0;
   // Bewertung = geschriebener Beitrag zu einem Buch mit Sternen (kommt aus dem "Buch abgeschlossen"-Fenster)
@@ -3180,22 +3183,27 @@ $("post-form").onsubmit = async (event) => {
 let editPost = null;
 let editRating = 0;
 
-function renderEditStars() {
-  $("edit-post-stars").replaceChildren(
+// Sterne zum Antippen: linke Hälfte eines Sterns = halber Stern
+function renderStarPicker(container, value, onChange) {
+  container.replaceChildren(
     ...[1, 2, 3, 4, 5].map((n) => {
-      const star = el(
-        "button",
-        { type: "button", className: n <= editRating ? "star on" : "star" },
-        n <= editRating ? "★" : "☆"
-      );
-      star.setAttribute("aria-label", `${n} ${n === 1 ? "Stern" : "Sterne"}`);
-      star.onclick = () => {
-        editRating = n;
-        renderEditStars();
+      const cls = value >= n ? "star on" : value >= n - 0.5 ? "star half" : "star";
+      const star = el("button", { type: "button", className: cls }, value >= n - 0.5 ? "★" : "☆");
+      star.setAttribute("aria-label", `${n} ${n === 1 ? "Stern" : "Sterne"} (linke Hälfte tippen für ${n - 0.5})`);
+      star.onclick = (ev) => {
+        const r = star.getBoundingClientRect();
+        onChange(ev.clientX && ev.clientX - r.left < r.width / 2 ? n - 0.5 : n);
       };
       return star;
     })
   );
+}
+
+function renderEditStars() {
+  renderStarPicker($("edit-post-stars"), editRating, (v) => {
+    editRating = v;
+    renderEditStars();
+  });
 }
 
 function openEditPost(post) {
@@ -3238,20 +3246,10 @@ let finishRating = 0;
 let finishPhotos = [];
 
 function renderFinishStars() {
-  $("finish-stars").replaceChildren(
-    ...[1, 2, 3, 4, 5].map((n) => {
-      const star = el(
-        "button",
-        { type: "button", className: n <= finishRating ? "star on" : "star", "aria-label": `${n} ${n === 1 ? "Stern" : "Sterne"}` },
-        n <= finishRating ? "★" : "☆"
-      );
-      star.onclick = () => {
-        finishRating = n;
-        renderFinishStars();
-      };
-      return star;
-    })
-  );
+  renderStarPicker($("finish-stars"), finishRating, (v) => {
+    finishRating = v;
+    renderFinishStars();
+  });
 }
 
 function openFinishDialog(book) {
@@ -5120,7 +5118,7 @@ async function buildRecs() {
     for (const b of liked) {
       const book = { ...b, id: b.id };
       delete book.entry;
-      groups.friend.push(...take([book], 1, `Gefällt ${friendNick} (${"★".repeat(b.entry.rating)}) und könnte dir auch gefallen!`, "friend"));
+      groups.friend.push(...take([book], 1, `Gefällt ${friendNick} (${starText(b.entry.rating)}) und könnte dir auch gefallen!`, "friend"));
       if (groups.friend.length >= 3) break;
     }
   }
@@ -5129,12 +5127,12 @@ async function buildRecs() {
   const usedAuthors = new Set();
   const seeds = [];
   const readBooks = myLibrary.filter((b) => b.entry.status === "read" && (b.authors || []).length);
-  const pool = [...shuffled(readBooks.filter((b) => b.entry.rating === 5)), ...shuffled(readBooks.filter((b) => b.entry.rating === 4)), ...shuffled(readBooks.filter((b) => !b.entry.rating))];
+  const pool = [...shuffled(readBooks.filter((b) => b.entry.rating >= 4.5)), ...shuffled(readBooks.filter((b) => b.entry.rating >= 4 && b.entry.rating < 4.5)), ...shuffled(readBooks.filter((b) => !b.entry.rating))];
   for (const b of pool) {
     const a = b.authors[0];
     if (usedAuthors.has(prefKey(a))) continue;
     usedAuthors.add(prefKey(a));
-    const why = b.entry.rating === 5 ? `Weil du „${b.title}“ mit 5 Sternen bewertet hast.` : b.entry.rating === 4 ? `Weil dir „${b.title}“ gefallen hat (4 Sterne).` : `Weil du „${b.title}“ gelesen hast.`;
+    const why = b.entry.rating >= 4.5 ? `Weil du „${b.title}“ mit 5 Sternen bewertet hast.` : b.entry.rating >= 4 ? `Weil dir „${b.title}“ gefallen hat (4 Sterne).` : `Weil du „${b.title}“ gelesen hast.`;
     seeds.push({ kind: "rated", author: a, reason: "Kennst du schon? " + why });
     if (seeds.length >= 3) break;
   }

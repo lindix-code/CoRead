@@ -400,6 +400,7 @@ header { flex-wrap: wrap; gap: 4px; }
 .stars { display: flex; gap: 4px; margin: 4px 0 8px; }
 .star { border: 0; background: none; font-size: 2.2rem; line-height: 1; color: var(--line); cursor: pointer; padding: 0 2px; }
 .star.on { color: var(--accent); }
+.star.half { background: linear-gradient(90deg, var(--accent) 50%, var(--line) 50%); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .finish-q { margin: 12px 0 4px; font-weight: 600; }
 .finish-choice { display: flex; flex-direction: column; gap: 8px; }
 #finish-form { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
