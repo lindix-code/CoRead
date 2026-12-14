@@ -1420,12 +1420,8 @@ function showDetail(book, readOnly = false, preset = null) {
       placeholder: book.catalogPages || book.pages || "",
     });
     pagesField.append(pagesInput);
-    const ratingField = selectField(
-      "Bewertung",
-      "f-rating",
-      [["", "–"], ...RATING_STEPS.map((n) => [n, starText(n, theaOn ? "♥" : "★")])],
-      entry ? entry.rating : ""
-    );
+    const ratingWidget = makeRatingSwipe(entry && entry.rating ? Number(entry.rating) : 0, theaOn ? "♥" : "★", () => (quickSave.hidden = false));
+    const ratingField = el("div", { className: "field" }, "Bewertung", ratingWidget.root);
 
     updateDateFields();
     statusSelect.onchange = updateDateFields;
@@ -1593,7 +1589,7 @@ function showDetail(book, readOnly = false, preset = null) {
     theaBox.onchange = () => {
       theaOn = theaBox.checked;
       updateDateFields();
-      for (const o of ratingField.querySelectorAll("option")) if (o.value) o.textContent = starText(Number(o.value), theaOn ? "♥" : "★");
+      ratingWidget.setMark(theaOn ? "♥" : "★");
       quickSave.hidden = false;
     };
     const saveBtn = el("button", { className: "btn", type: "button" }, entry ? "Speichern" : theaOn ? "Zu Theas Bücherregal" : "Zur Bibliothek");
@@ -1634,7 +1630,7 @@ function showDetail(book, readOnly = false, preset = null) {
       }
       saveBtn.disabled = true;
       try {
-        const newRating = $("f-rating").value === "" ? null : Number($("f-rating").value);
+        const newRating = ratingWidget.value() || null;
         await saveEntry(book, {
           status,
           owned,
@@ -1652,7 +1648,7 @@ function showDetail(book, readOnly = false, preset = null) {
           pagesTotal: $("f-pages").value !== "" ? Math.max(1, Math.round(Number($("f-pages").value))) : null,
           chaptersTotal: $("f-chapters").value !== "" ? Math.max(1, Math.round(Number($("f-chapters").value))) : null,
           progress: (status === "reading" || status === "dropped") && $("f-progress").value !== "" ? Number($("f-progress").value) : null,
-          rating: $("f-rating").value === "" ? null : Number($("f-rating").value),
+          rating: ratingWidget.value() || null,
         });
         // Bewertung geändert: Sterne in automatisierten Pinnwand-Beiträgen zu diesem Buch angleichen
         if (entry && (entry.rating || null) !== newRating) {
@@ -3182,6 +3178,66 @@ $("post-form").onsubmit = async (event) => {
 
 let editPost = null;
 let editRating = 0;
+
+// Bewertung im Buch: mit dem Finger über die Sterne streichen füllt sie auf (auch halbe)
+function makeRatingSwipe(initial, mark, onChange) {
+  let value = initial || 0;
+  let current = mark;
+  const row = el("div", { className: "stars swipe-stars" });
+  row.setAttribute("role", "slider");
+  row.setAttribute("aria-label", "Bewertung");
+  row.setAttribute("aria-valuemin", "0");
+  row.setAttribute("aria-valuemax", "5");
+  row.tabIndex = 0;
+  const clear = el("button", { className: "btn secondary small", type: "button" }, "Zurücksetzen");
+  const draw = () => {
+    row.setAttribute("aria-valuenow", String(value));
+    row.replaceChildren(
+      ...[1, 2, 3, 4, 5].map((n) => {
+        const full = value >= n;
+        const half = !full && value >= n - 0.5;
+        const empty = current === "♥" ? "♡" : "☆";
+        return el("span", { className: "star" + (full ? " on" : half ? " half" : "") }, full || half ? current : empty);
+      })
+    );
+    clear.hidden = !value;
+  };
+  const fromX = (clientX) => {
+    const r = row.getBoundingClientRect();
+    const ratio = Math.min(1, Math.max(0, (clientX - r.left) / r.width));
+    return Math.max(0, Math.ceil(ratio * 10) / 2);
+  };
+  const set = (v) => {
+    if (v === value) return;
+    value = v;
+    draw();
+    onChange();
+  };
+  row.onpointerdown = (ev) => {
+    row.setPointerCapture(ev.pointerId);
+    set(fromX(ev.clientX));
+  };
+  row.onpointermove = (ev) => {
+    if (row.hasPointerCapture(ev.pointerId)) set(fromX(ev.clientX));
+  };
+  row.onkeydown = (ev) => {
+    if (ev.key === "ArrowRight") set(Math.min(5, value + 0.5));
+    else if (ev.key === "ArrowLeft") set(Math.max(0, value - 0.5));
+    else return;
+    ev.preventDefault();
+  };
+  clear.onclick = () => set(0);
+  draw();
+  const root = el("div", {}, row, clear);
+  return {
+    root,
+    value: () => value,
+    setMark: (m) => {
+      current = m;
+      draw();
+    },
+  };
+}
 
 // Sterne zum Antippen: linke Hälfte eines Sterns = halber Stern
 function renderStarPicker(container, value, onChange) {
