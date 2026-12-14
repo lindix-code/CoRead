@@ -1755,8 +1755,9 @@ async function copySeriesToMe(name, friendBooks, btn) {
   const books = friendBooks.filter((b) => !(b.entry && b.entry.thea));
   if (!books.length) return;
   if (!confirm(`„${name}“ mit ${books.length} ${books.length === 1 ? "Buch" : "Büchern"} zu dir kopieren? Die Bücher erscheinen ungelesen in deiner Reihe. Status und Bewertung werden nicht übernommen.`)) return;
+  const icon = btn.innerHTML;
   btn.disabled = true;
-  btn.textContent = "Kopiere …";
+  btn.style.opacity = "0.5";
   const total = Math.max(0, ...books.map((b) => (b.entry && b.entry.seriesTotal) || 0)) || null;
   const ex = seriesExtrasOf(name, friendSeriesLib);
   try {
@@ -1781,9 +1782,11 @@ async function copySeriesToMe(name, friendBooks, btn) {
     await reloadMyLibrary();
     renderLibrary();
     renderHome();
-    btn.textContent = "Kopiert ✓";
+    btn.style.opacity = "";
+    btn.textContent = "✓";
   } catch (err) {
-    btn.textContent = "Zu mir kopieren";
+    btn.innerHTML = icon;
+    btn.style.opacity = "";
     btn.disabled = false;
     alert("Kopieren hat nicht geklappt: " + (err.message || err));
   }
@@ -1857,7 +1860,10 @@ function renderSeriesPage() {
       plus.onclick = () => {
         pickForSeries(name, nextVol, null, null);
       };
-      const copyBtn = el("button", { className: "btn secondary small series-copy", type: "button" }, "Zu mir kopieren");
+      const COPY_ICON = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>';
+      const copyBtn = el("button", { className: "shelf-add series-copy", type: "button", title: "Reihe zu mir kopieren" });
+      copyBtn.innerHTML = COPY_ICON;
+      copyBtn.setAttribute("aria-label", `Reihe „${name}“ zu mir kopieren`);
       copyBtn.onclick = () => copySeriesToMe(name, allBooks, copyBtn);
       const complete = books.every((b) => b.entry.status === "read") && numbered.every((it) => it.book);
       const grip = el("button", { className: "series-grip", type: "button", title: "Zum Verschieben gedrückt halten und ziehen" }, "⋮⋮");
