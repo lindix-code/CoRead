@@ -610,3 +610,6 @@ select 'Neu: Halbe Sterne! Streiche im Buch mit dem Finger über die Sterne, dan
 from public.profiles p
 where p.display_name ilike '%zaza%'
   and not exists (select 1 from public.app_news where text like 'Neu: Halbe Sterne!%');
+
+-- Schalter "Thea's Library anzeigen" im Konto (Migration 037)
+alter table public.profiles add column if not exists show_thea boolean not null default true;

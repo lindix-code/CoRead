@@ -12,6 +12,7 @@ let me = null; // eigenes Profil
 let friend = null; // Profil der Freundin (oder null)
 const isOwnerOfThea = () => friendNick === "Lindi"; // Zazas Konto führt Theas Bücherregal
 const kidsEnabled = () => {
+  if (me && typeof me.show_thea === "boolean") return me.show_thea; // im Konto gespeichert (Migration 037)
   try {
     return localStorage.getItem("coread-kids-off") !== "1";
   } catch (e) {
@@ -3250,27 +3251,9 @@ function makeRatingSwipe(initial, mark, onChange) {
   };
 }
 
-// Sterne zum Antippen: linke Hälfte eines Sterns = halber Stern
-function renderStarPicker(container, value, onChange) {
-  container.replaceChildren(
-    ...[1, 2, 3, 4, 5].map((n) => {
-      const cls = value >= n ? "star on" : value >= n - 0.5 ? "star half" : "star";
-      const star = el("button", { type: "button", className: cls }, value >= n - 0.5 ? "★" : "☆");
-      star.setAttribute("aria-label", `${n} ${n === 1 ? "Stern" : "Sterne"} (linke Hälfte tippen für ${n - 0.5})`);
-      star.onclick = (ev) => {
-        const r = star.getBoundingClientRect();
-        onChange(ev.clientX && ev.clientX - r.left < r.width / 2 ? n - 0.5 : n);
-      };
-      return star;
-    })
-  );
-}
-
 function renderEditStars() {
-  renderStarPicker($("edit-post-stars"), editRating, (v) => {
-    editRating = v;
-    renderEditStars();
-  });
+  const w = makeRatingSwipe(editRating, "★", () => (editRating = w.value()));
+  $("edit-post-stars").replaceChildren(w.root);
 }
 
 function openEditPost(post) {
@@ -3313,10 +3296,8 @@ let finishRating = 0;
 let finishPhotos = [];
 
 function renderFinishStars() {
-  renderStarPicker($("finish-stars"), finishRating, (v) => {
-    finishRating = v;
-    renderFinishStars();
-  });
+  const w = makeRatingSwipe(finishRating, "★", () => (finishRating = w.value()));
+  $("finish-stars").replaceChildren(w.root);
 }
 
 function openFinishDialog(book) {
@@ -4329,6 +4310,7 @@ async function onSession(session) {
     const { data, error } = await sb.from("profiles").select("*").eq("id", session.user.id).single();
     if (error) throw error;
     me = data;
+    applyKidsSetting();
     await loadFriend();
     // Reiter der Freundin: Zaza sieht "Lindi", alle anderen sehen "Zaza"
     const friendName = /zaza/i.test(me.display_name || "") ? "Lindi" : "Zaza";
@@ -4566,7 +4548,13 @@ function applyKidsSetting() {
   $("kids-toggle").checked = on;
   if (!on && !$("view-kids").hidden) showTab("home");
 }
-$("kids-toggle").onchange = () => {
+$("kids-toggle").onchange = async () => {
+  const on = $("kids-toggle").checked;
+  if (me) {
+    me.show_thea = on;
+    const { error } = await sb.from("profiles").update({ show_thea: on }).eq("id", me.id);
+    if (error) delete me.show_thea; // Migration fehlt noch: auf diesem Gerät merken
+  }
   try {
     localStorage.setItem("coread-kids-off", $("kids-toggle").checked ? "0" : "1");
   } catch (e) {}
