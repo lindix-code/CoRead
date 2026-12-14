@@ -3,7 +3,7 @@
 // - Login, Bibliothek, Lesestatus, Bewertung und Verbindung zur Freundin: Supabase
 
 const GOOGLE_BOOKS_URL = "https://www.googleapis.com/books/v1/volumes";
-const STATUS = { want: "Möchte ich lesen", reading: "Lese ich gerade", read: "Gelesen" };
+const STATUS = { want: "Möchte ich lesen", reading: "Lese ich gerade", read: "Gelesen", dropped: "Abgebrochen" };
 
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = (id) => document.getElementById(id);
@@ -30,6 +30,8 @@ const LISTS = [
   ["shelf", "Mein Bücherregal", (b) => b.entry.owned],
   ["unread", "Ungelesene Bücher", isUnread],
   ["read", "Abgeschlossen", (b) => b.entry.status === "read"],
+  // Abgebrochen: zählt nicht als gelesen, lässt sich jederzeit wieder aufnehmen (Status auf "Lese ich gerade")
+  ["dropped", "Abgebrochen", (b) => b.entry.status === "dropped"],
   // Wunschliste: will ich lesen, habe ich aber noch nicht gekauft
   ["want", "Möchte ich lesen", (b) => b.entry.status === "want" && !b.entry.owned],
 ];
@@ -822,12 +824,14 @@ function entryLine(book, listKey) {
     // Im Bücherregal stehen alle Bücher im Regal: nur gelesen / ungelesen anzeigen
     if (e.status === "read") parts.push("Gelesen");
     else if (e.status === "reading") parts.push("Lese ich gerade" + (e.progress != null ? (book.pages ? ` (S. ${e.progress}/${book.pages})` : ` (S. ${e.progress})`) : ""));
+    else if (e.status === "dropped") parts.push("Abgebrochen" + (e.progress != null ? ` (S. ${e.progress})` : ""));
     else parts.push("Ungelesen");
     if (e.rating) parts.push("★".repeat(e.rating));
     return parts.join(" · ");
   }
   if (e.status) {
     let text = STATUS[e.status];
+    if (e.status === "dropped" && e.progress != null) text += ` (S. ${e.progress})`;
     if (e.status === "reading" && e.progress != null) {
       text += book.pages ? ` (S. ${e.progress}/${book.pages})` : ` (S. ${e.progress})`;
     }
@@ -1337,18 +1341,22 @@ function showDetail(book, readOnly = false, preset = null) {
     const startedDate = makeDateField(entry && entry.startedAt);
     const finishedDate = makeDateField(entry && entry.finishedAt);
     const startedField = el("div", { className: "field" }, "Begonnen am", startedDate.root);
-    const finishedField = el("div", { className: "field" }, "Beendet am", finishedDate.root);
+    const finishedLabel = el("span", {}, "Beendet am");
+    const finishedField = el("div", { className: "field" }, finishedLabel, finishedDate.root);
+    const progressLabel = el("span", {}, "Aktuelle Seite");
     const statusSelect = statusField.querySelector("select");
     const updateDateFields = () => {
       const st = statusSelect.value;
-      startedField.hidden = !["reading", "read"].includes(st);
-      finishedField.hidden = st !== "read";
-      progressField.hidden = st !== "reading";
+      startedField.hidden = !["reading", "read", "dropped"].includes(st);
+      finishedField.hidden = !["read", "dropped"].includes(st);
+      finishedLabel.textContent = st === "dropped" ? "Abgebrochen am" : "Beendet am";
+      progressLabel.textContent = st === "dropped" ? "Abgebrochen bei Seite" : "Aktuelle Seite";
+      progressField.hidden = !["reading", "dropped"].includes(st);
       chaptersField.hidden = st !== "reading";
       pagesField.hidden = st !== "reading";
       ratingField.hidden = st === "want"; // "Möchte ich lesen": noch nichts zu bewerten
     };
-    const progressField = el("label", { className: "field" }, "Aktuelle Seite");
+    const progressField = el("label", { className: "field" }, progressLabel);
     const progress = el("input", {
       id: "f-progress",
       type: "number",
@@ -1596,7 +1604,7 @@ function showDetail(book, readOnly = false, preset = null) {
           customTitle: readTitle(),
           pagesTotal: $("f-pages").value !== "" ? Math.max(1, Math.round(Number($("f-pages").value))) : null,
           chaptersTotal: $("f-chapters").value !== "" ? Math.max(1, Math.round(Number($("f-chapters").value))) : null,
-          progress: status === "reading" && $("f-progress").value !== "" ? Number($("f-progress").value) : null,
+          progress: (status === "reading" || status === "dropped") && $("f-progress").value !== "" ? Number($("f-progress").value) : null,
           rating: $("f-rating").value === "" ? null : Number($("f-rating").value),
         });
         // Bewertung geändert: Sterne in automatisierten Pinnwand-Beiträgen zu diesem Buch angleichen
@@ -1801,6 +1809,7 @@ const PRESETS = {
   unread: { owned: true, status: "want" },
   read: { owned: false, status: "read" },
   want: { owned: false, status: "want" },
+  dropped: { owned: false, status: "dropped" },
 };
 
 $("lib-add").onclick = () => {
