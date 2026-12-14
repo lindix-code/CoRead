@@ -1322,3 +1322,5 @@ button.genre-cover.ghost { font: inherit; color: var(--muted); background: none;
 .series-manage-edit { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .series-manage-edit input { width: 80px; box-sizing: border-box; padding: 8px 10px; font-size: 1rem; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); }
 #series-page { padding: 0 2px 24px; }
+.series-pick input[type="text"], .series-pick input[type="number"], .series-pick input[type="search"] { padding: 10px 12px; font-size: 1rem; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); }
+#series-page > .btn, #series-manage > .btn { margin-top: 12px; }

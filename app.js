@@ -1220,8 +1220,10 @@ function renderSeriesManage() {
     const n = b.entry && b.entry.series;
     if (n) groups.set(n, (groups.get(n) || 0) + 1);
   }
+  const addNew = el("button", { className: "btn", type: "button" }, "+ Neue Reihe");
+  addNew.onclick = newSeriesDialog;
   if (!groups.size) {
-    box.replaceChildren(el("p", { className: "meta" }, "Noch keine Reihen. Du legst sie im Steckbrief eines Buchs an (Band wählen, dann Reihe)."));
+    box.replaceChildren(el("p", { className: "meta" }, "Noch keine Reihen."), addNew);
     return;
   }
   const msg = el("p", { className: "meta", role: "status" });
@@ -1253,7 +1255,7 @@ function renderSeriesManage() {
     };
     return el("div", { className: "series-manage-row" }, nameIn, el("div", { className: "meta" }, `${count} ${count === 1 ? "Buch" : "Bücher"} in der Bibliothek`), el("div", { className: "series-manage-edit" }, totalIn, save, dissolve));
   });
-  box.replaceChildren(el("p", { className: "meta" }, "Deine Reihen: Name und Anzahl der Bände gelten für alle Bücher der Reihe. Mit der Anzahl erscheinen die Platzhalter auf der Startseite."), ...rows, msg);
+  box.replaceChildren(el("p", { className: "meta" }, "Deine Reihen: Name und Anzahl der Bände gelten für alle Bücher der Reihe. Mit der Anzahl erscheinen die Platzhalter auf der Startseite."), ...rows, addNew, msg);
 }
 
 let autoCtl = null;
@@ -1378,13 +1380,14 @@ function wantCovers(books, readOnly) {
 }
 // Startseite: Reihen mit Fortschritt; noch nicht gelesene Bände hellgrau, fehlende Bände als Platzhalter (Vorschau)
 // Buch aus der Bibliothek für einen Platz in einer Reihe wählen (leerer Platz oder Tausch)
-function pickForSeries(name, vol, oldBook) {
+function pickForSeries(name, vol, oldBook, total) {
   const dlg = el("dialog", { className: "sheet series-pick" });
   const q = el("input", { type: "search", placeholder: "Buch in deiner Bibliothek suchen", autocomplete: "off" });
   const list = el("div", { className: "series-pick-list" });
   const close = () => { dlg.close(); dlg.remove(); };
   const choose = async (b) => {
     const upd = { series: name, volume: String(vol) };
+    if (total) upd.series_total = total;
     const { error } = await sb.from("library_entries").update(upd).eq("user_id", me.id).eq("book_id", b.id);
     if (!error && oldBook && oldBook.id !== b.id) {
       await sb.from("library_entries").update({ series: null, series_total: null }).eq("user_id", me.id).eq("book_id", oldBook.id);
@@ -1419,8 +1422,44 @@ function pickForSeries(name, vol, oldBook) {
 }
 
 // Anzahl Bände einer Reihe: der höchste eingetragene Wert bei den Büchern der Reihe (wird in den Einstellungen gepflegt)
+let pendingSeries = null; // neue Reihe, die noch kein Buch hat: { name, total }
 function seriesTotalOf(name) {
-  return Math.max(0, ...myLibrary.filter((b) => b.entry && b.entry.series === name).map((b) => b.entry.seriesTotal || 0)) || null;
+  const t = Math.max(0, ...myLibrary.filter((b) => b.entry && b.entry.series === name).map((b) => b.entry.seriesTotal || 0));
+  return t || (pendingSeries && pendingSeries.name === name ? pendingSeries.total : null) || null;
+}
+
+// Neue Reihe anlegen: Name und Anzahl, dann das erste Buch aus der Bibliothek wählen oder neu suchen/scannen
+function newSeriesDialog() {
+  const dlg = el("dialog", { className: "sheet series-pick" });
+  const close = () => { dlg.close(); dlg.remove(); };
+  const nameIn = el("input", { type: "text", maxLength: 80, placeholder: "Name der Reihe, z. B. Panem" });
+  const totalIn = el("input", { type: "number", min: "1", max: "99", placeholder: "Anzahl Bände (optional)" });
+  const msg = el("p", { className: "meta", role: "status" });
+  const read = () => {
+    const name = nameIn.value.trim();
+    if (!name) { msg.textContent = "Bitte einen Namen eingeben."; return null; }
+    const total = totalIn.value !== "" ? Math.max(1, Math.round(Number(totalIn.value))) : null;
+    pendingSeries = { name, total };
+    return { name, total };
+  };
+  const fromLib = el("button", { className: "btn", type: "button" }, "Erstes Buch aus der Bibliothek wählen");
+  fromLib.onclick = () => { const r = read(); if (!r) return; close(); pickForSeries(r.name, 1, null, r.total); };
+  const fromNew = el("button", { className: "btn", type: "button" }, "Erstes Buch suchen oder scannen");
+  fromNew.onclick = () => {
+    const r = read();
+    if (!r) return;
+    close();
+    sheetFrom = "series";
+    seriesTarget = { name: r.name, vol: 1 };
+    $("add-sheet").showModal();
+  };
+  const cancel = el("button", { className: "btn secondary", type: "button" }, "Abbrechen");
+  cancel.onclick = close;
+  dlg.addEventListener("cancel", () => dlg.remove());
+  dlg.append(el("h3", {}, "Neue Reihe"), nameIn, totalIn, fromLib, fromNew, msg, cancel);
+  document.body.append(dlg);
+  dlg.showModal();
+  nameIn.focus();
 }
 
 function seriesGroups() {
@@ -1462,8 +1501,10 @@ function renderSeriesPage() {
   const box = $("series-page");
   if (!box) return;
   const groups = seriesGroups();
+  const addNew = el("button", { className: "btn", type: "button" }, "+ Neue Reihe");
+  addNew.onclick = newSeriesDialog;
   if (!groups.size) {
-    box.replaceChildren(el("p", { className: "meta" }, "Noch keine Reihen. Du legst sie im Steckbrief eines Buchs an (Band wählen, dann Reihe) oder lässt sie unter Einstellungen > Romanreihen suchen."));
+    box.replaceChildren(addNew, el("p", { className: "meta" }, "Noch keine Reihen. Lege eine an oder lass sie unter Einstellungen > Romanreihen suchen."));
     return;
   }
   const blocks = [...groups.entries()]
@@ -1521,7 +1562,7 @@ function renderSeriesPage() {
         el("div", { className: "genre-covers" }, ...covers)
       );
     });
-  box.replaceChildren(...blocks);
+  box.replaceChildren(...blocks, addNew);
 }
 
 function renderHomeWant() {
