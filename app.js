@@ -219,7 +219,8 @@ async function fetchLibrary(userId) {
   const columns = "status, owned, audiobook, ebook, started_at, finished_at, custom_cover, custom_title, progress_page, progress_mode, progress_chapter, chapters_total, progress_percent, pages_total, rating, books(*)";
   const query = (cols) => sb.from("library_entries").select(cols).eq("user_id", userId).order("added_at", { ascending: false });
   // Neue Spalten (z. B. genres) sind erst nach der Migration da; bis dahin ohne sie laden, damit die Bibliothek nie leer bleibt
-  let { data, error } = await query(columns + ", genres, language");
+  let { data, error } = await query(columns + ", genres, language, custom_description, volume");
+  if (error) ({ data, error } = await query(columns + ", genres, language"));
   if (error) ({ data, error } = await query(columns + ", genres"));
   if (error) ({ data, error } = await query(columns));
   if (error) throw error;
@@ -231,7 +232,11 @@ async function fetchLibrary(userId) {
     catalogPages: r.books.pages,
     cover: r.custom_cover || r.books.cover,
     originalCover: r.books.cover,
+    description: r.custom_description || r.books.description || "",
+    originalDescription: r.books.description || "",
     entry: {
+      customDescription: r.custom_description || null,
+      volume: r.volume || null,
       customCover: r.custom_cover,
       customTitle: r.custom_title,
       status: r.status,
@@ -271,6 +276,8 @@ async function saveEntry(book, entry) {
   if (entry.ebook !== undefined) extra.ebook = !!entry.ebook;
   if (entry.genres !== undefined) extra.genres = entry.genres || [];
   if (entry.language !== undefined) extra.language = entry.language || null;
+  if (entry.customDescription !== undefined) extra.custom_description = entry.customDescription || null;
+  if (entry.volume !== undefined) extra.volume = entry.volume || null;
 
   const row = {
       ...extra,
@@ -286,10 +293,12 @@ async function saveEntry(book, entry) {
       rating: entry.rating,
   };
   let { error } = await sb.from("library_entries").upsert(row, { onConflict: "user_id,book_id" });
-  if (error && /genres|language/.test(error.message || "")) {
+  if (error && /genres|language|custom_description|volume/.test(error.message || "")) {
     // Migration für Genres oder Sprache noch nicht gelaufen: ohne diese Felder speichern
     delete row.genres;
     delete row.language;
+    delete row.custom_description;
+    delete row.volume;
     ({ error } = await sb.from("library_entries").upsert(row, { onConflict: "user_id,book_id" }));
   }
   if (error) throw error;
@@ -868,6 +877,12 @@ function renderGrid(container, books, readOnly = false, listKey = null) {
   container.replaceChildren(...books.map((b) => bookCard(b, readOnly, listKey)));
 }
 
+function plainText(html) {
+  const tmp = document.createElement("div");
+  tmp.innerHTML = html || "";
+  return tmp.textContent || "";
+}
+
 function fact(label, value) {
   if (!value) return null;
   return el("div", {}, `${label}: ${value}`);
@@ -975,6 +990,15 @@ function bookLang(b) {
     if (d >= 5 && d > e * 2) return "de";
   }
   return "";
+}
+
+// Band: von Hand hinterlegt, sonst aus dem Untertitel ("Roman. Bd. 3" -> Band 3, Untertitel "Roman")
+const VOLUME_RE = /[\s.,;:\-–]*\b(?:Bd|Band|Vol|Volume)\.?\s*(\d+)\b\.?/i;
+function splitVolume(book) {
+  const sub = String(book.subtitle || "");
+  const m = sub.match(VOLUME_RE);
+  if (!m) return { volume: "", subtitle: sub };
+  return { volume: m[1], subtitle: (sub.slice(0, m.index) + sub.slice(m.index + m[0].length)).replace(/^[\s.,;:\-–]+|[\s,;:\-–]+$/g, "") };
 }
 
 const LANG_NAMES = { en: "Englisch", de: "Deutsch", other: "Andere" };
@@ -1163,6 +1187,11 @@ function renderHomeWant() {
 
 function showDetail(book, readOnly = false, preset = null) {
   // Sprache im Steckbrief: zeigt die (ggf. korrigierte) Sprache, ändert sich live mit der Auswahl
+  const bandFact = el("div", {});
+  const showBandFact = (v) => {
+    bandFact.textContent = v ? `Band: ${v}` : "";
+    bandFact.hidden = !v;
+  };
   const langFact = el("div", {});
   const showLangFact = (code) => {
     const name = LANG_NAMES[code] || "";
@@ -1173,10 +1202,11 @@ function showDetail(book, readOnly = false, preset = null) {
   const mine = myLibrary.find((b) => b.id === book.id);
   const entry = readOnly ? book.entry : mine && mine.entry;
   // Eigenes Cover der Bibliothek zeigen, auch wenn das Buch aus der Suche kommt
-  if (!readOnly && mine) book = { ...book, cover: mine.cover, originalCover: mine.originalCover, title: mine.title, originalTitle: mine.originalTitle };
+  if (!readOnly && mine) book = { ...book, cover: mine.cover, originalCover: mine.originalCover, title: mine.title, originalTitle: mine.originalTitle, description: mine.description, originalDescription: mine.originalDescription };
   let customCover = entry ? entry.customCover || null : null;
   const coverSlot = el("div", { className: "cover-slot" }, coverElement(book));
   showLangFact(bookLang({ ...book, entry }));
+  showBandFact((entry && entry.volume) || splitVolume(book).volume);
 
   const top = el(
     "div",
@@ -1191,7 +1221,8 @@ function showDetail(book, readOnly = false, preset = null) {
         "div",
         { className: "facts" },
         ...[
-          fact("Untertitel", book.subtitle),
+          fact("Untertitel", splitVolume(book).subtitle),
+          bandFact,
           fact("Verlag", book.publisher),
           fact("Erschienen", book.publishedDate),
           fact("Seiten", book.pages),
@@ -1204,10 +1235,8 @@ function showDetail(book, readOnly = false, preset = null) {
   );
 
   // Beschreibungen von Google können HTML enthalten – wir zeigen nur reinen Text.
-  const tmp = document.createElement("div");
-  tmp.innerHTML = book.description;
   const description = el("p", { className: "description" });
-  description.textContent = tmp.textContent || "Keine Beschreibung vorhanden.";
+  description.textContent = plainText(book.description) || "Keine Beschreibung vorhanden.";
 
   const coverTools = el("div", { className: "cover-tools" });
   const content = el("div", { className: "detail" }, top, coverTools, description);
@@ -1358,6 +1387,25 @@ function showDetail(book, readOnly = false, preset = null) {
       return t && t !== origTitle ? t : null;
     };
 
+    // Band und Beschreibung (für beide sichtbar)
+    const autoVol = splitVolume(book).volume;
+    const volumeInput = el("input", { id: "f-volume", type: "text", maxLength: 10, inputMode: "numeric", value: entry && entry.volume ? entry.volume : "", placeholder: autoVol ? `Automatisch: ${autoVol}` : "z. B. 3" });
+    volumeInput.setAttribute("aria-label", "Band");
+    volumeInput.oninput = () => {
+      quickSave.hidden = false;
+      showBandFact(volumeInput.value.trim() || autoVol);
+    };
+    const volumeField = el("div", { className: "field" }, "Band", volumeInput);
+    const origDesc = plainText(book.originalDescription != null ? book.originalDescription : book.description);
+    const descInput = el("textarea", { id: "f-desc", rows: 6, value: plainText(book.description), placeholder: "Eigene Beschreibung …" });
+    descInput.setAttribute("aria-label", "Beschreibung");
+    descInput.oninput = () => (quickSave.hidden = false);
+    const descField = el("div", { className: "field" }, "Beschreibung (auch Zaza sieht deine Version)", descInput);
+    const readDesc = () => {
+      const t = descInput.value.trim();
+      return t && t !== origDesc.trim() ? t : null;
+    };
+
     // Genres: Vorschläge aus der Buchsuche, eigene Genres und neue; bei neuen Büchern sofort übernommen
     const selGenres = new Set(entry ? entry.genres || [] : suggestGenres(book));
     const genreBox = el("div", { className: "chips genre-chips" });
@@ -1450,6 +1498,8 @@ function showDetail(book, readOnly = false, preset = null) {
           ebook: $("f-ebook").checked,
           genres: [...selGenres],
           language: $("f-lang").value || null,
+          volume: $("f-volume").value.trim() || null,
+          customDescription: readDesc(),
           startedAt,
           finishedAt,
           customCover,
@@ -1494,7 +1544,7 @@ function showDetail(book, readOnly = false, preset = null) {
       };
       actions.append(removeBtn);
     }
-    content.append(titleField, statusField, startedField, finishedField, ownedField, audioField, ebookField, genreField, langField, progressField, pagesField, chaptersField, ratingField, actions, msg, quickSave);
+    content.append(titleField, volumeField, descField, statusField, startedField, finishedField, ownedField, audioField, ebookField, genreField, langField, progressField, pagesField, chaptersField, ratingField, actions, msg, quickSave);
   }
 
   $("detail-content").replaceChildren(content);

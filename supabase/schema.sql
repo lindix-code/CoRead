@@ -560,3 +560,6 @@ alter table public.library_entries
 
 -- Migration 029: eigene Sprache am Eintrag
 alter table public.library_entries add column if not exists language text;
+-- Eigene Beschreibung und Band eines Buchs (für beide sichtbar, leer = Standard)
+alter table public.library_entries add column if not exists custom_description text;
+alter table public.library_entries add column if not exists volume text;
