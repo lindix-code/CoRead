@@ -5128,12 +5128,51 @@ async function checkUpdate() {
   } catch (e) {}
 }
 
+// Meldungen aus dem Repo (news.json): "for" = "all" oder ein Teil des Namens (z. B. "zaza"); gelesen wird pro Gerät gemerkt
+let repoNews = [];
+const NEWS_SEEN_KEY = "coread-news-seen";
+
+async function checkNews() {
+  try {
+    const res = await fetch("news.json?t=" + Date.now(), { cache: "no-store" });
+    if (!res.ok) return;
+    const list = await res.json();
+    repoNews = Array.isArray(list) ? list : [];
+  } catch (e) {}
+}
+
+function newsSeen() {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(NEWS_SEEN_KEY) || "[]"));
+  } catch (e) {
+    return new Set();
+  }
+}
+
+function unreadRepoNews() {
+  if (!me) return [];
+  const seen = newsSeen();
+  const name = String(me.display_name || "").toLowerCase();
+  return repoNews
+    .filter((n) => n && n.id && n.text && !seen.has(n.id) && (!n.for || n.for === "all" || name.includes(String(n.for).toLowerCase())))
+    .sort((a, b) => String(b.at || "").localeCompare(String(a.at || "")));
+}
+
+function markRepoNewsSeen(list) {
+  try {
+    const seen = newsSeen();
+    for (const n of list) seen.add(n.id);
+    localStorage.setItem(NEWS_SEEN_KEY, JSON.stringify([...seen]));
+  } catch (e) {}
+}
+
 function reloadApp() {
   location.replace(location.pathname + "?neu=" + Date.now());
 }
 
 function setBell(count) {
   if (updateInfo) count += 1;
+  count += unreadRepoNews().length;
   const badge = $("bell-badge");
   badge.hidden = count < 1;
   badge.textContent = count > 9 ? "9+" : String(count);
@@ -5158,7 +5197,7 @@ async function refreshBell() {
     return;
   }
   bell.hidden = false;
-  await checkUpdate();
+  await Promise.all([checkUpdate(), checkNews()]);
   const { count, error } = await sb
     .from("posts")
     .select("id", { count: "exact", head: true })
@@ -5204,6 +5243,8 @@ $("bell").onclick = async () => {
   if (updateInfo) {
     rows.push({ text: "Update verfügbar: " + (updateInfo.notes || "Neue Version der App.") + " Tippe hier zum Neuladen.", action: reloadApp, fresh: true });
   }
+  const repoUnread = unreadRepoNews();
+  for (const n of repoUnread) rows.push({ text: n.text, go: null, fresh: true });
   if (bellPosts > 0) {
     rows.push({ text: `${nick} hat ${bellPosts === 1 ? "einen neuen Beitrag" : bellPosts + " neue Beiträge"} auf der Pinnwand gepostet.`, go: "feed", fresh: true });
   }
@@ -5244,12 +5285,13 @@ $("bell").onclick = async () => {
       : [el("p", { className: "meta" }, "Noch keine Neuigkeiten.")])
   );
   $("bell-dialog").showModal();
+  markRepoNewsSeen(repoUnread);
   if (newest && newest > me.events_seen_at) {
     me.events_seen_at = newest;
     bellEvents = 0;
-    setBell(bellPosts);
     await sb.from("profiles").update({ events_seen_at: newest }).eq("id", me.id);
   }
+  setBell(bellPosts + bellEvents);
 };
 $("bell-close").onclick = () => $("bell-dialog").close();
 setInterval(refreshBell, 60000);

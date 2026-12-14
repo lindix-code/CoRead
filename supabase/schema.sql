@@ -629,9 +629,3 @@ alter table public.library_entries add column if not exists series_bonus smallin
 insert into public.app_news (text, for_user, created_at)
 select 'Neu: Reihen! Auf der Startseite führt der Block „Reihen“ zu einer Seite mit allen Buchreihen samt Vorschau auf fehlende Bände, Prequels und Bonusausgaben. Im Buch wählst du Band und Reihe. Die Reihen der anderen siehst du im letzten Reiter. Die App dafür einmal neu laden.', null, now()
 where not exists (select 1 from public.app_news where text like 'Neu: Reihen!%');
--- Glöckchen nur für Zaza: Band 13
-insert into public.app_news (text, for_user, created_at)
-select 'Jetzt Band 13 verfügbar! Im Buch kannst du unter „Band“ jetzt bis Band 13 wählen. Die App dafür einmal neu laden.', p.id, now()
-from public.profiles p
-where p.display_name ilike '%zaza%'
-  and not exists (select 1 from public.app_news where text like 'Jetzt Band 13 verfügbar!%');
