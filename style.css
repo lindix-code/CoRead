@@ -1305,7 +1305,7 @@ header { padding-top: calc(8px + env(safe-area-inset-top)); min-height: calc(52p
 .series-item { flex: 0 0 auto; width: 96px; }
 .series-item .genre-cover { display: block; }
 .series-cap { text-align: center; font-size: 0.75rem; min-height: 1em; }
-.genre-cover.dim { opacity: 0.4; }
+.genre-cover.dim { filter: grayscale(1); opacity: 0.55; }
 .genre-cover.ghost { display: flex; align-items: center; justify-content: center; border: 1.5px dashed var(--line); color: var(--muted); font-size: 0.8rem; text-align: center; cursor: default; background: var(--card); }
 .series-prop { display: flex; gap: 8px; align-items: flex-start; font-size: 0.9rem; margin-top: 8px; }
 .series-prop input { margin-top: 3px; }
