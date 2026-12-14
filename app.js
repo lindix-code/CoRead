@@ -1404,7 +1404,9 @@ function showDetail(book, readOnly = false, preset = null) {
     descInput.setAttribute("aria-label", "Beschreibung");
     descInput.oninput = () => (quickSave.hidden = false);
     descInput.hidden = true;
-    const descEdit = el("button", { className: "desc-edit", type: "button", title: "Beschreibung ändern", ariaLabel: "Beschreibung ändern" }, "✏️");
+    const descEdit = el("button", { className: "desc-edit", type: "button", title: "Beschreibung ändern" }, "");
+    descEdit.setAttribute("aria-label", "Beschreibung ändern");
+    descEdit.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3z"/><path d="M13.5 8.5l3 3"/></svg>';
     const descHint = el("div", { className: "meta", hidden: true }, "Deine Version sieht auch Zaza.");
     descEdit.onclick = () => {
       descInput.hidden = !descInput.hidden;

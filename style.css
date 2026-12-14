@@ -1284,5 +1284,5 @@ header { padding-top: calc(8px + env(safe-area-inset-top)); min-height: calc(52p
 .field textarea { font-family: inherit; resize: vertical; line-height: 1.4; }
 .desc-box { position: relative; }
 .desc-box .description { padding-right: 34px; }
-.desc-edit { position: absolute; top: 0; right: 0; background: none; border: 0; font-size: 1.1rem; padding: 2px 4px; cursor: pointer; }
+.desc-edit { position: absolute; top: 0; right: 0; background: none; border: 0; padding: 2px 4px; cursor: pointer; color: var(--primary); line-height: 0; }
 .desc-box textarea { width: 100%; box-sizing: border-box; margin-top: 4px; padding: 10px 12px; font-size: 1rem; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
