@@ -3,7 +3,7 @@
 // - Login, Bibliothek, Lesestatus, Bewertung und Verbindung zur Freundin: Supabase
 
 const GOOGLE_BOOKS_URL = "https://www.googleapis.com/books/v1/volumes";
-const STATUS = { want: "Möchte ich lesen", reading: "Lese ich gerade", read: "Gelesen", dropped: "Abgebrochen" };
+const STATUS = { want: "Merkliste", reading: "Lese ich gerade", read: "Gelesen", dropped: "Abgebrochen" };
 
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = (id) => document.getElementById(id);
@@ -43,7 +43,7 @@ const LISTS = [
   // Abgebrochen: zählt nicht als gelesen, lässt sich jederzeit wieder aufnehmen (Status auf "Lese ich gerade")
   ["dropped", "Abgebrochen", (b) => b.entry.status === "dropped"],
   // Wunschliste: will ich lesen, habe ich aber noch nicht gekauft
-  ["want", "Möchte ich lesen", (b) => b.entry.status === "want" && !b.entry.owned],
+  ["want", "Merkliste", (b) => b.entry.status === "want" && !b.entry.owned],
 ];
 
 // ---------- Buchsuche ----------
@@ -1393,7 +1393,7 @@ function renderGenreManage() {
   box.replaceChildren(auto, ...rows, msg);
 }
 
-// Startseite: meine Liste "Möchte ich lesen" als wischbare Cover
+// Startseite: meine Liste "Merkliste" als wischbare Cover
 function wantTest() {
   return LISTS.find(([key]) => key === "want")[2];
 }
@@ -1474,7 +1474,7 @@ function pickForSeries(name, vol, oldBook, total) {
       const res = await searchBooks(text, "de");
       if (token !== outToken) return; // inzwischen neu getippt
       const found = res.filter((b) => !own.has(b.id));
-      outNote = found.length ? "Kommt ungelesen (ausgegraut) in die Reihe, nicht auf „Möchte ich lesen“." : "Keine weiteren Treffer.";
+      outNote = found.length ? "Kommt ungelesen (ausgegraut) in die Reihe, nicht auf „Merkliste“." : "Keine weiteren Treffer.";
       outRows = found.slice(0, 20).map((b) => row(b, "", chooseNew));
     } catch (e) {
       if (token !== outToken) return;
@@ -1750,7 +1750,7 @@ function langChips(name, current) {
   return box;
 }
 
-// Ganze Reihe der Freundin für mich übernehmen: Bücher kommen ungelesen (ohne Status, nicht auf "Möchte ich lesen") in meine Reihe
+// Ganze Reihe der Freundin für mich übernehmen: Bücher kommen ungelesen (ohne Status, nicht auf "Merkliste") in meine Reihe
 async function copySeriesToMe(name, friendBooks, btn) {
   const books = friendBooks.filter((b) => !(b.entry && b.entry.thea));
   if (!books.length) return;
@@ -1889,13 +1889,13 @@ function renderHomeWant() {
   const mine = myLibrary.filter(wantTest());
   box.hidden = false;
   const plus = el("button", { className: "shelf-add", type: "button" }, "+");
-  plus.setAttribute("aria-label", "Buch zu „Möchte ich lesen“ hinzufügen");
+  plus.setAttribute("aria-label", "Buch zu „Merkliste“ hinzufügen");
   plus.onclick = () => {
     sheetFrom = "want";
     $("add-sheet").showModal();
   };
   // Titel und Anzahl öffnen die ganze Liste in der Bibliothek (untereinander durchscrollbar)
-  const openAll = el("button", { className: "want-open", type: "button" }, el("h3", {}, "Möchte ich lesen"), el("span", { className: "meta" }, `${mine.length} ${mine.length === 1 ? "Buch" : "Bücher"} ›`));
+  const openAll = el("button", { className: "want-open", type: "button" }, el("h3", {}, "Merkliste"), el("span", { className: "meta" }, `${mine.length} ${mine.length === 1 ? "Buch" : "Bücher"} ›`));
   openAll.onclick = () => {
     libView = "mine";
     libList = "want";
@@ -1905,7 +1905,7 @@ function renderHomeWant() {
   box.replaceChildren(head, mine.length ? el("div", { className: "genre-covers" }, ...wantCovers(mine, false)) : el("p", { className: "meta" }, "Noch nichts drin. Tippe auf +, um ein Buch als Inspiration zu scannen oder zu suchen."));
 }
 
-// Startseite: "Möchte ich lesen" – Kopfzeile mit Anzahl und Plus (Scannen oder Suchen), auch wenn die Liste noch leer ist
+// Startseite: "Merkliste" – Kopfzeile mit Anzahl und Plus (Scannen oder Suchen), auch wenn die Liste noch leer ist
 let seriesTarget = null; // Reihe und Band, wenn über das Plus einer Reihe hinzugefügt wird
 let sheetFrom = "want"; // Ziel des Plus-Menüs: "want" (Startseite) oder "thea" (Theas Bücherregal)
 function homeAddMenu(scan) {
@@ -1913,7 +1913,7 @@ function homeAddMenu(scan) {
   addFrom = sheetFrom;
   $("add-sheet").close();
   $("import-open").hidden = true;
-  $("add-title").textContent = sheetFrom === "thea" ? "Buch hinzufügen: Theas Bücherregal" : sheetFrom === "series" && seriesTarget ? `Buch hinzufügen: ${seriesTarget.name}` : "Buch hinzufügen: Möchte ich lesen";
+  $("add-title").textContent = sheetFrom === "thea" ? "Buch hinzufügen: Theas Bücherregal" : sheetFrom === "series" && seriesTarget ? `Buch hinzufügen: ${seriesTarget.name}` : "Buch hinzufügen: Merkliste";
   $("add-query").value = "";
   $("add-status").textContent = "";
   $("add-results").replaceChildren();
@@ -2036,7 +2036,7 @@ function showDetail(book, readOnly = false, preset = null) {
       progressField.hidden = !["reading", "dropped"].includes(st);
       chaptersField.hidden = st !== "reading";
       pagesField.hidden = st !== "reading";
-      ratingField.hidden = st === "want"; // "Möchte ich lesen": noch nichts zu bewerten
+      ratingField.hidden = st === "want"; // "Merkliste": noch nichts zu bewerten
     };
     const progressField = el("label", { className: "field" }, progressLabel);
     const progress = el("input", {
@@ -2508,7 +2508,7 @@ function sortBooks(list, mode = libSort) {
   return sorted; // "added": Reihenfolge der Datenbank (zuletzt hinzugefügt zuerst)
 }
 
-// Zeigt die Unterlisten (Regal, Ungelesen, Lese ich gerade, Abgeschlossen, Möchte ich lesen)
+// Zeigt die Unterlisten (Regal, Ungelesen, Lese ich gerade, Abgeschlossen, Merkliste)
 function renderLists(books, readOnly) {
   libBooks = books;
   libReadOnly = readOnly;
@@ -6202,7 +6202,7 @@ async function renderFriendShelves() {
   // Möchte-ich-lesen-Liste der Freundin
   const theirWant = lib.filter(wantTest());
   // Gleiche Kopfzeile wie auf der eigenen Startseite: Titel, Anzahl und ›, antippen öffnet die ganze Liste
-  const openFriendAll = el("button", { className: "want-open", type: "button" }, el("h3", {}, "Möchte ich lesen"), el("span", { className: "meta" }, `${theirWant.length} ${theirWant.length === 1 ? "Buch" : "Bücher"} ›`));
+  const openFriendAll = el("button", { className: "want-open", type: "button" }, el("h3", {}, "Merkliste"), el("span", { className: "meta" }, `${theirWant.length} ${theirWant.length === 1 ? "Buch" : "Bücher"} ›`));
   openFriendAll.onclick = () => {
     libView = "friend";
     libList = "want";

@@ -224,7 +224,7 @@ $("import-file").onchange = async (event) => {
     return;
   }
   const count = (status) => csvRows.filter((r) => r.status === status).length;
-  const parts = [["read", "gelesen"], ["reading", "lese ich gerade"], ["want", "möchte ich lesen"], [null, "ohne Lesestatus"], ["dnf", "abgebrochen (ohne Status)"]]
+  const parts = [["read", "gelesen"], ["reading", "lese ich gerade"], ["want", "Merkliste"], [null, "ohne Lesestatus"], ["dnf", "abgebrochen (ohne Status)"]]
     .filter(([status]) => count(status))
     .map(([status, label]) => `${count(status)} ${label}`);
   const withStart = csvRows.filter((r) => r.startedAt).length;
@@ -293,7 +293,7 @@ $("import-start").onclick = async () => {
           await saveEntry(book, {
             status: status || null,
             // ohne Status wäre das Buch in keiner Liste zu sehen, daher dann ins Regal;
-            // bei "möchte ich lesen" im Zweifel in den Stapel ungelesener Bücher (Haken bei Bücherregal lässt sich später wegnehmen)
+            // bei "Merkliste" im Zweifel in den Stapel ungelesener Bücher (Haken bei Bücherregal lässt sich später wegnehmen)
             owned: row.owned || !status || status === "want" || allOwned,
             audiobook: row.audiobook,
             ebook: row.ebook,
