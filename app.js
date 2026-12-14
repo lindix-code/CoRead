@@ -866,6 +866,8 @@ function bookCard(book, readOnly, listKey) {
     el("div", { className: "title" }, book.title),
     el("div", { className: "author" }, book.authors.join(", "))
   );
+  const vol = (book.entry && book.entry.volume) || splitVolume(book).volume;
+  if (vol) card.append(el("div", { className: "meta card-band" }, `Band ${vol}`));
   const line = entryLine(book, listKey);
   if (line) card.append(el("div", { className: "meta" }, line));
   card.append(audioBadge(book));
