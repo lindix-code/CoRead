@@ -4470,10 +4470,10 @@ let kidsLang = "";
 async function renderKids() {
   const box = $("kids-content");
   const showFriend = kidsView === "friend" && friend;
-  const chips = el("div", { className: "chips" });
+  const chips = el("div", { className: "actions switch" });
   if (friend) {
-    for (const [key, label] of [["mine", "Meine"], ["friend", friend.display_name]]) {
-      const c = el("button", { className: "chip toggle" + (kidsView === key ? " on" : ""), type: "button" }, label);
+    for (const [key, label] of [["mine", "Meine Bücher"], ["friend", `${friend.display_name}s Bücher`]]) {
+      const c = el("button", { className: kidsView === key ? "btn" : "btn secondary", type: "button" }, label);
       c.onclick = () => {
         kidsView = key;
         renderKids();
@@ -4498,7 +4498,7 @@ async function renderKids() {
   select.setAttribute("aria-label", "Sprache");
   for (const [val, text] of [["", "Alle Sprachen"], ["en", "Englisch"], ["de", "Deutsch"]]) select.append(el("option", { value: val, selected: kidsLang === val }, text));
   const bar = el("div", { className: "lib-toolbar" }, search);
-  const langRow = el("div", { className: "chips" }, select);
+  const langRow = el("label", { className: "sort-row" }, "Sprache:", select);
   const count = el("p", { className: "meta" });
   const grid = el("div", { className: "grid" });
   const draw = () => {
