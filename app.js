@@ -1883,7 +1883,35 @@ function renderSeriesPage() {
   box.replaceChildren(...blocks, ...(ro ? [] : [addNew]));
 }
 
+// Merkliste als eigene Unterseite (Suchleiste, keine Listen-Chips)
+let wantFriendView = false;
+let wantQuery = "";
+let wantFriendBooks = [];
+function renderWantPage() {
+  const ro = wantFriendView;
+  $("want-title").textContent = ro ? `${friendNick}s Merkliste` : "Merkliste";
+  $("want-add").hidden = ro;
+  if ($("want-search").value !== wantQuery) $("want-search").value = wantQuery;
+  const all = ro ? wantFriendBooks : myLibrary.filter(wantTest());
+  const shown = sortBooks(all.filter((b) => matchesQuery(b, wantQuery)));
+  const searching = normalize(wantQuery).trim() !== "";
+  $("want-status").textContent = shown.length
+    ? searching ? `${shown.length} Treffer` : `${all.length} ${all.length === 1 ? "Buch" : "Bücher"}`
+    : searching ? "Keine Treffer in der Merkliste." : "Noch nichts auf der Merkliste.";
+  renderGrid($("want-grid"), shown, ro, "want");
+}
+$("want-back").onclick = () => showTab(wantFriendView ? "friend" : "home");
+$("want-search").oninput = () => {
+  wantQuery = $("want-search").value;
+  renderWantPage();
+};
+$("want-add").onclick = () => {
+  sheetFrom = "want";
+  $("add-sheet").showModal();
+};
+
 function renderHomeWant() {
+  if (!$("view-want").hidden) renderWantPage();
   const box = $("home-genres");
   if (!box) return;
   const mine = myLibrary.filter(wantTest());
@@ -1897,9 +1925,9 @@ function renderHomeWant() {
   // Titel und Anzahl öffnen die ganze Liste in der Bibliothek (untereinander durchscrollbar)
   const openAll = el("button", { className: "want-open", type: "button" }, el("h3", {}, "Merkliste"), el("span", { className: "meta" }, `${mine.length} ${mine.length === 1 ? "Buch" : "Bücher"} ›`));
   openAll.onclick = () => {
-    libView = "mine";
-    libList = "want";
-    showTab("library");
+    wantFriendView = false;
+    wantQuery = "";
+    showTab("want");
   };
   const head = el("div", { className: "shelf-head" }, openAll, plus);
   box.replaceChildren(head, mine.length ? el("div", { className: "genre-covers" }, ...wantCovers(mine, false)) : el("p", { className: "meta" }, "Noch nichts drin. Tippe auf +, um ein Buch als Inspiration zu scannen oder zu suchen."));
@@ -2416,6 +2444,7 @@ function showDetail(book, readOnly = false, preset = null) {
 // ---------- Bibliothek ----------
 
 async function renderLibrary() {
+  if (!$("view-want").hidden && !wantFriendView) renderWantPage();
   $("lib-mine").className = libView === "mine" ? "btn" : "btn secondary";
   $("lib-friend").className = libView === "friend" ? "btn" : "btn secondary";
   $("lib-friend").hidden = false; // immer sichtbar; ohne Verbindung erscheint ein Hinweis
@@ -2461,8 +2490,8 @@ function normalize(text) {
 }
 
 // Alle Suchwörter müssen irgendwo im Buch vorkommen (Titel, Autor:in, Verlag, Genre, ISBN …)
-function matchesQuery(book) {
-  const words = normalize(libQuery).split(/\s+/).filter(Boolean);
+function matchesQuery(book, query = libQuery) {
+  const words = normalize(query).split(/\s+/).filter(Boolean);
   if (!words.length) return true;
   const hay = normalize(
     [book.title, book.subtitle, book.authors.join(" "), book.publisher, book.categories.join(" "), book.isbn, book.publishedDate].join(" ")
@@ -2548,7 +2577,7 @@ function renderLists(books, readOnly) {
   };
   const matchesLang = (b) => !libLang || (libLang === "other" ? !["en", "de"].includes(bookLang(b)) : bookLang(b) === libLang);
 
-  const buttons = LISTS.map(([key, label, test]) => {
+  const buttons = LISTS.filter(([key]) => key !== "want").map(([key, label, test]) => {
     const count = books.filter(test).filter(matchesQuery).filter(matchesGenre).filter(matchesLang).length;
     const btn = el(
       "button",
@@ -2563,6 +2592,7 @@ function renderLists(books, readOnly) {
   });
   $("lib-lists").replaceChildren(...buttons);
 
+  if (libList === "want") libList = "shelf"; // Merkliste hat eine eigene Unterseite
   const [, label, test] = LISTS.find(([key]) => key === libList);
   const shown = sortBooks(books.filter(test).filter(matchesQuery).filter(matchesGenre).filter(matchesLang));
   const who = readOnly && friend ? friend.display_name + ": " : "";
@@ -5081,7 +5111,7 @@ async function onSession(session) {
     $("bell").hidden = true;
     $("tab-profile").hidden = true;
     $("open-settings").hidden = true;
-    for (const id of ["view-home", "view-library", "view-journal", "view-feed", "view-kids", "view-profile", "view-series", "view-friend"]) $(id).hidden = true;
+    for (const id of ["view-home", "view-library", "view-journal", "view-feed", "view-kids", "view-profile", "view-series", "view-want", "view-friend"]) $(id).hidden = true;
     return;
   }
 
@@ -5326,10 +5356,10 @@ function showTab(name) {
   if (name === "kids" && !kidsEnabled()) name = "home";
   if (name === "bookclub") name = "home"; // BookClub-Reiter ist weg: der offene CoRead steht auf der Startseite
   rememberView(name);
-  const navName = name === "settings" ? "profile" : name === "series" ? (seriesFriendView ? "friend" : "home") : name === "buddy" ? "home" : name;
-  for (const n of ["home", "library", "journal", "feed", "kids", "profile", "settings", "buddy", "series", "friend"]) {
+  const navName = name === "settings" ? "profile" : name === "series" ? (seriesFriendView ? "friend" : "home") : name === "buddy" ? "home" : name === "want" ? (wantFriendView ? "friend" : "home") : name;
+  for (const n of ["home", "library", "journal", "feed", "kids", "profile", "settings", "buddy", "series", "want", "friend"]) {
     $("view-" + n).hidden = n !== name;
-    if (n !== "settings" && n !== "buddy" && n !== "series") $("tab-" + n).classList.toggle("active", n === navName);
+    if (n !== "settings" && n !== "buddy" && n !== "series" && n !== "want") $("tab-" + n).classList.toggle("active", n === navName);
   }
   window.scrollTo(0, 0);
   if (name === "library") renderLibrary();
@@ -5346,6 +5376,7 @@ function showTab(name) {
   if (name === "settings") renderSettings();
   if (name === "buddy") renderBuddyThread();
   if (name === "series") renderSeriesPage();
+  if (name === "want") renderWantPage();
   if (name === "friend") renderFriendShelves();
   if (name === "feed") {
     feedLimit = FEED_PAGE;
@@ -6203,10 +6234,11 @@ async function renderFriendShelves() {
   const theirWant = lib.filter(wantTest());
   // Gleiche Kopfzeile wie auf der eigenen Startseite: Titel, Anzahl und ›, antippen öffnet die ganze Liste
   const openFriendAll = el("button", { className: "want-open", type: "button" }, el("h3", {}, "Merkliste"), el("span", { className: "meta" }, `${theirWant.length} ${theirWant.length === 1 ? "Buch" : "Bücher"} ›`));
+  wantFriendBooks = theirWant;
   openFriendAll.onclick = () => {
-    libView = "friend";
-    libList = "want";
-    showTab("library");
+    wantFriendView = true;
+    wantQuery = "";
+    showTab("want");
   };
   $("friend-want-title").replaceChildren(openFriendAll);
   $("friend-want").replaceChildren(
