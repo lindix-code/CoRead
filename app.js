@@ -230,6 +230,14 @@ function bookToDb(book) {
 // Bücher in Theas Bücherregal (Spalte thea) wohnen in Thea's Library, nicht in der Bibliothek
 // Bewertung in halben Schritten: 3,5 wird als ★★★½ gezeigt
 const starText = (n, mark = "★") => mark.repeat(Math.floor(n)) + (n % 1 ? "½" : "");
+// Bewertung als Sterne mit echtem halbem Stern (linke Hälfte sichtbar); mit empties auch die leeren Sterne
+function starNode(n, mark = "★", empties = false) {
+  const wrap = el("span", { className: "rating-stars" }, mark.repeat(Math.floor(n)));
+  if (n % 1) wrap.append(el("span", { className: "half-star" }, mark));
+  if (empties) wrap.append(el("span", { className: "empty-star" }, (mark === "♥" ? "♡" : "☆").repeat(5 - Math.ceil(n))));
+  wrap.setAttribute("aria-label", `${n} von 5`);
+  return wrap;
+}
 const RATING_STEPS = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
 const rateMark = (b) => (isKidBook(b) ? "♥" : "★"); // Bücher in Theas Bücherregal werden mit Herzen bewertet
 const isKidBook = (b) => !!(b.entry && b.entry.thea);
@@ -840,7 +848,7 @@ function coverElement(book) {
   return img;
 }
 
-function entryLine(book, listKey) {
+function entryLine(book, listKey, noRating = false) {
   const e = book.entry;
   if (!e) return "";
   const parts = [];
@@ -850,7 +858,7 @@ function entryLine(book, listKey) {
     else if (e.status === "reading") parts.push("Lese ich gerade" + (e.progress != null ? (book.pages ? ` (S. ${e.progress}/${book.pages})` : ` (S. ${e.progress})`) : ""));
     else if (e.status === "dropped") parts.push("Abgebrochen" + (e.progress != null ? ` (S. ${e.progress})` : ""));
     else parts.push("Ungelesen");
-    if (e.rating) parts.push(starText(e.rating, rateMark(book)));
+    if (e.rating && !noRating) parts.push(starText(e.rating, rateMark(book)));
     return parts.join(" · ");
   }
   if (e.status) {
@@ -862,7 +870,7 @@ function entryLine(book, listKey) {
     parts.push(text);
   }
   if (e.owned && listKey !== "unread") parts.push("Im Regal");
-  if (e.rating) parts.push(starText(e.rating, rateMark(book)));
+  if (e.rating && !noRating) parts.push(starText(e.rating, rateMark(book)));
   return parts.join(" · ");
 }
 
@@ -895,8 +903,9 @@ function bookCard(book, readOnly, listKey) {
     el("div", { className: "title" }, book.title),
     el("div", { className: "author" }, book.authors.join(", "))
   );
-  const line = entryLine(book, listKey);
-  if (line) card.append(el("div", { className: "meta" }, line));
+  const line = entryLine(book, listKey, true);
+  const rated = book.entry && book.entry.rating ? starNode(Number(book.entry.rating), rateMark(book)) : null;
+  if (line || rated) card.append(el("div", { className: "meta" }, line, line && rated ? " · " : "", rated || ""));
   const vol = (book.entry && book.entry.volume) || splitVolume(book).volume;
   if (vol) card.append(el("div", { className: "meta card-band" }, `Band ${vol}`));
   card.append(audioBadge(book));
@@ -1339,8 +1348,9 @@ function showDetail(book, readOnly = false, preset = null) {
   const content = el("div", { className: "detail" }, top, coverTools, descBox);
 
   if (readOnly) {
-    const line = entryLine(book);
-    if (line) content.append(el("p", { className: "meta" }, `${friend ? friend.display_name : ""}: ${line}`));
+    const line = entryLine(book, undefined, true);
+    const friendRated = book.entry && book.entry.rating ? starNode(Number(book.entry.rating), rateMark(book)) : null;
+    if (line || friendRated) content.append(el("p", { className: "meta" }, `${friend ? friend.display_name : ""}: ${line}`, line && friendRated ? " · " : "", friendRated || ""));
     // Buch aus der Bibliothek der anderen auf meine eigenen Listen setzen (mit meinen Werten, nicht ihren)
     const have = myLibrary.some((b) => b.id === book.id) || myKids.some((b) => b.id === book.id);
     const toMine = el("button", { className: "btn", type: "button" }, have ? "In meiner Bibliothek öffnen" : "Zu meinen Listen");
@@ -2742,7 +2752,7 @@ async function renderYearOverview() {
       el("div", { className: "title" }, book.title),
       el("div", { className: "author" }, book.authors.join(", ")),
       el("div", { className: "meta" }, readingPeriod(book.entry)),
-      book.entry.rating ? el("div", { className: "meta" }, starText(book.entry.rating)) : ""
+      book.entry.rating ? el("div", { className: "meta" }, starNode(Number(book.entry.rating))) : ""
     );
     row.append(cover, info, audioBadge(book));
     row.onclick = () => showDetail(book, readOnly);
@@ -3007,7 +3017,7 @@ function postCard(post, urls, comments = [], reactions = []) {
     el("div", { className: "post-head" }, el("strong", {}, name), el("span", { className: "meta" }, formatDateTime(post.created_at)))
   );
   const stars = post.rating
-    ? el("div", { className: "post-stars", "aria-label": `${post.rating} von 5 Sternen` }, starText(post.rating) + "☆".repeat(5 - Math.ceil(post.rating)))
+    ? el("div", { className: "post-stars", "aria-label": `${post.rating} von 5 Sternen` }, starNode(Number(post.rating), "★", true))
     : null;
   const hasImages = (post.images || []).length > 0;
   // Bewertung = geschriebener Beitrag zu einem Buch mit Sternen (kommt aus dem "Buch abgeschlossen"-Fenster)
