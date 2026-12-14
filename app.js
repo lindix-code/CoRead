@@ -855,7 +855,7 @@ function entryLine(book, listKey, noRating = false) {
   if (listKey === "shelf") {
     // Im Bücherregal stehen alle Bücher im Regal: nur gelesen / ungelesen anzeigen
     if (e.status === "read") parts.push("Gelesen");
-    else if (e.status === "reading") parts.push("Lese ich gerade" + (e.progress != null ? (book.pages ? ` (S. ${e.progress}/${book.pages})` : ` (S. ${e.progress})`) : ""));
+    else if (e.status === "reading") parts.push("Lese ich gerade");
     else if (e.status === "dropped") parts.push("Abgebrochen" + (e.progress != null ? ` (S. ${e.progress})` : ""));
     else parts.push("Ungelesen");
     if (e.rating && !noRating) parts.push(starText(e.rating, rateMark(book)));
@@ -864,9 +864,6 @@ function entryLine(book, listKey, noRating = false) {
   if (e.status) {
     let text = STATUS[e.status];
     if (e.status === "dropped" && e.progress != null) text += ` (S. ${e.progress})`;
-    if (e.status === "reading" && e.progress != null) {
-      text += book.pages ? ` (S. ${e.progress}/${book.pages})` : ` (S. ${e.progress})`;
-    }
     parts.push(text);
   }
   if (e.owned && listKey !== "unread") parts.push("Im Regal");
@@ -3215,7 +3212,7 @@ function makeRatingSwipe(initial, mark, onChange) {
   const fromX = (clientX) => {
     const r = row.getBoundingClientRect();
     const ratio = Math.min(1, Math.max(0, (clientX - r.left) / r.width));
-    return Math.max(0, Math.ceil(ratio * 10) / 2);
+    return current === "♥" ? Math.ceil(ratio * 5) : Math.max(0, Math.ceil(ratio * 10) / 2); // Herzen nur ganz
   };
   const set = (v) => {
     if (v === value) return;
@@ -3244,6 +3241,7 @@ function makeRatingSwipe(initial, mark, onChange) {
     value: () => value,
     setMark: (m) => {
       current = m;
+      if (m === "♥") value = Math.ceil(value);
       draw();
     },
   };
