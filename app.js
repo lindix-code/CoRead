@@ -1209,6 +1209,53 @@ function autoGenreControls() {
   return el("div", { className: "genre-auto" }, el("div", { className: "actions" }, btn, apply), out);
 }
 
+// Einstellungen: alle Reihen auf einen Blick; Name und Anzahl Bände gelten für alle Bücher der Reihe
+function renderSeriesManage() {
+  const box = $("series-manage");
+  if (!box) return;
+  // laufende Eingabe nicht wegwischen
+  if (box.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
+  const groups = new Map();
+  for (const b of myLibrary) {
+    const n = b.entry && b.entry.series;
+    if (n) groups.set(n, (groups.get(n) || 0) + 1);
+  }
+  if (!groups.size) {
+    box.replaceChildren(el("p", { className: "meta" }, "Noch keine Reihen. Du legst sie im Steckbrief eines Buchs an (Band wählen, dann Reihe)."));
+    return;
+  }
+  const msg = el("p", { className: "meta", role: "status" });
+  const rows = [...groups.entries()].sort((a, c) => collator.compare(a[0], c[0])).map(([name, count]) => {
+    const nameIn = el("input", { type: "text", maxLength: 80, value: name });
+    nameIn.setAttribute("aria-label", "Name der Reihe");
+    const totalIn = el("input", { type: "number", min: "1", max: "99", value: seriesTotalOf(name) || "", placeholder: "Bände" });
+    totalIn.setAttribute("aria-label", "Anzahl Bände");
+    const save = el("button", { className: "btn", type: "button" }, "Speichern");
+    const dissolve = el("button", { className: "btn secondary", type: "button" }, "Auflösen");
+    const run = async (upd, ok) => {
+      save.disabled = dissolve.disabled = true;
+      const { error } = await sb.from("library_entries").update(upd).eq("user_id", me.id).eq("series", name);
+      if (error) { msg.textContent = "Konnte nicht gespeichert werden."; save.disabled = dissolve.disabled = false; return; }
+      await reloadMyLibrary();
+      renderLibrary();
+      renderHome();
+      const m = $("series-manage").querySelector("[role=status]");
+      if (m) m.textContent = ok;
+    };
+    save.onclick = () => {
+      const newName = nameIn.value.trim();
+      if (!newName) { msg.textContent = "Der Name darf nicht leer sein."; return; }
+      const t = totalIn.value !== "" ? Math.max(1, Math.round(Number(totalIn.value))) : null;
+      run({ series: newName, series_total: t }, `„${newName}“ gespeichert.`);
+    };
+    dissolve.onclick = () => {
+      if (confirm(`Reihe „${name}“ auflösen? Die ${count} Bücher bleiben in deiner Bibliothek, nur die Zuordnung zur Reihe entfällt.`)) run({ series: null, series_total: null }, `„${name}“ aufgelöst.`);
+    };
+    return el("div", { className: "series-manage-row" }, nameIn, el("div", { className: "meta" }, `${count} ${count === 1 ? "Buch" : "Bücher"} in der Bibliothek`), el("div", { className: "series-manage-edit" }, totalIn, save, dissolve));
+  });
+  box.replaceChildren(el("p", { className: "meta" }, "Deine Reihen: Name und Anzahl der Bände gelten für alle Bücher der Reihe. Mit der Anzahl erscheinen die Platzhalter auf der Startseite."), ...rows, msg);
+}
+
 let autoCtl = null;
 // Einstellungen: Band aus Untertitel/Titel ("Bd. 3", "Band 3") bei allen meinen Büchern eintragen
 function renderVolumeTool() {
@@ -1340,7 +1387,7 @@ function pickForSeries(name, vol, oldBook) {
     const upd = { series: name, volume: String(vol) };
     const { error } = await sb.from("library_entries").update(upd).eq("user_id", me.id).eq("book_id", b.id);
     if (!error && oldBook && oldBook.id !== b.id) {
-      await sb.from("library_entries").update({ series: null, volume: null }).eq("user_id", me.id).eq("book_id", oldBook.id);
+      await sb.from("library_entries").update({ series: null, series_total: null }).eq("user_id", me.id).eq("book_id", oldBook.id);
     }
     close();
     if (error) { alert("Konnte nicht gespeichert werden."); return; }
@@ -1369,6 +1416,11 @@ function pickForSeries(name, vol, oldBook) {
   document.body.append(dlg);
   draw();
   dlg.showModal();
+}
+
+// Anzahl Bände einer Reihe: der höchste eingetragene Wert bei den Büchern der Reihe (wird in den Einstellungen gepflegt)
+function seriesTotalOf(name) {
+  return Math.max(0, ...myLibrary.filter((b) => b.entry && b.entry.series === name).map((b) => b.entry.seriesTotal || 0)) || null;
 }
 
 function renderHomeSeries() {
@@ -1715,29 +1767,41 @@ function showDetail(book, readOnly = false, preset = null) {
     };
     // Reihe: Name (mit Vorschlägen aus den eigenen Reihen) und Anzahl Bände
     const seriesNames = [...new Set(myLibrary.map((b) => b.entry && b.entry.series).filter(Boolean))].sort((a, c) => collator.compare(a, c));
-    const seriesList = el("datalist", { id: "series-names" }, ...seriesNames.map((n) => el("option", { value: n })));
-    const seriesInput = el("input", { id: "f-series", type: "text", maxLength: 80, placeholder: "z. B. Panem", value: entry && entry.series ? entry.series : "" });
-    seriesInput.setAttribute("list", "series-names");
-    seriesInput.oninput = () => (quickSave.hidden = false);
-    const seriesField = el("label", { className: "field" }, "Reihe (optional)", seriesInput, seriesList);
-    const seriesTotalInput = el("input", { id: "f-series-total", type: "number", min: "1", max: "99", value: entry && entry.seriesTotal ? entry.seriesTotal : "", placeholder: "z. B. 3" });
-    seriesTotalInput.oninput = () => (quickSave.hidden = false);
-    const seriesTotalField = el("label", { className: "field" }, "Bände in der Reihe (optional, für die Vorschau)", seriesTotalInput);
+    const curSeriesName = entry && entry.series ? entry.series : "";
+    const seriesSel = el("select", { id: "f-series-sel" });
+    const fillSeries = (selected) => {
+      const names = [...new Set([...seriesNames, selected].filter(Boolean))].sort((a, c) => collator.compare(a, c));
+      seriesSel.replaceChildren(el("option", { value: "" }, "Keine Reihe"), ...names.map((n) => el("option", { value: n }, n)), el("option", { value: "__new" }, "Neue Reihe …"));
+      seriesSel.value = selected || "";
+    };
+    const seriesInput = el("input", { id: "f-series", type: "text", maxLength: 80, placeholder: "Name der neuen Reihe", hidden: true });
+    const curSeries = () => (seriesSel.value === "__new" ? seriesInput.value.trim() : seriesSel.value);
+    const setSeries = (name) => { fillSeries(name); seriesInput.hidden = true; };
+    fillSeries(curSeriesName);
+    seriesSel.onchange = () => {
+      seriesInput.hidden = seriesSel.value !== "__new";
+      if (!seriesInput.hidden) seriesInput.focus();
+      quickSave.hidden = false;
+      syncSeriesVis();
+    };
+    seriesInput.oninput = () => { quickSave.hidden = false; syncSeriesVis(); };
+    const seriesField = el("label", { className: "field" }, "Reihe", seriesSel, seriesInput);
+    const seriesTotalField = el("span", { hidden: true });
     // Reihe und Anzahl nur zeigen, wenn ein Band gewählt (oder erkannt) ist oder schon eine Reihe eingetragen wurde
     const volSelect = volumeField.querySelector("select");
     function syncSeriesVis() {
-      const show = volSelect.value !== "" || !!autoVol || seriesInput.value.trim() !== "" || seriesTotalInput.value !== "";
+      const show = volSelect.value !== "" || !!autoVol || curSeries() !== "";
       seriesField.hidden = !show;
       seriesTotalField.hidden = !show;
     }
     syncSeriesVis();
     // Vorschlag: erkannte Reihe (wird nie ungefragt übernommen)
-    const found = !seriesInput.value.trim() ? detectSeries(book, myLibrary) : null;
+    const found = !curSeries() ? detectSeries(book, myLibrary) : null;
     const seriesSuggest = el("button", { className: "chip", type: "button", hidden: !found });
     if (found) {
       seriesSuggest.textContent = `Reihe erkannt: ${found.series}${found.volume ? ", " + volLabel(found.volume) : ""} – übernehmen`;
       seriesSuggest.onclick = () => {
-        seriesInput.value = found.series;
+        setSeries(found.series);
         if (found.volume && !volSelect.value) {
           if (![...volSelect.options].some((o) => o.value === String(found.volume))) volSelect.append(el("option", { value: String(found.volume) }, volLabel(found.volume)));
           volSelect.value = String(found.volume);
@@ -1748,8 +1812,6 @@ function showDetail(book, readOnly = false, preset = null) {
         quickSave.hidden = false;
       };
     }
-    seriesInput.addEventListener("input", syncSeriesVis);
-    seriesTotalInput.addEventListener("input", syncSeriesVis);
     const origDesc = plainText(book.originalDescription != null ? book.originalDescription : book.description);
     const descInput = el("textarea", { id: "f-desc", rows: 6, value: plainText(book.description), placeholder: "Eigene Beschreibung …" });
     descInput.setAttribute("aria-label", "Beschreibung");
@@ -1873,8 +1935,8 @@ function showDetail(book, readOnly = false, preset = null) {
           genres: [...selGenres],
           language: $("f-lang").value || null,
           volume: $("f-volume").value || null,
-          series: seriesInput.value.trim() || null,
-          seriesTotal: seriesTotalInput.value !== "" ? Math.max(1, Math.round(Number(seriesTotalInput.value))) : null,
+          series: curSeries() || null,
+          seriesTotal: curSeries() ? seriesTotalOf(curSeries()) : null,
           thea: theaOn,
           customDescription: readDesc(),
           startedAt,
@@ -2862,6 +2924,7 @@ function renderHome() {
   renderHomeWant();
   renderHomeSeries();
   renderGenreManage();
+  renderSeriesManage();
   renderVolumeTool();
   renderRecs();
   refreshRecs();
