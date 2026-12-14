@@ -613,3 +613,7 @@ where p.display_name ilike '%zaza%'
 
 -- Schalter "Thea's Library anzeigen" im Konto (Migration 037)
 alter table public.profiles add column if not exists show_thea boolean not null default true;
+
+-- Reihen (Migration 038)
+alter table public.library_entries add column if not exists series text;
+alter table public.library_entries add column if not exists series_total smallint;

@@ -247,7 +247,8 @@ async function fetchLibrary(userId, kidsMode = "exclude") {
   const columns = "status, owned, audiobook, ebook, started_at, finished_at, custom_cover, custom_title, progress_page, progress_mode, progress_chapter, chapters_total, progress_percent, pages_total, rating, books(*)";
   const query = (cols) => sb.from("library_entries").select(cols).eq("user_id", userId).order("added_at", { ascending: false });
   // Neue Spalten (z. B. genres) sind erst nach der Migration da; bis dahin ohne sie laden, damit die Bibliothek nie leer bleibt
-  let { data, error } = await query(columns + ", genres, language, custom_description, volume, thea");
+  let { data, error } = await query(columns + ", genres, language, custom_description, volume, thea, series, series_total");
+  if (error) ({ data, error } = await query(columns + ", genres, language, custom_description, volume, thea"));
   if (error) ({ data, error } = await query(columns + ", genres, language, custom_description, volume"));
   if (error) ({ data, error } = await query(columns + ", genres, language"));
   if (error) ({ data, error } = await query(columns + ", genres"));
@@ -267,6 +268,8 @@ async function fetchLibrary(userId, kidsMode = "exclude") {
       customDescription: r.custom_description || null,
       volume: r.volume || null,
       thea: !!r.thea,
+      series: r.series || null,
+      seriesTotal: r.series_total || null,
       customCover: r.custom_cover,
       customTitle: r.custom_title,
       status: r.status,
@@ -311,6 +314,8 @@ async function saveEntry(book, entry) {
   if (entry.customDescription !== undefined) extra.custom_description = entry.customDescription || null;
   if (entry.volume !== undefined) extra.volume = entry.volume || null;
   if (entry.thea !== undefined) extra.thea = !!entry.thea;
+  if (entry.series !== undefined) extra.series = entry.series || null;
+  if (entry.seriesTotal !== undefined) extra.series_total = entry.seriesTotal || null;
 
   const row = {
       ...extra,
@@ -326,13 +331,15 @@ async function saveEntry(book, entry) {
       rating: entry.rating,
   };
   let { error } = await sb.from("library_entries").upsert(row, { onConflict: "user_id,book_id" });
-  if (error && /genres|language|custom_description|volume|thea/.test(error.message || "")) {
+  if (error && /genres|language|custom_description|volume|thea|series/.test(error.message || "")) {
     // Migration für Genres oder Sprache noch nicht gelaufen: ohne diese Felder speichern
     delete row.genres;
     delete row.language;
     delete row.custom_description;
     delete row.volume;
     delete row.thea;
+    delete row.series;
+    delete row.series_total;
     ({ error } = await sb.from("library_entries").upsert(row, { onConflict: "user_id,book_id" }));
   }
   if (error) throw error;
@@ -905,7 +912,7 @@ function bookCard(book, readOnly, listKey) {
   const rated = book.entry && book.entry.rating ? starNode(Number(book.entry.rating), rateMark(book)) : null;
   if (line || rated) card.append(el("div", { className: "meta" }, line, line && rated ? " · " : "", rated || ""));
   const vol = (book.entry && book.entry.volume) || splitVolume(book).volume;
-  if (vol) card.append(el("div", { className: "meta card-band" }, `Band ${vol}`));
+  if (vol) card.append(el("div", { className: "meta card-band" }, volLabel(vol)));
   card.append(audioBadge(book));
   card.onclick = () => showDetail(book, readOnly);
   return card;
@@ -1032,6 +1039,13 @@ function bookLang(b) {
 
 // Band: von Hand hinterlegt, sonst aus dem Untertitel ("Roman. Bd. 3" -> Band 3, Untertitel "Roman")
 const VOLUME_RE = /[\s.,;:\-–]*\b(?:Bd|Band|Vol|Volume)\.?\s*(\d+)\b\.?/i;
+// Band 0 steht für ein Prequel (Vorgeschichte, nach Handlung); es steht in der Reihe vor Band 1
+const volLabel = (v) => (String(v) === "0" ? "Prequel" : `Band ${v}`);
+const volumeOf = (b) => {
+  const v = (b.entry && b.entry.volume) || splitVolume(b).volume;
+  return v === "" || v == null || isNaN(Number(v)) ? null : Number(v);
+};
+
 function splitVolume(book) {
   const sub = String(book.subtitle || "");
   const m = sub.match(VOLUME_RE);
@@ -1247,6 +1261,63 @@ function wantCovers(books, readOnly) {
     return btn;
   });
 }
+// Startseite: Reihen mit Fortschritt; noch nicht gelesene Bände hellgrau, fehlende Bände als Platzhalter (Vorschau)
+function renderHomeSeries() {
+  const box = $("home-series");
+  if (!box) return;
+  const groups = new Map();
+  for (const b of myLibrary) {
+    const name = b.entry && b.entry.series;
+    if (!name) continue;
+    if (!groups.has(name)) groups.set(name, []);
+    groups.get(name).push(b);
+  }
+  box.hidden = !groups.size;
+  if (!groups.size) {
+    box.replaceChildren();
+    return;
+  }
+  const blocks = [...groups.entries()]
+    .sort((a, c) => collator.compare(a[0], c[0]))
+    .map(([name, books]) => {
+      const sorted = sortBooks(books, "series");
+      const maxVol = Math.max(0, ...books.map((b) => volumeOf(b) || 0));
+      const total = Math.max(maxVol, ...books.map((b) => (b.entry && b.entry.seriesTotal) || 0));
+      const read = books.filter((b) => b.entry.status === "read").length;
+      const slots = [];
+      const byVol = new Map();
+      for (const b of sorted) {
+        const v = volumeOf(b);
+        if (v != null && !byVol.has(v)) byVol.set(v, b);
+        else slots.push({ book: b, vol: v });
+      }
+      const numbered = [];
+      for (const [v, b] of byVol) numbered.push({ book: b, vol: v });
+      for (let v = 1; v <= total; v++) if (!byVol.has(v)) numbered.push({ book: null, vol: v });
+      numbered.sort((a, c) => a.vol - c.vol);
+      const items = [...numbered, ...slots];
+      const covers = items.map((it) => {
+        const wrap = el("div", { className: "series-item" });
+        let tile;
+        if (it.book) {
+          tile = el("button", { className: "genre-cover" + (it.book.entry.status === "read" ? "" : " dim"), type: "button", title: it.book.title }, coverElement(it.book));
+          tile.onclick = () => showDetail(it.book, false);
+        } else {
+          tile = el("div", { className: "genre-cover ghost" }, volLabel(it.vol));
+        }
+        wrap.append(tile, el("div", { className: "meta series-cap" }, it.vol != null ? volLabel(it.vol) : ""));
+        return wrap;
+      });
+      return el(
+        "div",
+        { className: "series-block" },
+        el("div", { className: "series-head" }, el("strong", {}, name), el("span", { className: "meta" }, total ? `${read} von ${total} gelesen` : `${read} von ${books.length} gelesen`)),
+        el("div", { className: "genre-covers" }, ...covers)
+      );
+    });
+  box.replaceChildren(el("div", { className: "shelf-head" }, el("h3", {}, "Reihen")), ...blocks);
+}
+
 function renderHomeWant() {
   const box = $("home-genres");
   if (!box) return;
@@ -1292,7 +1363,7 @@ function showDetail(book, readOnly = false, preset = null) {
   // Sprache im Steckbrief: zeigt die (ggf. korrigierte) Sprache, ändert sich live mit der Auswahl
   const bandFact = el("div", {});
   const showBandFact = (v) => {
-    bandFact.textContent = v ? `Band: ${v}` : "";
+    bandFact.textContent = v ? (String(v) === "0" ? "Prequel" : `Band: ${v}`) : "";
     bandFact.hidden = !v;
   };
   const langFact = el("div", {});
@@ -1517,13 +1588,24 @@ function showDetail(book, readOnly = false, preset = null) {
     const autoVol = splitVolume(book).volume;
     const curVol = entry && entry.volume ? String(entry.volume) : "";
     const volOptions = [["", autoVol ? `Automatisch (Band ${autoVol})` : "Kein Band"]];
+    volOptions.push(["0", "Prequel (vor Band 1)"]);
     for (let i = 1; i <= 10; i++) volOptions.push([String(i), `Band ${i}`]);
-    if (curVol && !volOptions.some(([v]) => v === curVol)) volOptions.push([curVol, `Band ${curVol}`]);
+    if (curVol && !volOptions.some(([v]) => v === curVol)) volOptions.push([curVol, volLabel(curVol)]);
     const volumeField = selectField("Band", "f-volume", volOptions, curVol);
     volumeField.querySelector("select").onchange = (ev) => {
       quickSave.hidden = false;
       showBandFact(ev.target.value || autoVol);
     };
+    // Reihe: Name (mit Vorschlägen aus den eigenen Reihen) und Anzahl Bände
+    const seriesNames = [...new Set(myLibrary.map((b) => b.entry && b.entry.series).filter(Boolean))].sort((a, c) => collator.compare(a, c));
+    const seriesList = el("datalist", { id: "series-names" }, ...seriesNames.map((n) => el("option", { value: n })));
+    const seriesInput = el("input", { id: "f-series", type: "text", maxLength: 80, placeholder: "z. B. Panem", value: entry && entry.series ? entry.series : "" });
+    seriesInput.setAttribute("list", "series-names");
+    seriesInput.oninput = () => (quickSave.hidden = false);
+    const seriesField = el("label", { className: "field" }, "Reihe (optional)", seriesInput, seriesList);
+    const seriesTotalInput = el("input", { id: "f-series-total", type: "number", min: "1", max: "99", value: entry && entry.seriesTotal ? entry.seriesTotal : "", placeholder: "z. B. 3" });
+    seriesTotalInput.oninput = () => (quickSave.hidden = false);
+    const seriesTotalField = el("label", { className: "field" }, "Bände in der Reihe (optional, für die Vorschau)", seriesTotalInput);
     const origDesc = plainText(book.originalDescription != null ? book.originalDescription : book.description);
     const descInput = el("textarea", { id: "f-desc", rows: 6, value: plainText(book.description), placeholder: "Eigene Beschreibung …" });
     descInput.setAttribute("aria-label", "Beschreibung");
@@ -1647,6 +1729,8 @@ function showDetail(book, readOnly = false, preset = null) {
           genres: [...selGenres],
           language: $("f-lang").value || null,
           volume: $("f-volume").value || null,
+          series: seriesInput.value.trim() || null,
+          seriesTotal: seriesTotalInput.value !== "" ? Math.max(1, Math.round(Number(seriesTotalInput.value))) : null,
           thea: theaOn,
           customDescription: readDesc(),
           startedAt,
@@ -1694,7 +1778,7 @@ function showDetail(book, readOnly = false, preset = null) {
       };
       actions.append(removeBtn);
     }
-    content.append(titleField, volumeField, statusField, startedField, finishedField, ownedField, theaField, audioField, ebookField, genreField, langField, progressField, pagesField, chaptersField, ratingField, actions, msg, quickSave);
+    content.append(titleField, volumeField, seriesField, seriesTotalField, statusField, startedField, finishedField, ownedField, theaField, audioField, ebookField, genreField, langField, progressField, pagesField, chaptersField, ratingField, actions, msg, quickSave);
   }
 
   $("detail-content").replaceChildren(content);
@@ -1776,6 +1860,15 @@ function sortBooks(list, mode = libSort) {
       (a, b) =>
         !a.authors.length - !b.authors.length ||
         collator.compare(authorKey(a), authorKey(b)) ||
+        collator.compare(a.title, b.title)
+    );
+  } else if (mode === "series") {
+    // Reihe A–Z, darin Prequel zuerst, dann Band 1, 2, …; Bücher ohne Reihe ans Ende
+    sorted.sort(
+      (a, b) =>
+        !(a.entry && a.entry.series) - !(b.entry && b.entry.series) ||
+        collator.compare((a.entry && a.entry.series) || "", (b.entry && b.entry.series) || "") ||
+        (volumeOf(a) ?? 999) - (volumeOf(b) ?? 999) ||
         collator.compare(a.title, b.title)
     );
   } else if (mode === "rating") {
@@ -2623,6 +2716,7 @@ function renderHome() {
 
   $("stack-count").textContent = stackBooks().length;
   renderHomeWant();
+  renderHomeSeries();
   renderGenreManage();
   renderVolumeTool();
   renderRecs();
