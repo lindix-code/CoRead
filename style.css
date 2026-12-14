@@ -1311,3 +1311,9 @@ header { padding-top: calc(8px + env(safe-area-inset-top)); min-height: calc(52p
 .series-prop input { margin-top: 3px; }
 .series-tool .btn { margin-top: 10px; }
 button.chip[type="button"]:not(.toggle) { margin-top: 10px; cursor: pointer; text-align: left; }
+.series-item { position: relative; }
+.series-swap { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border-radius: 50%; border: 0; background: rgba(0,0,0,.55); color: #fff; font-size: 14px; line-height: 1; padding: 0; cursor: pointer; }
+button.genre-cover.ghost { font: inherit; color: var(--muted); background: none; cursor: pointer; }
+.series-pick h3 { margin: 0; }
+.series-pick-list { max-height: 50vh; overflow-y: auto; display: flex; flex-direction: column; }
+.series-pick-row { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 10px 2px; color: var(--text); font: inherit; cursor: pointer; }

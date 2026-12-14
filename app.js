@@ -1330,6 +1330,47 @@ function wantCovers(books, readOnly) {
   });
 }
 // Startseite: Reihen mit Fortschritt; noch nicht gelesene Bände hellgrau, fehlende Bände als Platzhalter (Vorschau)
+// Buch aus der Bibliothek für einen Platz in einer Reihe wählen (leerer Platz oder Tausch)
+function pickForSeries(name, vol, oldBook) {
+  const dlg = el("dialog", { className: "sheet series-pick" });
+  const q = el("input", { type: "search", placeholder: "Buch in deiner Bibliothek suchen", autocomplete: "off" });
+  const list = el("div", { className: "series-pick-list" });
+  const close = () => { dlg.close(); dlg.remove(); };
+  const choose = async (b) => {
+    const upd = { series: name, volume: String(vol) };
+    const { error } = await sb.from("library_entries").update(upd).eq("user_id", me.id).eq("book_id", b.id);
+    if (!error && oldBook && oldBook.id !== b.id) {
+      await sb.from("library_entries").update({ series: null, volume: null }).eq("user_id", me.id).eq("book_id", oldBook.id);
+    }
+    close();
+    if (error) { alert("Konnte nicht gespeichert werden."); return; }
+    await reloadMyLibrary();
+    renderLibrary();
+    renderHome();
+  };
+  const draw = () => {
+    const t = q.value.trim().toLowerCase();
+    const cands = myLibrary
+      .filter((b) => !(oldBook && b.id === oldBook.id) && !(b.entry && b.entry.series === name && volumeOf(b) === Number(vol)))
+      .filter((b) => !t || (b.title + " " + (b.authors || []).join(" ")).toLowerCase().includes(t))
+      .sort((a, c) => collator.compare(a.title, c.title))
+      .slice(0, 60);
+    list.replaceChildren(...(cands.length ? cands.map((b) => {
+      const row = el("button", { className: "series-pick-row", type: "button" }, el("strong", {}, b.title), el("span", { className: "meta" }, ((b.authors || [])[0] || "") + (b.entry && b.entry.series ? ` · jetzt in „${b.entry.series}“` : "")));
+      row.onclick = () => choose(b);
+      return row;
+    }) : [el("p", { className: "meta" }, "Kein passendes Buch.")]));
+  };
+  q.oninput = draw;
+  const cancel = el("button", { className: "btn secondary", type: "button" }, "Abbrechen");
+  cancel.onclick = close;
+  dlg.addEventListener("cancel", () => dlg.remove());
+  dlg.append(el("h3", {}, `${name}: ${volLabel(vol)}${oldBook ? " tauschen" : ""}`), q, list, cancel);
+  document.body.append(dlg);
+  draw();
+  dlg.showModal();
+}
+
 function renderHomeSeries() {
   const box = $("home-series");
   if (!box) return;
@@ -1370,8 +1411,15 @@ function renderHomeSeries() {
         if (it.book) {
           tile = el("button", { className: "genre-cover" + (it.book.entry.status === "read" ? "" : " dim"), type: "button", title: it.book.title }, coverElement(it.book));
           tile.onclick = () => showDetail(it.book, false);
+          if (it.vol != null) {
+            const swap = el("button", { className: "series-swap", type: "button", title: "Anderes Buch für diesen Platz wählen" }, "⇄");
+            swap.setAttribute("aria-label", "Buch tauschen");
+            swap.onclick = (ev) => { ev.stopPropagation(); pickForSeries(name, it.vol, it.book); };
+            wrap.append(swap);
+          }
         } else {
-          tile = el("div", { className: "genre-cover ghost" }, volLabel(it.vol));
+          tile = el("button", { className: "genre-cover ghost", type: "button", title: "Buch aus der Bibliothek wählen" }, volLabel(it.vol));
+          tile.onclick = () => pickForSeries(name, it.vol, null);
         }
         wrap.append(tile, el("div", { className: "meta series-cap" }, it.vol != null ? volLabel(it.vol) : ""));
         return wrap;
