@@ -1379,25 +1379,51 @@ function wantCovers(books, readOnly) {
   });
 }
 // Startseite: Reihen mit Fortschritt; noch nicht gelesene Bände hellgrau, fehlende Bände als Platzhalter (Vorschau)
-// Buch aus der Bibliothek für einen Platz in einer Reihe wählen (leerer Platz oder Tausch)
+// Buch für einen Platz in einer Reihe wählen (leerer Platz, Tausch, Plus, neue Reihe): immer gleich.
+// Schritt 1: Suche in der eigenen Bibliothek. Schritt 2: Suche außerhalb; solche Bücher kommen ungelesen (ausgegraut) in die Reihe.
 function pickForSeries(name, vol, oldBook, total) {
   const dlg = el("dialog", { className: "sheet series-pick" });
-  const q = el("input", { type: "search", placeholder: "Buch in deiner Bibliothek suchen", autocomplete: "off" });
+  const form = el("form", { className: "series-pick-form" });
+  const q = el("input", { type: "search", placeholder: "Titel, Autor:in oder ISBN", autocomplete: "off", enterKeyHint: "search" });
+  const outBtn = el("button", { className: "btn secondary", type: "button" }, "Außerhalb der Bibliothek suchen");
+  const scanBtn = el("button", { className: "btn secondary", type: "button" }, "Scannen");
   const list = el("div", { className: "series-pick-list" });
   const close = () => { dlg.close(); dlg.remove(); };
-  const choose = async (b) => {
-    const upd = { series: name, volume: String(vol) };
-    if (total) upd.series_total = total;
-    const { error } = await sb.from("library_entries").update(upd).eq("user_id", me.id).eq("book_id", b.id);
-    if (!error && oldBook && oldBook.id !== b.id) {
-      await sb.from("library_entries").update({ series: null, series_total: null }).eq("user_id", me.id).eq("book_id", oldBook.id);
-    }
+  const finish = async (error) => {
     close();
     if (error) { alert("Konnte nicht gespeichert werden."); return; }
     await reloadMyLibrary();
     renderLibrary();
     renderHome();
   };
+  const dropOld = async (b) => {
+    if (oldBook && oldBook.id !== b.id) await sb.from("library_entries").update({ series: null, series_total: null }).eq("user_id", me.id).eq("book_id", oldBook.id);
+  };
+  const chooseOwn = async (b) => {
+    const upd = { series: name, volume: String(vol) };
+    if (total) upd.series_total = total;
+    const { error } = await sb.from("library_entries").update(upd).eq("user_id", me.id).eq("book_id", b.id);
+    if (!error) await dropOld(b);
+    finish(error);
+  };
+  const chooseNew = async (b) => {
+    list.replaceChildren(el("p", { className: "meta" }, "Speichere …"));
+    try {
+      await saveEntry(b, { status: "want", owned: false, startedAt: null, finishedAt: null, progress: null, rating: null, series: name, volume: String(vol), seriesTotal: total || seriesTotalOf(name) });
+      await dropOld(b);
+      finish(null);
+    } catch (e) {
+      finish(e);
+    }
+  };
+  const row = (b, extra, fn) => {
+    const r = el("button", { className: "series-pick-row", type: "button" }, el("strong", {}, b.title), el("span", { className: "meta" }, ((b.authors || [])[0] || "") + extra));
+    r.onclick = () => fn(b);
+    return r;
+  };
+  const head = (t) => el("div", { className: "series-pick-head" }, t);
+  let outRows = [];
+  let outNote = "";
   const draw = () => {
     const t = q.value.trim().toLowerCase();
     const cands = myLibrary
@@ -1405,23 +1431,46 @@ function pickForSeries(name, vol, oldBook, total) {
       .filter((b) => !t || (b.title + " " + (b.authors || []).join(" ")).toLowerCase().includes(t))
       .sort((a, c) => collator.compare(a.title, c.title))
       .slice(0, 60);
-    list.replaceChildren(...(cands.length ? cands.map((b) => {
-      const row = el("button", { className: "series-pick-row", type: "button" }, el("strong", {}, b.title), el("span", { className: "meta" }, ((b.authors || [])[0] || "") + (b.entry && b.entry.series ? ` · jetzt in „${b.entry.series}“` : "")));
-      row.onclick = () => choose(b);
-      return row;
-    }) : [el("p", { className: "meta" }, "Kein passendes Buch.")]));
+    const own = cands.length ? cands.map((b) => row(b, b.entry && b.entry.series ? ` · jetzt in „${b.entry.series}“` : "", chooseOwn)) : [el("p", { className: "meta" }, t ? "Nichts Passendes in deiner Bibliothek." : "Deine Bibliothek ist leer.")];
+    list.replaceChildren(head("In deiner Bibliothek"), ...own, ...(outNote || outRows.length ? [head("Außerhalb der Bibliothek"), ...(outNote ? [el("p", { className: "meta" }, outNote)] : []), ...outRows] : []));
   };
-  q.oninput = draw;
+  const searchOut = async () => {
+    const text = q.value.trim();
+    if (!text) { outNote = "Erst etwas eingeben."; draw(); return; }
+    outNote = "Suche läuft …";
+    outRows = [];
+    draw();
+    try {
+      const own = new Set(myLibrary.map((b) => b.id));
+      const found = (await searchBooks(text, "de")).filter((b) => !own.has(b.id));
+      outNote = found.length ? "Kommt ungelesen (ausgegraut) in die Reihe." : "Keine weiteren Treffer.";
+      outRows = found.slice(0, 20).map((b) => row(b, "", chooseNew));
+    } catch (e) {
+      outNote = e.message || "Suche fehlgeschlagen.";
+      outRows = [];
+    }
+    draw();
+  };
+  q.oninput = () => { outRows = []; outNote = ""; draw(); };
+  form.onsubmit = (ev) => { ev.preventDefault(); searchOut(); };
+  outBtn.onclick = searchOut;
+  scanBtn.onclick = () => {
+    close();
+    sheetFrom = "series";
+    seriesTarget = { name, vol };
+    if (total) pendingSeries = { name, total };
+    homeAddMenu(true);
+  };
   const cancel = el("button", { className: "btn secondary", type: "button" }, "Abbrechen");
   cancel.onclick = close;
   dlg.addEventListener("cancel", () => dlg.remove());
-  dlg.append(el("h3", {}, `${name}: ${volLabel(vol)}${oldBook ? " tauschen" : ""}`), q, list, cancel);
+  form.append(q);
+  dlg.append(el("h3", {}, `${name}: ${volLabel(vol)}${oldBook ? " tauschen" : ""}`), form, list, el("div", { className: "series-pick-actions" }, outBtn, scanBtn), cancel);
   document.body.append(dlg);
   draw();
   dlg.showModal();
 }
 
-// Anzahl Bände einer Reihe: der höchste eingetragene Wert bei den Büchern der Reihe (wird in den Einstellungen gepflegt)
 let pendingSeries = null; // neue Reihe, die noch kein Buch hat: { name, total }
 function seriesTotalOf(name) {
   const t = Math.max(0, ...myLibrary.filter((b) => b.entry && b.entry.series === name).map((b) => b.entry.seriesTotal || 0));
@@ -1442,21 +1491,12 @@ function newSeriesDialog() {
     pendingSeries = { name, total };
     return { name, total };
   };
-  const fromLib = el("button", { className: "btn", type: "button" }, "Erstes Buch aus der Bibliothek wählen");
-  fromLib.onclick = () => { const r = read(); if (!r) return; close(); pickForSeries(r.name, 1, null, r.total); };
-  const fromNew = el("button", { className: "btn", type: "button" }, "Erstes Buch suchen oder scannen");
-  fromNew.onclick = () => {
-    const r = read();
-    if (!r) return;
-    close();
-    sheetFrom = "series";
-    seriesTarget = { name: r.name, vol: 1 };
-    $("add-sheet").showModal();
-  };
+  const next = el("button", { className: "btn", type: "button" }, "Weiter: erstes Buch wählen");
+  next.onclick = () => { const r = read(); if (!r) return; close(); pickForSeries(r.name, 1, null, r.total); };
   const cancel = el("button", { className: "btn secondary", type: "button" }, "Abbrechen");
   cancel.onclick = close;
   dlg.addEventListener("cancel", () => dlg.remove());
-  dlg.append(el("h3", {}, "Neue Reihe"), nameIn, totalIn, fromLib, fromNew, msg, cancel);
+  dlg.append(el("h3", {}, "Neue Reihe"), nameIn, totalIn, next, msg, cancel);
   document.body.append(dlg);
   dlg.showModal();
   nameIn.focus();
@@ -1551,9 +1591,7 @@ function renderSeriesPage() {
       const plus = el("button", { className: "shelf-add", type: "button" }, "+");
       plus.setAttribute("aria-label", `Buch zu „${name}“ hinzufügen`);
       plus.onclick = () => {
-        sheetFrom = "series";
-        seriesTarget = { name, vol: nextVol };
-        $("add-sheet").showModal();
+        pickForSeries(name, nextVol, null, null);
       };
       return el(
         "div",

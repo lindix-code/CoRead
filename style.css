@@ -1324,3 +1324,9 @@ button.genre-cover.ghost { font: inherit; color: var(--muted); background: none;
 #series-page { padding: 0 2px 24px; }
 .series-pick input[type="text"], .series-pick input[type="number"], .series-pick input[type="search"] { padding: 10px 12px; font-size: 1rem; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); }
 #series-page > .btn, #series-manage > .btn { margin-top: 12px; }
+dialog.series-pick { height: 80vh; height: 80dvh; }
+.series-pick-form { display: flex; flex-direction: column; }
+.series-pick-list { flex: 1; min-height: 0; max-height: none; }
+.series-pick-head { font-size: 0.78rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 12px 0 4px; }
+.series-pick-actions { display: flex; gap: 8px; }
+.series-pick-actions .btn { flex: 1; }
