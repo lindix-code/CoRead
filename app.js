@@ -10,6 +10,13 @@ const $ = (id) => document.getElementById(id);
 
 let me = null; // eigenes Profil
 let friend = null; // Profil der Freundin (oder null)
+const kidsEnabled = () => {
+  try {
+    return localStorage.getItem("coread-kids-off") !== "1";
+  } catch (e) {
+    return true;
+  }
+};
 let myKids = []; // Theas Bücherregal, getrennt von der Bibliothek
 let myLibrary = []; // meine Bücher inkl. entry
 let libView = "mine"; // "mine" | "friend"
@@ -1578,6 +1585,7 @@ function showDetail(book, readOnly = false, preset = null) {
 
     const theaBox = el("input", { id: "f-thea", type: "checkbox", checked: theaOn });
     const theaField = el("label", { className: "check" }, theaBox, " Theas Bücherregal hinzufügen");
+    theaField.hidden = !kidsEnabled();
     theaBox.onchange = () => {
       theaOn = theaBox.checked;
       updateDateFields();
@@ -4449,6 +4457,7 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("pagehide", () => rememberView());
 
 function showTab(name) {
+  if (name === "kids" && !kidsEnabled()) name = "home";
   if (name === "bookclub") name = "home"; // BookClub-Reiter ist weg: der offene CoRead steht auf der Startseite
   rememberView(name);
   const navName = name === "settings" ? "profile" : name === "buddy" ? "home" : name;
@@ -4488,6 +4497,19 @@ $("logo-home").onkeydown = (e) => {
   }
 };
 $("tab-kids").onclick = () => showTab("kids");
+function applyKidsSetting() {
+  const on = kidsEnabled();
+  $("tab-kids").hidden = !on;
+  $("kids-toggle").checked = on;
+  if (!on && !$("view-kids").hidden) showTab("home");
+}
+$("kids-toggle").onchange = () => {
+  try {
+    localStorage.setItem("coread-kids-off", $("kids-toggle").checked ? "0" : "1");
+  } catch (e) {}
+  applyKidsSetting();
+};
+applyKidsSetting();
 
 // Thea's Library: Theas Bücherregal (Kinderbücher zum Vorlesen)
 let kidsView = "mine"; // "mine" oder "friend"
@@ -4497,30 +4519,8 @@ let kidsLang = "";
 let kidsSort = "added";
 async function renderKids() {
   const box = $("kids-content");
-  const showFriend = kidsView === "friend" && friend;
-  const chips = el("div", { className: "actions switch" });
-  if (friend) {
-    for (const [key, label] of [["mine", "Meine Bücher"], ["friend", `${friend.display_name}s Bücher`]]) {
-      const c = el("button", { className: kidsView === key ? "btn" : "btn secondary", type: "button" }, label);
-      c.onclick = () => {
-        kidsView = key;
-        renderKids();
-      };
-      chips.append(c);
-    }
-  }
   let list = myKids;
-  if (showFriend) {
-    box.replaceChildren(chips, el("p", { className: "meta" }, "Lädt…"));
-    try {
-      friendKids = await fetchLibrary(friend.id, "only");
-    } catch (err) {
-      friendKids = [];
-    }
-    if (kidsView !== "friend") return; // inzwischen gewechselt
-    list = friendKids;
-  }
-  const readOnly = !!showFriend;
+  const readOnly = false;
   const search = el("input", { className: "lib-search", type: "search", placeholder: "Kinderbücher durchsuchen", autocomplete: "off", value: kidsQuery });
   const select = el("select");
   select.setAttribute("aria-label", "Sprache");
@@ -4559,7 +4559,7 @@ async function renderKids() {
     count.textContent = shown.length ? `${shown.length} ${shown.length === 1 ? "Buch" : "Bücher"}` : "";
     if (!shown.length) {
       grid.replaceChildren(
-        el("p", { className: "meta" }, !list.length ? (readOnly ? `${friend.display_name} hat noch keine Kinderbücher.` : "Noch keine Bücher in Theas Bücherregal. Öffne ein Buch und tippe auf „Zu Theas Bücherregal hinzufügen“.") : "Keine Treffer.")
+        el("p", { className: "meta" }, !list.length ? "Noch keine Bücher in Theas Bücherregal. Tippe auf + oder setze in einem Buch den Haken „Theas Bücherregal hinzufügen“." : "Keine Treffer.")
       );
       return;
     }
@@ -4573,7 +4573,7 @@ async function renderKids() {
     kidsLang = select.value;
     draw();
   };
-  box.replaceChildren(chips, bar, sortRow, langRow, count, grid);
+  box.replaceChildren(bar, sortRow, langRow, count, grid);
   draw();
 }
 $("tab-profile").onclick = () => showTab("profile");
