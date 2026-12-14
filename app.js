@@ -5193,7 +5193,14 @@ async function renderFriendShelves() {
 
   // Möchte-ich-lesen-Liste der Freundin
   const theirWant = lib.filter(wantTest());
-  $("friend-want-title").textContent = `${nick}: Möchte ich lesen (${theirWant.length})`;
+  // Gleiche Kopfzeile wie auf der eigenen Startseite: Titel, Anzahl und ›, antippen öffnet die ganze Liste
+  const openFriendAll = el("button", { className: "want-open", type: "button" }, el("h3", {}, "Möchte ich lesen"), el("span", { className: "meta" }, `${theirWant.length} ${theirWant.length === 1 ? "Buch" : "Bücher"} ›`));
+  openFriendAll.onclick = () => {
+    libView = "friend";
+    libList = "want";
+    showTab("library");
+  };
+  $("friend-want-title").replaceChildren(openFriendAll);
   $("friend-want").replaceChildren(
     ...(theirWant.length ? wantCovers(theirWant, true) : [el("p", { className: "meta" }, "Noch nichts auf dieser Liste.")])
   );
