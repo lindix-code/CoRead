@@ -1724,6 +1724,32 @@ function attachCoverDrag(tile, wrap, book, name, vol) {
   });
 }
 
+// Gewählte Sprache je Reihe (auf dem Gerät gemerkt)
+function seriesLangPick(name, hasDe) {
+  let saved = "";
+  try {
+    saved = (JSON.parse(localStorage.getItem("coread-series-lang") || "{}") || {})[name] || "";
+  } catch (e) {}
+  return saved === "de" || saved === "en" ? saved : hasDe ? "de" : "en";
+}
+
+function langChips(name, current) {
+  const box = el("div", { className: "series-langs" });
+  for (const [code, label] of [["de", "Deutsch"], ["en", "Englisch"]]) {
+    const chip = el("button", { className: "chip toggle" + (code === current ? " on" : ""), type: "button" }, label);
+    chip.onclick = () => {
+      try {
+        const all = JSON.parse(localStorage.getItem("coread-series-lang") || "{}") || {};
+        all[name] = code;
+        localStorage.setItem("coread-series-lang", JSON.stringify(all));
+      } catch (e) {}
+      renderSeriesPage();
+    };
+    box.append(chip);
+  }
+  return box;
+}
+
 function renderSeriesPage() {
   const box = $("series-page");
   if (!box) return;
@@ -1738,7 +1764,13 @@ function renderSeriesPage() {
     return;
   }
   const blocks = orderedSeries(groups, ro ? (friend && Array.isArray(friend.series_order) ? friend.series_order : []) : undefined)
-    .map(([name, books]) => {
+    .map(([name, allBooks]) => {
+      // Gibt es die Reihe auf Deutsch und Englisch, wechselt ein Chip zwischen den Sprachen
+      const hasDe = allBooks.some((b) => bookLang(b) === "de");
+      const hasEn = allBooks.some((b) => bookLang(b) === "en");
+      const bilingual = hasDe && hasEn;
+      const selLang = seriesLangPick(name, hasDe);
+      const books = bilingual ? allBooks.filter((b) => { const l = bookLang(b); return l === selLang || (l !== "de" && l !== "en"); }) : allBooks;
       const sorted = sortBooks(books, "series");
       const nv = (b) => { const v = volumeOf(b); return v === 0 ? 0.1 : v; }; // altes "Prequel" (0) = Prequel 1
       const regular = books.map(nv).filter((v) => v != null && v >= 1 && v < 100);
@@ -1794,7 +1826,7 @@ function renderSeriesPage() {
       const block = el(
         "div",
         { className: "series-block" },
-        el("div", { className: "series-head" }, ...(ro ? [] : [grip]), el("div", { className: "series-title" }, nameEl, el("div", { className: "meta" }, allCount ? `${read} von ${Math.max(allCount, books.length)} gelesen` : `${read} von ${books.length} gelesen`)), ...(ro ? [] : [plus])),
+        el("div", { className: "series-head" }, ...(ro ? [] : [grip]), el("div", { className: "series-title" }, nameEl, el("div", { className: "meta" }, allCount ? `${read} von ${Math.max(allCount, books.length)} gelesen` : `${read} von ${books.length} gelesen`)), ...(bilingual ? [langChips(name, selLang)] : []), ...(ro ? [] : [plus])),
         el("div", { className: "genre-covers" }, ...covers)
       );
       block.dataset.name = name;
