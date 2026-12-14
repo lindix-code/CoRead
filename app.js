@@ -1576,10 +1576,10 @@ function showDetail(book, readOnly = false, preset = null) {
       showLangFact(ev.target.value || autoLang);
     };
 
-    const theaBtn = el("button", { className: "btn secondary", type: "button" }, theaOn ? "Aus Theas Bücherregal nehmen" : "Zu Theas Bücherregal hinzufügen");
-    theaBtn.onclick = () => {
-      theaOn = !theaOn;
-      theaBtn.textContent = theaOn ? "Aus Theas Bücherregal nehmen" : "Zu Theas Bücherregal hinzufügen";
+    const theaBox = el("input", { id: "f-thea", type: "checkbox", checked: theaOn });
+    const theaField = el("label", { className: "check" }, theaBox, " Theas Bücherregal hinzufügen");
+    theaBox.onchange = () => {
+      theaOn = theaBox.checked;
       updateDateFields();
       for (const o of ratingField.querySelectorAll("option")) if (o.value) o.textContent = (theaOn ? "♥" : "★").repeat(Number(o.value));
       quickSave.hidden = false;
@@ -1678,7 +1678,7 @@ function showDetail(book, readOnly = false, preset = null) {
       };
       actions.append(removeBtn);
     }
-    content.append(titleField, volumeField, theaBtn, statusField, startedField, finishedField, ownedField, audioField, ebookField, genreField, langField, progressField, pagesField, chaptersField, ratingField, actions, msg, quickSave);
+    content.append(titleField, volumeField, statusField, startedField, finishedField, ownedField, theaField, audioField, ebookField, genreField, langField, progressField, pagesField, chaptersField, ratingField, actions, msg, quickSave);
   }
 
   $("detail-content").replaceChildren(content);
