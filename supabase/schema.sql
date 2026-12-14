@@ -557,3 +557,6 @@ create policy "app_news_select" on public.app_news for select to authenticated
 -- ---------- Genres pro Eintrag (Migration 027) ----------
 alter table public.library_entries
   add column if not exists genres text[] not null default '{}';
+
+-- Migration 029: eigene Sprache am Eintrag
+alter table public.library_entries add column if not exists language text;

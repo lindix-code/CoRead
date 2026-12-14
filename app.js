@@ -219,7 +219,8 @@ async function fetchLibrary(userId) {
   const columns = "status, owned, audiobook, ebook, started_at, finished_at, custom_cover, custom_title, progress_page, progress_mode, progress_chapter, chapters_total, progress_percent, pages_total, rating, books(*)";
   const query = (cols) => sb.from("library_entries").select(cols).eq("user_id", userId).order("added_at", { ascending: false });
   // Neue Spalten (z. B. genres) sind erst nach der Migration da; bis dahin ohne sie laden, damit die Bibliothek nie leer bleibt
-  let { data, error } = await query(columns + ", genres");
+  let { data, error } = await query(columns + ", genres, language");
+  if (error) ({ data, error } = await query(columns + ", genres"));
   if (error) ({ data, error } = await query(columns));
   if (error) throw error;
   return data.map((r) => ({
@@ -238,6 +239,7 @@ async function fetchLibrary(userId) {
       audiobook: r.audiobook,
       ebook: !!r.ebook,
       genres: r.genres || [],
+      language: r.language || null,
       startedAt: r.started_at,
       finishedAt: r.finished_at,
       progress: r.progress_page,
@@ -268,6 +270,7 @@ async function saveEntry(book, entry) {
   if (entry.pagesTotal !== undefined) extra.pages_total = entry.pagesTotal;
   if (entry.ebook !== undefined) extra.ebook = !!entry.ebook;
   if (entry.genres !== undefined) extra.genres = entry.genres || [];
+  if (entry.language !== undefined) extra.language = entry.language || null;
 
   const row = {
       ...extra,
@@ -283,9 +286,10 @@ async function saveEntry(book, entry) {
       rating: entry.rating,
   };
   let { error } = await sb.from("library_entries").upsert(row, { onConflict: "user_id,book_id" });
-  if (error && /genres/.test(error.message || "")) {
-    // Migration für Genres noch nicht gelaufen: ohne Genres speichern
+  if (error && /genres|language/.test(error.message || "")) {
+    // Migration für Genres oder Sprache noch nicht gelaufen: ohne diese Felder speichern
     delete row.genres;
+    delete row.language;
     ({ error } = await sb.from("library_entries").upsert(row, { onConflict: "user_id,book_id" }));
   }
   if (error) throw error;
@@ -948,6 +952,7 @@ const DE_WORDS = /\b(der|die|das|und|ein|eine|im|mit|von|für|zum|zur|nicht|wie|
 
 // "en", "de" oder "" (unbekannt). Erst die gespeicherte Sprache, dann die ISBN (Sprachraum), zuletzt der Titel.
 function bookLang(b) {
+  if (b.entry && b.entry.language) return b.entry.language; // von Hand korrigiert
   const l = String(b.language || "").toLowerCase();
   if (l) return /^en/.test(l) ? "en" : /^(de|ger)/.test(l) ? "de" : l.slice(0, 2);
   const isbn = String(b.isbn || "").replace(/[^0-9X]/gi, "");
@@ -961,8 +966,18 @@ function bookLang(b) {
   const de = (title.match(DE_WORDS) || []).length + (/[äöüß]/.test(title) ? 1 : 0);
   if (en >= 2 && de === 0) return "en";
   if (de >= 1 && en === 0) return "de";
+  // zuletzt die Beschreibung: viele englische oder deutsche Wörter entscheiden
+  const desc = String(b.description || "").replace(/<[^>]*>/g, " ").toLowerCase();
+  if (desc.length > 60) {
+    const e = (desc.match(EN_WORDS) || []).length;
+    const d = (desc.match(DE_WORDS) || []).length + (desc.match(/[äöüß]/g) || []).length;
+    if (e >= 5 && e > d * 2) return "en";
+    if (d >= 5 && d > e * 2) return "de";
+  }
   return "";
 }
+
+const LANG_NAMES = { en: "Englisch", de: "Deutsch", other: "Andere" };
 
 // ---------- Genres ----------
 
@@ -1368,6 +1383,16 @@ function showDetail(book, readOnly = false, preset = null) {
     drawGenres();
     const genreField = el("div", { className: "field" }, "Genres", genreBox, el("div", { className: "genre-new" }, newGenre, addGenre));
 
+    // Sprache: automatisch erkannt, bei Fehlern von Hand korrigierbar
+    const autoLang = bookLang({ ...book, entry: null });
+    const langField = selectField(
+      "Sprache",
+      "f-lang",
+      [["", `Automatisch erkannt (${LANG_NAMES[autoLang] || "unbekannt"})`], ["en", "Englisch"], ["de", "Deutsch"], ["other", "Andere"]],
+      entry && entry.language ? entry.language : ""
+    );
+    langField.querySelector("select").onchange = () => (quickSave.hidden = false);
+
     const saveBtn = el("button", { className: "btn", type: "button" }, entry ? "Speichern" : "Zur Bibliothek");
     const msg = el("p", { role: "status", className: "meta" });
 
@@ -1413,6 +1438,7 @@ function showDetail(book, readOnly = false, preset = null) {
           audiobook: $("f-audio").checked,
           ebook: $("f-ebook").checked,
           genres: [...selGenres],
+          language: $("f-lang").value || null,
           startedAt,
           finishedAt,
           customCover,
@@ -1457,7 +1483,7 @@ function showDetail(book, readOnly = false, preset = null) {
       };
       actions.append(removeBtn);
     }
-    content.append(titleField, statusField, startedField, finishedField, ownedField, audioField, ebookField, genreField, progressField, pagesField, chaptersField, ratingField, actions, msg, quickSave);
+    content.append(titleField, statusField, startedField, finishedField, ownedField, audioField, ebookField, genreField, langField, progressField, pagesField, chaptersField, ratingField, actions, msg, quickSave);
   }
 
   $("detail-content").replaceChildren(content);
