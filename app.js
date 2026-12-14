@@ -2245,6 +2245,8 @@ function showDetail(book, readOnly = false, preset = null) {
         return;
       }
       saveBtn.disabled = true;
+      const finishing = status === "read" && !(entry && entry.status === "read") && !theaOn;
+      if (finishing) partyHold = true;
       try {
         const newRating = ratingWidget.value() || null;
         await saveEntry(book, {
@@ -2282,9 +2284,16 @@ function showDetail(book, readOnly = false, preset = null) {
         renderKids();
         // Neu als "Gelesen" markiert: nach Sternen und Bewertung fragen (Kinderbücher zählen nicht)
         if (status === "read" && !(entry && entry.status === "read") && myLibrary.some((b) => b.id === book.id)) {
-          openFinishDialog(myLibrary.find((b) => b.id === book.id));
+          openFinishDialog(myLibrary.find((b) => b.id === book.id), {
+            status: entry ? entry.status : null,
+            finishedAt: entry ? entry.finishedAt || null : null,
+            progress: entry && entry.progress != null ? entry.progress : null,
+          });
+        } else if (finishing) {
+          releaseParty();
         }
       } catch (err) {
+        if (finishing) releaseParty();
         msg.textContent = "Speichern hat nicht geklappt: " + err.message;
         saveBtn.disabled = false;
       }
@@ -2306,7 +2315,19 @@ function showDetail(book, readOnly = false, preset = null) {
       };
       actions.append(removeBtn);
     }
-    content.append(titleField, volumeField, seriesSuggest, seriesField, seriesTotalField, statusField, startedField, finishedField, ownedField, theaField, audioField, ebookField, genreField, langField, progressField, pagesField, chaptersField, ratingField, actions, msg, quickSave);
+    // Bewertung nachträglich auf die Pinnwand bringen (z. B. nach "Überspringen")
+    const pinRow = el("div", { className: "field" });
+    if (entry && entry.status === "read" && !theaOn) {
+      const pinBtn = el("button", { className: "btn secondary", type: "button" }, "Bewertung auf die Pinnwand");
+      pinBtn.onclick = () => {
+        const cur = myLibrary.find((b) => b.id === book.id);
+        if (!cur) return;
+        $("detail").close();
+        openFinishDialog(cur, null);
+      };
+      pinRow.append(pinBtn);
+    } else pinRow.hidden = true;
+    content.append(titleField, volumeField, seriesSuggest, seriesField, seriesTotalField, statusField, startedField, finishedField, ownedField, theaField, audioField, ebookField, genreField, langField, progressField, pagesField, chaptersField, ratingField, pinRow, actions, msg, quickSave);
   }
 
   $("detail-content").replaceChildren(content);
@@ -2845,13 +2866,15 @@ function heroCard(book) {
   const finishBtn = el("button", { className: "btn finish-btn" + (info.pct >= 100 ? " ready" : " secondary"), type: "button" }, "Als gelesen abschließen");
   finishBtn.onclick = async () => {
     finishBtn.disabled = true;
+    partyHold = true;
     try {
       await saveEntry(book, { ...e, status: "read", finishedAt: e.finishedAt || todayLocal(), startedAt: e.startedAt || null, progress: null });
       await reloadMyLibrary();
       renderLibrary();
       renderHome();
-      openFinishDialog(myLibrary.find((b) => b.id === book.id));
+      openFinishDialog(myLibrary.find((b) => b.id === book.id), { status: e.status, finishedAt: e.finishedAt || null, progress: e.progress == null ? null : e.progress });
     } catch (err) {
+      partyHold = false;
       msg.textContent = "Abschließen hat nicht geklappt: " + err.message;
       finishBtn.disabled = false;
     }
@@ -2901,8 +2924,16 @@ function goalLabel(goal) {
 
 // Pro Meilenstein nur einmal feiern (pro Gerät gemerkt); neues Ziel oder neuer Zeitraum = neue Feier
 const partied = new Set();
+// Solange das "Buch abgeschlossen"-Fenster offen ist, wird noch nicht gefeiert
+let partyHold = false;
+
+function releaseParty() {
+  partyHold = false;
+  checkGoalParty();
+}
 
 function checkGoalParty() {
+  if (partyHold) return;
   const goal = me && activeGoal();
   if (!goal || booksReadBetween(goal.period_start, goal.period_end).length < goal.target) return;
   const key = `coread-party:${goal.id}:${goal.target}:${goal.period_start}:${goal.period_end}`;
@@ -2921,8 +2952,16 @@ function startParty(target) {
   if (splash && !splash.hidden && splash.isConnected) return setTimeout(() => startParty(target), 500);
   setTimeout(() => {
     const canvas = el("canvas", { className: "party-canvas" });
-    const text = el("div", { className: "party-text" }, `🎉 Meilenstein erreicht: ${target} ${target === 1 ? "Buch" : "Bücher"}!`);
-    const layer = el("div", { className: "party" }, canvas, text);
+    const ok = el("button", { className: "btn", type: "button" }, "Weiter");
+    const card = el(
+      "div",
+      { className: "party-card" },
+      el("div", { className: "party-emoji" }, "🎉"),
+      el("h2", {}, "Meilenstein erreicht!"),
+      el("p", {}, `${target} ${target === 1 ? "Buch" : "Bücher"} erfolgreich gelesen!`),
+      ok
+    );
+    const layer = el("div", { className: "party" }, canvas, card);
     layer.setAttribute("role", "status");
     document.body.append(layer);
     // "popover" hebt die Ebene auch über geöffnete Fenster (ältere Geräte: nur z-index)
@@ -2930,7 +2969,8 @@ function startParty(target) {
       layer.popover = "manual";
       layer.showPopover();
     }
-    setTimeout(() => layer.remove(), 6000);
+    ok.onclick = () => layer.remove();
+    setTimeout(() => canvas.remove(), 6000);
     if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) rainConfetti(canvas, 5500);
   }, 400);
 }
@@ -3925,7 +3965,12 @@ function renderFinishStars() {
   $("finish-stars").replaceChildren(w.root);
 }
 
-function openFinishDialog(book) {
+let finishPrev = null;
+
+function openFinishDialog(book, prev) {
+  partyHold = true;
+  finishPrev = prev || null;
+  $("finish-undo").hidden = !finishPrev;
   finishBook = book;
   finishRating = book.entry.rating || 0;
   finishPhotos = [];
@@ -3955,10 +4000,32 @@ async function applyFinishRating() {
 function finishDone() {
   $("finish-dialog").close();
   showTab("feed"); // Beitrag auf der Pinnwand ansehen
+  releaseParty();
 }
 
-$("finish-close").onclick = () => $("finish-dialog").close();
-$("finish-skip").onclick = () => $("finish-dialog").close();
+function finishSkip() {
+  $("finish-dialog").close();
+  releaseParty();
+}
+$("finish-close").onclick = finishSkip;
+$("finish-skip").onclick = finishSkip;
+// Versehentlich abgeschlossen: Buch bleibt unter "Ich lese gerade"
+$("finish-undo").onclick = async () => {
+  if (!finishPrev) return;
+  $("finish-undo").disabled = true;
+  try {
+    const cur = myLibrary.find((b) => b.id === finishBook.id) || finishBook;
+    await saveEntry(cur, { ...cur.entry, status: finishPrev.status, finishedAt: finishPrev.finishedAt, progress: finishPrev.progress });
+    await reloadMyLibrary();
+    renderLibrary();
+    renderHome();
+    $("finish-dialog").close();
+    partyHold = false;
+  } catch (err) {
+    $("finish-status").textContent = "Zurück hat nicht geklappt: " + err.message;
+  }
+  $("finish-undo").disabled = false;
+};
 $("finish-write").onclick = () => {
   $("finish-choice").hidden = true;
   $("finish-form").hidden = false;
@@ -3985,6 +4052,13 @@ $("finish-stars-only").onclick = async () => {
   $("finish-status").textContent = "Veröffentliche …";
   try {
     await applyFinishRating();
+    const { data: existing } = await sb.from("posts").select("id").eq("user_id", me.id).eq("book_id", finishBook.id).eq("auto", true).limit(1);
+    if (existing && existing.length) {
+      const { error } = await sb.from("posts").update({ rating: finishRating }).eq("id", existing[0].id);
+      if (error) throw error;
+      finishDone();
+      return;
+    }
     await createPost({
       body: `${me.display_name} hat „${finishBook.title}“ abgeschlossen.`,
       book_id: finishBook.id,
