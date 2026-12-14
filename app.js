@@ -1750,6 +1750,45 @@ function langChips(name, current) {
   return box;
 }
 
+// Ganze Reihe der Freundin für mich übernehmen: Bücher kommen ungelesen (ohne Status, nicht auf "Möchte ich lesen") in meine Reihe
+async function copySeriesToMe(name, friendBooks, btn) {
+  const books = friendBooks.filter((b) => !(b.entry && b.entry.thea));
+  if (!books.length) return;
+  if (!confirm(`„${name}“ mit ${books.length} ${books.length === 1 ? "Buch" : "Büchern"} zu dir kopieren? Die Bücher erscheinen ungelesen in deiner Reihe. Status und Bewertung werden nicht übernommen.`)) return;
+  btn.disabled = true;
+  btn.textContent = "Kopiere …";
+  const total = Math.max(0, ...books.map((b) => (b.entry && b.entry.seriesTotal) || 0)) || null;
+  const ex = seriesExtrasOf(name, friendSeriesLib);
+  try {
+    for (const b of books) {
+      const vol = volumeOf(b);
+      const volume = vol == null ? null : String(vol);
+      const mine = myLibrary.find((m) => m.id === b.id) || myKids.find((m) => m.id === b.id);
+      if (mine) {
+        const upd = { series: name, series_total: total, series_prequels: ex.prequels || null, series_bonus: ex.bonus || null };
+        if (volume) upd.volume = volume;
+        const { error } = await sb.from("library_entries").update(upd).eq("user_id", me.id).eq("book_id", b.id);
+        if (error) throw error;
+      } else {
+        const base = { ...b, title: b.originalTitle || b.title, cover: b.originalCover || b.cover, description: b.originalDescription != null ? b.originalDescription : b.description };
+        delete base.entry;
+        delete base.originalTitle;
+        delete base.originalCover;
+        delete base.originalDescription;
+        await saveEntry(base, { status: null, owned: false, startedAt: null, finishedAt: null, progress: null, rating: null, series: name, volume, seriesTotal: total, seriesPrequels: ex.prequels || null, seriesBonus: ex.bonus || null });
+      }
+    }
+    await reloadMyLibrary();
+    renderLibrary();
+    renderHome();
+    btn.textContent = "Kopiert ✓";
+  } catch (err) {
+    btn.textContent = "Zu mir kopieren";
+    btn.disabled = false;
+    alert("Kopieren hat nicht geklappt: " + (err.message || err));
+  }
+}
+
 function renderSeriesPage() {
   const box = $("series-page");
   if (!box) return;
@@ -1818,6 +1857,8 @@ function renderSeriesPage() {
       plus.onclick = () => {
         pickForSeries(name, nextVol, null, null);
       };
+      const copyBtn = el("button", { className: "btn secondary small series-copy", type: "button" }, "Zu mir kopieren");
+      copyBtn.onclick = () => copySeriesToMe(name, allBooks, copyBtn);
       const complete = books.every((b) => b.entry.status === "read") && numbered.every((it) => it.book);
       const grip = el("button", { className: "series-grip", type: "button", title: "Zum Verschieben gedrückt halten und ziehen" }, "⋮⋮");
       grip.setAttribute("aria-label", `Reihe „${name}“ verschieben`);
@@ -1826,7 +1867,7 @@ function renderSeriesPage() {
       const block = el(
         "div",
         { className: "series-block" },
-        el("div", { className: "series-head" }, ...(ro ? [] : [grip]), el("div", { className: "series-title" }, nameEl, el("div", { className: "meta" }, allCount ? `${read} von ${Math.max(allCount, books.length)} gelesen` : `${read} von ${books.length} gelesen`)), ...(bilingual ? [langChips(name, selLang)] : []), ...(ro ? [] : [plus])),
+        el("div", { className: "series-head" }, ...(ro ? [] : [grip]), el("div", { className: "series-title" }, nameEl, el("div", { className: "meta" }, allCount ? `${read} von ${Math.max(allCount, books.length)} gelesen` : `${read} von ${books.length} gelesen`)), ...(bilingual ? [langChips(name, selLang)] : []), ...(ro ? [copyBtn] : [plus])),
         el("div", { className: "genre-covers" }, ...covers)
       );
       block.dataset.name = name;

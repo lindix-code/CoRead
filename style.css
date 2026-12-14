@@ -1353,3 +1353,5 @@ dialog.series-pick { height: 80vh; height: 80dvh; }
 
 .series-langs { display: flex; gap: 4px; flex-shrink: 0; }
 .series-langs .chip { padding: 3px 9px; font-size: 0.78rem; }
+
+.series-copy { flex-shrink: 0; white-space: nowrap; }
