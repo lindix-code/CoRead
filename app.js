@@ -10,7 +10,7 @@ const $ = (id) => document.getElementById(id);
 
 let me = null; // eigenes Profil
 let friend = null; // Profil der Freundin (oder null)
-let myKids = []; // Kinderbücher (Genre „Kinder…“), getrennt von der Bibliothek
+let myKids = []; // Theas Bücherregal, getrennt von der Bibliothek
 let myLibrary = []; // meine Bücher inkl. entry
 let libView = "mine"; // "mine" | "friend"
 try {
@@ -219,15 +219,16 @@ function bookToDb(book) {
   };
 }
 
-// Kinderbücher erkennt die App am Genre (beginnt mit „Kinder“); sie wohnen in Thea's Library, nicht in der Bibliothek
-const rateMark = (b) => (isKidBook(b) ? "♥" : "★"); // Kinderbücher werden mit Herzen bewertet
-const isKidBook = (b) => ((b.entry && b.entry.genres) || []).some((g) => /^kinder/i.test(String(g).trim()));
+// Bücher in Theas Bücherregal (Spalte thea) wohnen in Thea's Library, nicht in der Bibliothek
+const rateMark = (b) => (isKidBook(b) ? "♥" : "★"); // Bücher in Theas Bücherregal werden mit Herzen bewertet
+const isKidBook = (b) => !!(b.entry && b.entry.thea);
 
 async function fetchLibrary(userId, kidsMode = "exclude") {
   const columns = "status, owned, audiobook, ebook, started_at, finished_at, custom_cover, custom_title, progress_page, progress_mode, progress_chapter, chapters_total, progress_percent, pages_total, rating, books(*)";
   const query = (cols) => sb.from("library_entries").select(cols).eq("user_id", userId).order("added_at", { ascending: false });
   // Neue Spalten (z. B. genres) sind erst nach der Migration da; bis dahin ohne sie laden, damit die Bibliothek nie leer bleibt
-  let { data, error } = await query(columns + ", genres, language, custom_description, volume");
+  let { data, error } = await query(columns + ", genres, language, custom_description, volume, thea");
+  if (error) ({ data, error } = await query(columns + ", genres, language, custom_description, volume"));
   if (error) ({ data, error } = await query(columns + ", genres, language"));
   if (error) ({ data, error } = await query(columns + ", genres"));
   if (error) ({ data, error } = await query(columns));
@@ -245,6 +246,7 @@ async function fetchLibrary(userId, kidsMode = "exclude") {
     entry: {
       customDescription: r.custom_description || null,
       volume: r.volume || null,
+      thea: !!r.thea,
       customCover: r.custom_cover,
       customTitle: r.custom_title,
       status: r.status,
@@ -288,6 +290,7 @@ async function saveEntry(book, entry) {
   if (entry.language !== undefined) extra.language = entry.language || null;
   if (entry.customDescription !== undefined) extra.custom_description = entry.customDescription || null;
   if (entry.volume !== undefined) extra.volume = entry.volume || null;
+  if (entry.thea !== undefined) extra.thea = !!entry.thea;
 
   const row = {
       ...extra,
@@ -303,12 +306,13 @@ async function saveEntry(book, entry) {
       rating: entry.rating,
   };
   let { error } = await sb.from("library_entries").upsert(row, { onConflict: "user_id,book_id" });
-  if (error && /genres|language|custom_description|volume/.test(error.message || "")) {
+  if (error && /genres|language|custom_description|volume|thea/.test(error.message || "")) {
     // Migration für Genres oder Sprache noch nicht gelaufen: ohne diese Felder speichern
     delete row.genres;
     delete row.language;
     delete row.custom_description;
     delete row.volume;
+    delete row.thea;
     ({ error } = await sb.from("library_entries").upsert(row, { onConflict: "user_id,book_id" }));
   }
   if (error) throw error;
@@ -1354,7 +1358,16 @@ function showDetail(book, readOnly = false, preset = null) {
     const finishedField = el("div", { className: "field" }, finishedLabel, finishedDate.root);
     const progressLabel = el("span", {}, "Aktuelle Seite");
     const statusSelect = statusField.querySelector("select");
+    let theaOn = !!(entry && entry.thea);
     const updateDateFields = () => {
+      if (theaOn) {
+        // Theas Bücherregal: kein Lesestatus, kein Bücherregal-Haken, nur Bewertung
+        for (const f of [statusField, ownedField, startedField, finishedField, progressField, chaptersField, pagesField]) f.hidden = true;
+        ratingField.hidden = false;
+        return;
+      }
+      statusField.hidden = false;
+      ownedField.hidden = false;
       const st = statusSelect.value;
       startedField.hidden = !["reading", "read", "dropped"].includes(st);
       finishedField.hidden = !["read", "dropped"].includes(st);
@@ -1395,7 +1408,7 @@ function showDetail(book, readOnly = false, preset = null) {
     const ratingField = selectField(
       "Bewertung",
       "f-rating",
-      [["", "–"], ...[1, 2, 3, 4, 5].map((n) => [n, (entry && isKidBook({ entry }) ? "♥" : "★").repeat(n)])],
+      [["", "–"], ...[1, 2, 3, 4, 5].map((n) => [n, (entry && entry.thea ? "♥" : "★").repeat(n)])],
       entry ? entry.rating : ""
     );
 
@@ -1559,7 +1572,15 @@ function showDetail(book, readOnly = false, preset = null) {
       showLangFact(ev.target.value || autoLang);
     };
 
-    const saveBtn = el("button", { className: "btn", type: "button" }, entry ? "Speichern" : "Zur Bibliothek");
+    const theaBtn = el("button", { className: "btn secondary", type: "button" }, theaOn ? "Aus Theas Bücherregal nehmen" : "Zu Theas Bücherregal hinzufügen");
+    theaBtn.onclick = () => {
+      theaOn = !theaOn;
+      theaBtn.textContent = theaOn ? "Aus Theas Bücherregal nehmen" : "Zu Theas Bücherregal hinzufügen";
+      updateDateFields();
+      for (const o of ratingField.querySelectorAll("option")) if (o.value) o.textContent = (theaOn ? "♥" : "★").repeat(Number(o.value));
+      quickSave.hidden = false;
+    };
+    const saveBtn = el("button", { className: "btn", type: "button" }, entry ? "Speichern" : theaOn ? "Zu Theas Bücherregal" : "Zur Bibliothek");
     const msg = el("p", { role: "status", className: "meta" });
 
     // Kleines Speichern-Symbol oben (nach Cover-Änderung), damit man nicht nach unten scrollen muss
@@ -1578,9 +1599,9 @@ function showDetail(book, readOnly = false, preset = null) {
       setTimeout(mirror, 1500);
     };
     saveBtn.onclick = async () => {
-      const status = $("f-status").value || null;
-      const owned = $("f-owned").checked;
-      if (!status && !owned) {
+      const status = theaOn ? null : $("f-status").value || null;
+      const owned = theaOn ? false : $("f-owned").checked;
+      if (!theaOn && !status && !owned) {
         msg.textContent = "Wähle eine Leseliste oder setze den Haken für das Bücherregal.";
         return;
       }
@@ -1606,6 +1627,7 @@ function showDetail(book, readOnly = false, preset = null) {
           genres: [...selGenres],
           language: $("f-lang").value || null,
           volume: $("f-volume").value || null,
+          thea: theaOn,
           customDescription: readDesc(),
           startedAt,
           finishedAt,
@@ -1652,7 +1674,7 @@ function showDetail(book, readOnly = false, preset = null) {
       };
       actions.append(removeBtn);
     }
-    content.append(titleField, volumeField, statusField, startedField, finishedField, ownedField, audioField, ebookField, genreField, langField, progressField, pagesField, chaptersField, ratingField, actions, msg, quickSave);
+    content.append(titleField, volumeField, theaBtn, statusField, startedField, finishedField, ownedField, audioField, ebookField, genreField, langField, progressField, pagesField, chaptersField, ratingField, actions, msg, quickSave);
   }
 
   $("detail-content").replaceChildren(content);
@@ -1725,18 +1747,18 @@ function authorKey(book) {
   return last + " " + first;
 }
 
-function sortBooks(list) {
+function sortBooks(list, mode = libSort) {
   const sorted = [...list];
-  if (libSort === "title") {
+  if (mode === "title") {
     sorted.sort((a, b) => collator.compare(a.title, b.title));
-  } else if (libSort === "author") {
+  } else if (mode === "author") {
     sorted.sort(
       (a, b) =>
         !a.authors.length - !b.authors.length ||
         collator.compare(authorKey(a), authorKey(b)) ||
         collator.compare(a.title, b.title)
     );
-  } else if (libSort === "rating") {
+  } else if (mode === "rating") {
     // beste zuerst, Bücher ohne Bewertung ans Ende
     sorted.sort(
       (a, b) => (b.entry.rating || 0) - (a.entry.rating || 0) || collator.compare(a.title, b.title)
@@ -4462,11 +4484,12 @@ $("logo-home").onkeydown = (e) => {
 };
 $("tab-kids").onclick = () => showTab("kids");
 
-// Thea's Library: Kinderbücher zum Vorlesen (Inhalt folgt in den nächsten Schritten)
+// Thea's Library: Theas Bücherregal (Kinderbücher zum Vorlesen)
 let kidsView = "mine"; // "mine" oder "friend"
 let friendKids = [];
 let kidsQuery = "";
 let kidsLang = "";
+let kidsSort = "added";
 async function renderKids() {
   const box = $("kids-content");
   const showFriend = kidsView === "friend" && friend;
@@ -4499,22 +4522,29 @@ async function renderKids() {
   for (const [val, text] of [["", "Alle Sprachen"], ["en", "Englisch"], ["de", "Deutsch"]]) select.append(el("option", { value: val, selected: kidsLang === val }, text));
   const bar = el("div", { className: "lib-toolbar" }, search);
   const langRow = el("label", { className: "sort-row" }, "Sprache:", select);
+  const sortSel = el("select");
+  sortSel.setAttribute("aria-label", "Sortieren");
+  for (const [val, text] of [["added", "Zuletzt hinzugefügt"], ["title", "Titel (A–Z)"], ["author", "Autor:in (A–Z)"], ["rating", "Bewertung (beste zuerst)"]]) sortSel.append(el("option", { value: val, selected: kidsSort === val }, text));
+  const sortRow = el("label", { className: "sort-row" }, "Sortieren:", sortSel);
+  sortSel.onchange = () => {
+    kidsSort = sortSel.value;
+    draw();
+  };
   const count = el("p", { className: "meta" });
   const grid = el("div", { className: "grid" });
   const draw = () => {
     const words = normalize(kidsQuery).split(/\s+/).filter(Boolean);
-    const shown = list
+    const shown = sortBooks(list, kidsSort)
       .filter((b) => !kidsLang || bookLang(b) === kidsLang)
       .filter((b) => {
         if (!words.length) return true;
         const hay = normalize([b.title, b.subtitle, b.authors.join(" "), b.publisher, b.isbn].join(" "));
         return words.every((w) => hay.includes(w));
-      })
-      .sort((a, c) => collator.compare(a.title, c.title));
+      });
     count.textContent = shown.length ? `${shown.length} ${shown.length === 1 ? "Buch" : "Bücher"}` : "";
     if (!shown.length) {
       grid.replaceChildren(
-        el("p", { className: "meta" }, !list.length ? (readOnly ? `${friend.display_name} hat noch keine Kinderbücher.` : "Noch keine Kinderbücher. Gib einem Buch das Genre „Kinderbuch“, dann erscheint es hier.") : "Keine Treffer.")
+        el("p", { className: "meta" }, !list.length ? (readOnly ? `${friend.display_name} hat noch keine Kinderbücher.` : "Noch keine Bücher in Theas Bücherregal. Öffne ein Buch und tippe auf „Zu Theas Bücherregal hinzufügen“.") : "Keine Treffer.")
       );
       return;
     }
@@ -4528,7 +4558,7 @@ async function renderKids() {
     kidsLang = select.value;
     draw();
   };
-  box.replaceChildren(chips, bar, langRow, count, grid);
+  box.replaceChildren(chips, bar, sortRow, langRow, count, grid);
   draw();
 }
 $("tab-profile").onclick = () => showTab("profile");
