@@ -1389,13 +1389,15 @@ function showDetail(book, readOnly = false, preset = null) {
 
     // Band und Beschreibung (für beide sichtbar)
     const autoVol = splitVolume(book).volume;
-    const volumeInput = el("input", { id: "f-volume", type: "text", maxLength: 10, inputMode: "numeric", value: entry && entry.volume ? entry.volume : "", placeholder: autoVol ? `Automatisch: ${autoVol}` : "z. B. 3" });
-    volumeInput.setAttribute("aria-label", "Band");
-    volumeInput.oninput = () => {
+    const curVol = entry && entry.volume ? String(entry.volume) : "";
+    const volOptions = [["", autoVol ? `Automatisch (Band ${autoVol})` : "Kein Band"]];
+    for (let i = 1; i <= 10; i++) volOptions.push([String(i), `Band ${i}`]);
+    if (curVol && !volOptions.some(([v]) => v === curVol)) volOptions.push([curVol, `Band ${curVol}`]);
+    const volumeField = selectField("Band", "f-volume", volOptions, curVol);
+    volumeField.querySelector("select").onchange = (ev) => {
       quickSave.hidden = false;
-      showBandFact(volumeInput.value.trim() || autoVol);
+      showBandFact(ev.target.value || autoVol);
     };
-    const volumeField = el("div", { className: "field" }, "Band", volumeInput);
     const origDesc = plainText(book.originalDescription != null ? book.originalDescription : book.description);
     const descInput = el("textarea", { id: "f-desc", rows: 6, value: plainText(book.description), placeholder: "Eigene Beschreibung …" });
     descInput.setAttribute("aria-label", "Beschreibung");
@@ -1498,7 +1500,7 @@ function showDetail(book, readOnly = false, preset = null) {
           ebook: $("f-ebook").checked,
           genres: [...selGenres],
           language: $("f-lang").value || null,
-          volume: $("f-volume").value.trim() || null,
+          volume: $("f-volume").value || null,
           customDescription: readDesc(),
           startedAt,
           finishedAt,
