@@ -1646,6 +1646,82 @@ function startSeriesDrag(ev, block, box) {
   raf = requestAnimationFrame(tick);
 }
 
+// Bände in einer Reihe tauschen: Cover gedrückt halten, auf einen anderen Platz (Buch oder Platzhalter) ziehen und loslassen
+let coverDragActive = false;
+let coverDragEndedAt = 0;
+const coverDragJustEnded = () => Date.now() - coverDragEndedAt < 400;
+document.addEventListener("touchmove", (e) => { if (coverDragActive) e.preventDefault(); }, { passive: false });
+
+function attachCoverDrag(tile, wrap, book, name, vol) {
+  tile.addEventListener("pointerdown", (ev) => {
+    if (ev.pointerType === "mouse" && ev.button !== 0) return;
+    const sx = ev.clientX, sy = ev.clientY;
+    let x = sx, y = sy, timer = 0, ghost = null, target = null, raf = 0;
+    const strip = wrap.parentElement;
+    const cleanup = () => {
+      clearTimeout(timer);
+      cancelAnimationFrame(raf);
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", up);
+      document.removeEventListener("pointercancel", up);
+    };
+    const pick = () => {
+      const t = document.elementFromPoint(x, y);
+      const w = t && t.closest ? t.closest(".series-item[data-vol]") : null;
+      return w && w.parentElement === strip && w !== wrap ? w : null;
+    };
+    const tick = () => {
+      if (!ghost) return;
+      ghost.style.left = x - 30 + "px";
+      ghost.style.top = y - 45 + "px";
+      const r = strip.getBoundingClientRect();
+      if (x < r.left + 40) strip.scrollLeft -= 8;
+      else if (x > r.right - 40) strip.scrollLeft += 8;
+      const t = pick();
+      if (t !== target) {
+        if (target) target.classList.remove("drop-target");
+        target = t;
+        if (target) target.classList.add("drop-target");
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    const move = (e) => {
+      x = e.clientX; y = e.clientY;
+      if (!ghost && Math.hypot(x - sx, y - sy) > 10) cleanup(); // normales Wischen: kein Ziehen
+    };
+    const up = async () => {
+      const wasDrag = !!ghost;
+      const tgt = target;
+      cleanup();
+      if (!wasDrag) return;
+      coverDragActive = false;
+      coverDragEndedAt = Date.now();
+      ghost.remove();
+      wrap.classList.remove("drag-src");
+      if (tgt) tgt.classList.remove("drop-target");
+      if (!tgt) return;
+      const tv = Number(tgt.dataset.vol);
+      const other = (seriesGroups().get(name) || []).find((b) => b.id !== book.id && (volumeOf(b) === 0 ? 0.1 : volumeOf(b)) === tv);
+      const e1 = await sb.from("library_entries").update({ volume: String(tv) }).eq("user_id", me.id).eq("book_id", book.id);
+      if (!e1.error && other) await sb.from("library_entries").update({ volume: String(vol) }).eq("user_id", me.id).eq("book_id", other.id);
+      await reloadMyLibrary();
+      renderLibrary();
+      renderHome();
+    };
+    document.addEventListener("pointermove", move);
+    document.addEventListener("pointerup", up);
+    document.addEventListener("pointercancel", up);
+    timer = setTimeout(() => {
+      coverDragActive = true;
+      ghost = el("div", { className: "cover-ghost" }, coverElement(book));
+      document.body.append(ghost);
+      wrap.classList.add("drag-src");
+      if (navigator.vibrate) navigator.vibrate(12);
+      raf = requestAnimationFrame(tick);
+    }, 380);
+  });
+}
+
 function renderSeriesPage() {
   const box = $("series-page");
   if (!box) return;
@@ -1684,10 +1760,12 @@ function renderSeriesPage() {
       const items = [...numbered, ...slots];
       const covers = items.map((it) => {
         const wrap = el("div", { className: "series-item" });
+        if (it.vol != null) wrap.dataset.vol = String(it.vol);
         let tile;
         if (it.book) {
           tile = el("button", { className: "genre-cover" + (it.book.entry.status === "read" ? "" : " dim"), type: "button", title: it.book.title }, coverElement(it.book));
-          tile.onclick = () => showDetail(it.book, false);
+          tile.onclick = () => { if (!coverDragJustEnded()) showDetail(it.book, false); };
+          attachCoverDrag(tile, wrap, it.book, name, it.vol);
         } else {
           tile = el("button", { className: "genre-cover ghost", type: "button", title: "Buch aus der Bibliothek wählen" }, volLabel(it.vol));
           tile.onclick = () => pickForSeries(name, it.vol, null);
@@ -2146,7 +2224,7 @@ function showDetail(book, readOnly = false, preset = null) {
     saveBtn.onclick = async () => {
       const status = theaOn ? null : $("f-status").value || null;
       const owned = theaOn ? false : $("f-owned").checked;
-      if (!theaOn && !status && !owned) {
+      if (!theaOn && !status && !owned && !curSeries()) {
         msg.textContent = "Wähle eine Leseliste oder setze den Haken für das Bücherregal.";
         return;
       }
