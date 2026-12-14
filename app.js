@@ -16,6 +16,7 @@ try {
   if (localStorage.getItem("coread-lib-view") === "friend") libView = "friend"; // zuletzt geöffnete Bücherei
 } catch (e) {}
 let friendNick = "Zaza"; // Spitzname der Freundin (bei Zaza: "Lindi")
+let addFrom = null; // Liste, in die beim Hinzufügen von der Startseite gespeichert wird
 let libList = "shelf"; // aktive Unterliste in der Bibliothek
 let classicReads = []; // BookClub: wer hat welchen Klassiker gelesen ({ user_id, classic_id })
 
@@ -1215,13 +1216,31 @@ function renderHomeWant() {
   const box = $("home-genres");
   if (!box) return;
   const mine = myLibrary.filter(wantTest());
-  if (!mine.length) {
-    box.hidden = true;
-    return;
-  }
   box.hidden = false;
-  box.replaceChildren(el("h3", {}, `Möchte ich lesen (${mine.length})`), el("div", { className: "genre-covers" }, ...wantCovers(mine, false)));
+  const plus = el("button", { className: "shelf-add", type: "button" }, "+");
+  plus.setAttribute("aria-label", "Buch zu „Möchte ich lesen“ hinzufügen");
+  plus.onclick = () => $("add-sheet").showModal();
+  const head = el("div", { className: "shelf-head" }, el("h3", {}, "Möchte ich lesen"), el("div", { className: "want-head-right" }, el("span", { className: "meta" }, `${mine.length} ${mine.length === 1 ? "Buch" : "Bücher"}`), plus));
+  box.replaceChildren(head, mine.length ? el("div", { className: "genre-covers" }, ...wantCovers(mine, false)) : el("p", { className: "meta" }, "Noch nichts drin. Tippe auf +, um ein Buch als Inspiration zu scannen oder zu suchen."));
 }
+
+// Startseite: "Möchte ich lesen" – Kopfzeile mit Anzahl und Plus (Scannen oder Suchen), auch wenn die Liste noch leer ist
+function homeAddMenu(scan) {
+  addKind = null;
+  addFrom = "want";
+  $("add-sheet").close();
+  $("import-open").hidden = true;
+  $("add-title").textContent = "Buch hinzufügen: Möchte ich lesen";
+  $("add-query").value = "";
+  $("add-status").textContent = "";
+  $("add-results").replaceChildren();
+  $("add-dialog").showModal();
+  if (scan) startScan();
+  else $("add-query").focus();
+}
+$("add-sheet-scan").onclick = () => homeAddMenu(true);
+$("add-sheet-search").onclick = () => homeAddMenu(false);
+$("add-sheet-cancel").onclick = () => $("add-sheet").close();
 
 function showDetail(book, readOnly = false, preset = null) {
   // Sprache im Steckbrief: zeigt die (ggf. korrigierte) Sprache, ändert sich live mit der Auswahl
@@ -1777,10 +1796,10 @@ $("lib-add").onclick = () => {
   $("add-query").focus();
 };
 $("add-close").onclick = () => $("add-dialog").close();
-$("add-dialog").addEventListener("close", () => { addKind = null; });
+$("add-dialog").addEventListener("close", () => { addKind = null; addFrom = null; });
 $("add-form").onsubmit = async (event) => {
   event.preventDefault();
-  const preset = PRESETS[libList];
+  const preset = PRESETS[addFrom || libList];
   $("add-status").textContent = "Suche läuft …";
   $("add-results").replaceChildren();
   try {

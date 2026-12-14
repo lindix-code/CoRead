@@ -1275,7 +1275,7 @@ header { padding-top: calc(8px + env(safe-area-inset-top)); min-height: calc(52p
 .genre-new { display: flex; gap: 6px; margin-top: 6px; }
 .genre-new input { flex: 1; min-width: 0; }
 .genre-home { margin-top: 18px; }
-.genre-home h3 { margin: 0 0 8px; }
+.genre-home h3 { margin: 0; }
 .genre-chips-row { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; -webkit-overflow-scrolling: touch; }
 .genre-chips-row .chip { flex: 0 0 auto; white-space: nowrap; }
 .genre-covers { display: flex; gap: 10px; overflow-x: auto; padding: 6px 0 10px; -webkit-overflow-scrolling: touch; scroll-snap-type: x proximity; }
@@ -1289,3 +1289,4 @@ header { padding-top: calc(8px + env(safe-area-inset-top)); min-height: calc(52p
 .desc-edit { position: absolute; top: 0; right: 0; background: none; border: 0; padding: 2px 4px; cursor: pointer; color: var(--text2); line-height: 0; }
 .desc-box textarea { width: 100%; box-sizing: border-box; margin-top: 4px; padding: 10px 12px; font-size: 1rem; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
 .card-band { font-weight: 600; color: var(--gold-text); }
+.want-head-right { display: flex; align-items: center; gap: 10px; }
