@@ -2578,7 +2578,7 @@ function renderLists(books, readOnly) {
   const matchesLang = (b) => !libLang || (libLang === "other" ? !["en", "de"].includes(bookLang(b)) : bookLang(b) === libLang);
 
   const buttons = LISTS.filter(([key]) => key !== "want").map(([key, label, test]) => {
-    const count = books.filter(test).filter(matchesQuery).filter(matchesGenre).filter(matchesLang).length;
+    const count = books.filter(test).filter((b) => matchesQuery(b)).filter(matchesGenre).filter(matchesLang).length;
     const btn = el(
       "button",
       { className: key === libList ? "btn" : "btn secondary", type: "button" },
@@ -2594,7 +2594,7 @@ function renderLists(books, readOnly) {
 
   if (libList === "want") libList = "shelf"; // Merkliste hat eine eigene Unterseite
   const [, label, test] = LISTS.find(([key]) => key === libList);
-  const shown = sortBooks(books.filter(test).filter(matchesQuery).filter(matchesGenre).filter(matchesLang));
+  const shown = sortBooks(books.filter(test).filter((b) => matchesQuery(b)).filter(matchesGenre).filter(matchesLang));
   const who = readOnly && friend ? friend.display_name + ": " : "";
   if (shown.length) {
     $("library-status").textContent = searching ? `${who}${label}: ${shown.length} Treffer` : `${who}${label}`;
