@@ -999,7 +999,11 @@ const VOLUME_RE = /[\s.,;:\-–]*\b(?:Bd|Band|Vol|Volume)\.?\s*(\d+)\b\.?/i;
 function splitVolume(book) {
   const sub = String(book.subtitle || "");
   const m = sub.match(VOLUME_RE);
-  if (!m) return { volume: "", subtitle: sub };
+  if (!m) {
+    // sonst im Titel suchen (z. B. "Die Saga, Band 2"); der Titel bleibt unverändert
+    const t = String(book.originalTitle || book.title || "").match(VOLUME_RE);
+    return { volume: t ? t[1] : "", subtitle: sub };
+  }
   return { volume: m[1], subtitle: (sub.slice(0, m.index) + sub.slice(m.index + m[0].length)).replace(/^[\s.,;:\-–]+|[\s,;:\-–]+$/g, "") };
 }
 
@@ -1127,6 +1131,38 @@ function autoGenreControls() {
 }
 
 let autoCtl = null;
+// Einstellungen: Band aus Untertitel/Titel ("Bd. 3", "Band 3") bei allen meinen Büchern eintragen
+function renderVolumeTool() {
+  const box = $("volume-tool");
+  if (!box) return;
+  const todo = () => myLibrary.filter((b) => !(b.entry && b.entry.volume) && splitVolume(b).volume);
+  const msg = el("p", { className: "meta", role: "status" });
+  const btn = el("button", { className: "btn", type: "button" }, "");
+  const label = () => {
+    const n = todo().length;
+    btn.textContent = n ? `Bände automatisch eintragen (${n})` : "Bände automatisch eintragen";
+    btn.disabled = !n;
+    if (!n && !msg.textContent) msg.textContent = "Alle erkannten Bände sind schon eingetragen.";
+  };
+  btn.onclick = async () => {
+    const list = todo();
+    btn.disabled = true;
+    msg.textContent = "Trage Bände ein …";
+    let done = 0, failed = 0;
+    for (const b of list) {
+      const { error } = await sb.from("library_entries").update({ volume: splitVolume(b).volume }).eq("user_id", me.id).eq("book_id", b.id);
+      if (error) failed++; else done++;
+    }
+    await reloadMyLibrary();
+    renderLibrary();
+    renderHome();
+    msg.textContent = failed ? `${done} Bände eingetragen, ${failed} nicht (Migration 030 gelaufen?).` : `${done} Bände eingetragen.`;
+    label();
+  };
+  label();
+  box.replaceChildren(el("p", { className: "meta" }, "Bände: erkennt „Band“ oder „Bd.“ im Untertitel oder Titel deiner Bücher und trägt sie ein."), btn, msg);
+}
+
 function renderGenreManage() {
   const box = $("genre-manage");
   if (!box) return;
@@ -2488,6 +2524,7 @@ function renderHome() {
   $("stack-count").textContent = stackBooks().length;
   renderHomeWant();
   renderGenreManage();
+  renderVolumeTool();
   renderRecs();
   refreshRecs();
 }
