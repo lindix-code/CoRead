@@ -1408,7 +1408,7 @@ function pickForSeries(name, vol, oldBook, total) {
   const chooseNew = async (b) => {
     list.replaceChildren(el("p", { className: "meta" }, "Speichere …"));
     try {
-      await saveEntry(b, { status: "", owned: false, startedAt: null, finishedAt: null, progress: null, rating: null, series: name, volume: String(vol), seriesTotal: total || seriesTotalOf(name) });
+      await saveEntry(b, { status: null, owned: false, startedAt: null, finishedAt: null, progress: null, rating: null, series: name, volume: String(vol), seriesTotal: total || seriesTotalOf(name) });
       await dropOld(b);
       finish(null);
     } catch (e) {
