@@ -10,6 +10,7 @@ const $ = (id) => document.getElementById(id);
 
 let me = null; // eigenes Profil
 let friend = null; // Profil der Freundin (oder null)
+let myKids = []; // Kinderbücher (Genre „Kinder…“), getrennt von der Bibliothek
 let myLibrary = []; // meine Bücher inkl. entry
 let libView = "mine"; // "mine" | "friend"
 try {
@@ -218,7 +219,10 @@ function bookToDb(book) {
   };
 }
 
-async function fetchLibrary(userId) {
+// Kinderbücher erkennt die App am Genre (beginnt mit „Kinder“); sie wohnen in Thea's Library, nicht in der Bibliothek
+const isKidBook = (b) => ((b.entry && b.entry.genres) || []).some((g) => /^kinder/i.test(String(g).trim()));
+
+async function fetchLibrary(userId, kidsMode = "exclude") {
   const columns = "status, owned, audiobook, ebook, started_at, finished_at, custom_cover, custom_title, progress_page, progress_mode, progress_chapter, chapters_total, progress_percent, pages_total, rating, books(*)";
   const query = (cols) => sb.from("library_entries").select(cols).eq("user_id", userId).order("added_at", { ascending: false });
   // Neue Spalten (z. B. genres) sind erst nach der Migration da; bis dahin ohne sie laden, damit die Bibliothek nie leer bleibt
@@ -227,7 +231,7 @@ async function fetchLibrary(userId) {
   if (error) ({ data, error } = await query(columns + ", genres"));
   if (error) ({ data, error } = await query(columns));
   if (error) throw error;
-  return data.map((r) => ({
+  const all = data.map((r) => ({
     ...dbToBook(r.books),
     title: r.custom_title || r.books.title, // eigener Titel hat Vorrang
     originalTitle: r.books.title,
@@ -259,6 +263,8 @@ async function fetchLibrary(userId) {
       rating: r.rating,
     },
   }));
+  if (kidsMode === "all") return all;
+  return all.filter((b) => isKidBook(b) === (kidsMode === "only"));
 }
 
 async function saveEntry(book, entry) {
@@ -317,7 +323,9 @@ async function removeEntry(bookId) {
 }
 
 async function reloadMyLibrary() {
-  myLibrary = await fetchLibrary(me.id);
+  const all = await fetchLibrary(me.id, "all");
+  myLibrary = all.filter((b) => !isKidBook(b));
+  myKids = all.filter(isKidBook);
   checkGoalParty();
 }
 
@@ -1267,7 +1275,7 @@ function showDetail(book, readOnly = false, preset = null) {
     langFact.hidden = !name;
   };
   // Falls das Buch schon in meiner Bibliothek ist, den gespeicherten Stand zeigen
-  const mine = myLibrary.find((b) => b.id === book.id);
+  const mine = myLibrary.find((b) => b.id === book.id) || myKids.find((b) => b.id === book.id);
   const entry = readOnly ? book.entry : mine && mine.entry;
   // Eigenes Cover der Bibliothek zeigen, auch wenn das Buch aus der Suche kommt
   if (!readOnly && mine) book = { ...book, cover: mine.cover, originalCover: mine.originalCover, title: mine.title, originalTitle: mine.originalTitle, description: mine.description, originalDescription: mine.originalDescription };
@@ -1314,7 +1322,7 @@ function showDetail(book, readOnly = false, preset = null) {
     const line = entryLine(book);
     if (line) content.append(el("p", { className: "meta" }, `${friend ? friend.display_name : ""}: ${line}`));
     // Buch aus der Bibliothek der anderen auf meine eigenen Listen setzen (mit meinen Werten, nicht ihren)
-    const have = myLibrary.some((b) => b.id === book.id);
+    const have = myLibrary.some((b) => b.id === book.id) || myKids.some((b) => b.id === book.id);
     const toMine = el("button", { className: "btn", type: "button" }, have ? "In meiner Bibliothek öffnen" : "Zu meinen Listen");
     toMine.onclick = () => {
       const base = { ...book, title: book.originalTitle || book.title, cover: book.originalCover || book.cover, description: book.originalDescription != null ? book.originalDescription : book.description };
@@ -1616,8 +1624,9 @@ function showDetail(book, readOnly = false, preset = null) {
         $("add-dialog").close();
         renderLibrary();
         renderHome();
-        // Neu als "Gelesen" markiert: nach Sternen und Bewertung fragen
-        if (status === "read" && !(entry && entry.status === "read")) {
+        renderKids();
+        // Neu als "Gelesen" markiert: nach Sternen und Bewertung fragen (Kinderbücher zählen nicht)
+        if (status === "read" && !(entry && entry.status === "read") && myLibrary.some((b) => b.id === book.id)) {
           openFinishDialog(myLibrary.find((b) => b.id === book.id));
         }
       } catch (err) {
@@ -4205,6 +4214,7 @@ async function onSession(session) {
     me = null;
     friend = null;
     myLibrary = [];
+    myKids = [];
     classicReads = [];
     $("bell").hidden = true;
     $("tab-profile").hidden = true;
@@ -4453,7 +4463,16 @@ $("tab-kids").onclick = () => showTab("kids");
 
 // Thea's Library: Kinderbücher zum Vorlesen (Inhalt folgt in den nächsten Schritten)
 function renderKids() {
-  $("kids-content").replaceChildren(el("p", { className: "meta" }, "Hier entstehen deine Kinderbücher zum Vorlesen."));
+  const box = $("kids-content");
+  if (!myKids.length) {
+    box.replaceChildren(el("p", { className: "meta" }, "Noch keine Kinderbücher. Gib einem Buch das Genre „Kinderbuch“, dann erscheint es hier."));
+    return;
+  }
+  const sorted = [...myKids].sort((a, c) => collator.compare(a.title, c.title));
+  box.replaceChildren(
+    el("p", { className: "meta" }, `${sorted.length} ${sorted.length === 1 ? "Buch" : "Bücher"}`),
+    el("div", { className: "grid" }, ...sorted.map((b) => bookCard(b, false, "kids")))
+  );
 }
 $("tab-profile").onclick = () => showTab("profile");
 
