@@ -3197,17 +3197,19 @@ function makeRatingSwipe(initial, mark, onChange) {
   row.setAttribute("aria-valuemax", "5");
   row.tabIndex = 0;
   const clear = el("button", { className: "btn secondary small", type: "button" }, "Zurücksetzen");
+  // Sterne einmal anlegen und nur umfärben: Neuaufbau ließ die Seite beim Wischen nach oben springen
+  const spans = [1, 2, 3, 4, 5].map(() => el("span", { className: "star" }));
+  row.append(...spans);
   const draw = () => {
     row.setAttribute("aria-valuenow", String(value));
-    row.replaceChildren(
-      ...[1, 2, 3, 4, 5].map((n) => {
-        const full = value >= n;
-        const half = !full && value >= n - 0.5;
-        const empty = current === "♥" ? "♡" : "☆";
-        return el("span", { className: "star" + (full ? " on" : half ? " half" : "") }, full || half ? current : empty);
-      })
-    );
-    clear.hidden = !value;
+    spans.forEach((sp, i) => {
+      const n = i + 1;
+      const full = value >= n;
+      const half = !full && value >= n - 0.5;
+      sp.className = "star" + (full ? " on" : half ? " half" : "");
+      sp.textContent = full || half ? current : current === "♥" ? "♡" : "☆";
+    });
+    clear.style.visibility = value ? "visible" : "hidden"; // Platz bleibt reserviert, nichts rutscht
   };
   const fromX = (clientX) => {
     const r = row.getBoundingClientRect();
@@ -3221,6 +3223,7 @@ function makeRatingSwipe(initial, mark, onChange) {
     onChange();
   };
   row.onpointerdown = (ev) => {
+    ev.preventDefault(); // kein Fokus-Sprung der Seite
     row.setPointerCapture(ev.pointerId);
     set(fromX(ev.clientX));
   };
