@@ -4463,16 +4463,43 @@ $("logo-home").onkeydown = (e) => {
 $("tab-kids").onclick = () => showTab("kids");
 
 // Thea's Library: Kinderbücher zum Vorlesen (Inhalt folgt in den nächsten Schritten)
-function renderKids() {
+let kidsView = "mine"; // "mine" oder "friend"
+let friendKids = [];
+async function renderKids() {
   const box = $("kids-content");
-  if (!myKids.length) {
-    box.replaceChildren(el("p", { className: "meta" }, "Noch keine Kinderbücher. Gib einem Buch das Genre „Kinderbuch“, dann erscheint es hier."));
+  const showFriend = kidsView === "friend" && friend;
+  const chips = el("div", { className: "chips" });
+  if (friend) {
+    for (const [key, label] of [["mine", "Meine"], ["friend", friend.display_name]]) {
+      const c = el("button", { className: "chip toggle" + (kidsView === key ? " on" : ""), type: "button" }, label);
+      c.onclick = () => {
+        kidsView = key;
+        renderKids();
+      };
+      chips.append(c);
+    }
+  }
+  let list = myKids;
+  if (showFriend) {
+    box.replaceChildren(chips, el("p", { className: "meta" }, "Lädt…"));
+    try {
+      friendKids = await fetchLibrary(friend.id, "only");
+    } catch (err) {
+      friendKids = [];
+    }
+    if (kidsView !== "friend") return; // inzwischen gewechselt
+    list = friendKids;
+  }
+  const readOnly = !!showFriend;
+  if (!list.length) {
+    box.replaceChildren(chips, el("p", { className: "meta" }, readOnly ? `${friend.display_name} hat noch keine Kinderbücher.` : "Noch keine Kinderbücher. Gib einem Buch das Genre „Kinderbuch“, dann erscheint es hier."));
     return;
   }
-  const sorted = [...myKids].sort((a, c) => collator.compare(a.title, c.title));
+  const sorted = [...list].sort((a, c) => collator.compare(a.title, c.title));
   box.replaceChildren(
+    chips,
     el("p", { className: "meta" }, `${sorted.length} ${sorted.length === 1 ? "Buch" : "Bücher"}`),
-    el("div", { className: "grid" }, ...sorted.map((b) => bookCard(b, false, "kids")))
+    el("div", { className: "grid" }, ...sorted.map((b) => bookCard(b, readOnly, "kids")))
   );
 }
 $("tab-profile").onclick = () => showTab("profile");
