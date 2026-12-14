@@ -1307,3 +1307,7 @@ header { padding-top: calc(8px + env(safe-area-inset-top)); min-height: calc(52p
 .series-cap { text-align: center; font-size: 0.75rem; min-height: 1em; }
 .genre-cover.dim { opacity: 0.4; }
 .genre-cover.ghost { display: flex; align-items: center; justify-content: center; border: 1.5px dashed var(--line); color: var(--muted); font-size: 0.8rem; text-align: center; cursor: default; background: var(--card); }
+.series-prop { display: flex; gap: 8px; align-items: flex-start; font-size: 0.9rem; margin-top: 8px; }
+.series-prop input { margin-top: 3px; }
+.series-tool .btn { margin-top: 10px; }
+button.chip[type="button"]:not(.toggle) { margin-top: 10px; cursor: pointer; text-align: left; }

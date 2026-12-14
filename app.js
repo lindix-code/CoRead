@@ -1057,6 +1057,35 @@ function splitVolume(book) {
   return { volume: m[1], subtitle: (sub.slice(0, m.index) + sub.slice(m.index + m[0].length)).replace(/^[\s.,;:\-–]+|[\s,;:\-–]+$/g, "") };
 }
 
+// Reihe erkennen (nur als Vorschlag): aus Titel/Untertitel ("(Panem, Band 1)", "Panem, Band 1", "Band 2 der Panem-Reihe", "Panem #2")
+// und aus den eigenen Reihen (gleiche Autorin, Reihenname steckt im Titel). Gibt { series, volume } oder null zurück.
+const SERIES_GENERIC = /^(ein |eine |der |die |das )?(roman|thriller|krimi|kriminalroman|novel|erzählung|erzaehlung|geschichte|fantasyroman|liebesroman|historischer roman|jugendbuch|kinderbuch|sachbuch|ratgeber|band|bd|teil|\d+)\b.*$/i;
+function detectSeries(book, library) {
+  const VOL = "(?:Bd\\.?|Band|Book|Vol\\.?|Volume|Teil|#)";
+  const clean = (s) => String(s || "").replace(/[-\s](?:Reihe|Serie|Series)$/i, "").replace(/^[\s.,;:\-–—"„“'(]+|[\s.,;:\-–—"”“')]+$/g, "").trim();
+  const ok = (s) => s.length >= 2 && s.length <= 60 && !SERIES_GENERIC.test(s);
+  const texts = [String(book.subtitle || ""), String(book.originalTitle || book.title || ""), String(book.title || "")];
+  for (const t of texts) {
+    let m = t.match(new RegExp(`\\(([^()]{2,}?)[,:]?\\s*${VOL}\\s*(\\d{1,2})\\)`, "i"));
+    if (m && ok(clean(m[1]))) return { series: clean(m[1]), volume: m[2] };
+    m = t.match(new RegExp(`${VOL}\\s*(\\d{1,2})\\s+(?:der|des|von|aus)\\s+(?:der\\s+|dem\\s+|den\\s+)?([^.,;:()]{2,})`, "i"));
+    if (m && ok(clean(m[2]))) return { series: clean(m[2]), volume: m[1] };
+    m = t.match(new RegExp(`^([^:.()]{2,}?)\\s*[,:–-]\\s*${VOL}\\s*(\\d{1,2})\\b`, "i"));
+    if (m && ok(clean(m[1]))) return { series: clean(m[1]), volume: m[2] };
+    m = t.match(/^([^:.()]{2,}?)\s*#\s*(\d{1,2})\b/);
+    if (m && ok(clean(m[1]))) return { series: clean(m[1]), volume: m[2] };
+  }
+  // eigene Reihen: gleiche Autorin/gleicher Autor und der Reihenname steckt im Titel
+  const author = ((book.authors || [])[0] || "").toLowerCase();
+  if (author && library) {
+    const hay = texts.join(" ").toLowerCase();
+    const names = [...new Set(library.filter((b) => b.id !== book.id && b.entry && b.entry.series && ((b.authors || [])[0] || "").toLowerCase() === author).map((b) => b.entry.series))];
+    const hit = names.find((n) => hay.includes(n.toLowerCase()));
+    if (hit) return { series: hit, volume: splitVolume(book).volume || "" };
+  }
+  return null;
+}
+
 const LANG_NAMES = { en: "Englisch", de: "Deutsch", other: "Andere" };
 
 // ---------- Genres ----------
@@ -1210,7 +1239,46 @@ function renderVolumeTool() {
     label();
   };
   label();
-  box.replaceChildren(el("p", { className: "meta" }, "Bände: erkennt „Band“ oder „Bd.“ im Untertitel oder Titel deiner Bücher und trägt sie ein."), btn, msg);
+
+  // Reihen: Vorschläge zum Abhaken, nichts wird ungefragt eingetragen
+  const sBox = el("div", { className: "series-tool" });
+  const sMsg = el("p", { className: "meta", role: "status" });
+  const sBtn = el("button", { className: "btn", type: "button" }, "Reihen suchen");
+  sBtn.onclick = () => {
+    const props = [];
+    for (const b of myLibrary) {
+      if (b.entry && b.entry.series) continue;
+      const d = detectSeries(b, myLibrary);
+      if (d) props.push({ b, d });
+    }
+    sBox.replaceChildren();
+    if (!props.length) { sMsg.textContent = "Keine neuen Reihen erkannt."; return; }
+    sMsg.textContent = `${props.length} Vorschläge. Häkchen weg = nicht übernehmen.`;
+    const rows = props.map((p) => {
+      const cb = el("input", { type: "checkbox", checked: true });
+      const row = el("label", { className: "series-prop" }, cb, el("span", {}, `${p.b.title} → ${p.d.series}${p.d.volume ? ", " + volLabel(p.d.volume) : ""}`));
+      return { cb, row, p };
+    });
+    const apply = el("button", { className: "btn", type: "button" }, "Ausgewählte übernehmen");
+    apply.onclick = async () => {
+      apply.disabled = true;
+      let done = 0, failed = 0;
+      for (const { cb, p } of rows) {
+        if (!cb.checked) continue;
+        const upd = { series: p.d.series };
+        if (p.d.volume && !(p.b.entry && p.b.entry.volume)) upd.volume = String(p.d.volume);
+        const { error } = await sb.from("library_entries").update(upd).eq("user_id", me.id).eq("book_id", p.b.id);
+        if (error) failed++; else done++;
+      }
+      await reloadMyLibrary();
+      renderLibrary();
+      renderHome();
+      sBox.replaceChildren();
+      sMsg.textContent = failed ? `${done} Reihen eingetragen, ${failed} nicht (Migration 038 gelaufen?).` : `${done} Reihen eingetragen.`;
+    };
+    sBox.append(...rows.map((r) => r.row), apply);
+  };
+  box.replaceChildren(el("p", { className: "meta" }, "Bände: erkennt „Band“ oder „Bd.“ im Untertitel oder Titel deiner Bücher und trägt sie ein."), btn, msg, el("p", { className: "meta" }, "Reihen: schlägt Reihe und Band aus Titel und Untertitel vor. Du entscheidest, was übernommen wird."), sBtn, sMsg, sBox);
 }
 
 function renderGenreManage() {
@@ -1595,6 +1663,7 @@ function showDetail(book, readOnly = false, preset = null) {
     volumeField.querySelector("select").onchange = (ev) => {
       quickSave.hidden = false;
       showBandFact(ev.target.value || autoVol);
+      syncSeriesVis();
     };
     // Reihe: Name (mit Vorschlägen aus den eigenen Reihen) und Anzahl Bände
     const seriesNames = [...new Set(myLibrary.map((b) => b.entry && b.entry.series).filter(Boolean))].sort((a, c) => collator.compare(a, c));
@@ -1606,6 +1675,33 @@ function showDetail(book, readOnly = false, preset = null) {
     const seriesTotalInput = el("input", { id: "f-series-total", type: "number", min: "1", max: "99", value: entry && entry.seriesTotal ? entry.seriesTotal : "", placeholder: "z. B. 3" });
     seriesTotalInput.oninput = () => (quickSave.hidden = false);
     const seriesTotalField = el("label", { className: "field" }, "Bände in der Reihe (optional, für die Vorschau)", seriesTotalInput);
+    // Reihe und Anzahl nur zeigen, wenn ein Band gewählt (oder erkannt) ist oder schon eine Reihe eingetragen wurde
+    const volSelect = volumeField.querySelector("select");
+    function syncSeriesVis() {
+      const show = volSelect.value !== "" || !!autoVol || seriesInput.value.trim() !== "" || seriesTotalInput.value !== "";
+      seriesField.hidden = !show;
+      seriesTotalField.hidden = !show;
+    }
+    syncSeriesVis();
+    // Vorschlag: erkannte Reihe (wird nie ungefragt übernommen)
+    const found = !seriesInput.value.trim() ? detectSeries(book, myLibrary) : null;
+    const seriesSuggest = el("button", { className: "chip", type: "button", hidden: !found });
+    if (found) {
+      seriesSuggest.textContent = `Reihe erkannt: ${found.series}${found.volume ? ", " + volLabel(found.volume) : ""} – übernehmen`;
+      seriesSuggest.onclick = () => {
+        seriesInput.value = found.series;
+        if (found.volume && !volSelect.value) {
+          if (![...volSelect.options].some((o) => o.value === String(found.volume))) volSelect.append(el("option", { value: String(found.volume) }, volLabel(found.volume)));
+          volSelect.value = String(found.volume);
+          showBandFact(volSelect.value);
+        }
+        seriesSuggest.hidden = true;
+        syncSeriesVis();
+        quickSave.hidden = false;
+      };
+    }
+    seriesInput.addEventListener("input", syncSeriesVis);
+    seriesTotalInput.addEventListener("input", syncSeriesVis);
     const origDesc = plainText(book.originalDescription != null ? book.originalDescription : book.description);
     const descInput = el("textarea", { id: "f-desc", rows: 6, value: plainText(book.description), placeholder: "Eigene Beschreibung …" });
     descInput.setAttribute("aria-label", "Beschreibung");
@@ -1778,7 +1874,7 @@ function showDetail(book, readOnly = false, preset = null) {
       };
       actions.append(removeBtn);
     }
-    content.append(titleField, volumeField, seriesField, seriesTotalField, statusField, startedField, finishedField, ownedField, theaField, audioField, ebookField, genreField, langField, progressField, pagesField, chaptersField, ratingField, actions, msg, quickSave);
+    content.append(titleField, volumeField, seriesSuggest, seriesField, seriesTotalField, statusField, startedField, finishedField, ownedField, theaField, audioField, ebookField, genreField, langField, progressField, pagesField, chaptersField, ratingField, actions, msg, quickSave);
   }
 
   $("detail-content").replaceChildren(content);
