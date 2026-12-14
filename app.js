@@ -941,6 +941,29 @@ function makeDateField(iso) {
 }
 
 // preset: Vorbelegung für neue Einträge (kommt vom "+"-Button der jeweiligen Liste)
+// ---------- Sprache der Bücher ----------
+
+const EN_WORDS = /\b(the|of|and|a|an|to|in|for|with|from|your|you|my|is|are|how|why|when|who|what|will|this|that|dark|love|girl|night|king|queen|house|book|story|dragon|blood|fire|shadow|heart)\b/g;
+const DE_WORDS = /\b(der|die|das|und|ein|eine|im|mit|von|für|zum|zur|nicht|wie|warum|wer|was|wird|dein|deine|mein|meine|liebe|nacht|haus|buch|herz|feuer|schatten|töchter|tochter|abenteuer)\b/g;
+
+// "en", "de" oder "" (unbekannt). Erst die gespeicherte Sprache, dann die ISBN (Sprachraum), zuletzt der Titel.
+function bookLang(b) {
+  const l = String(b.language || "").toLowerCase();
+  if (l) return /^en/.test(l) ? "en" : /^(de|ger)/.test(l) ? "de" : l.slice(0, 2);
+  const isbn = String(b.isbn || "").replace(/[^0-9X]/gi, "");
+  if (/^97[89]/.test(isbn) && isbn.length === 13) {
+    const group = isbn.slice(3, 4);
+    if (group === "0" || group === "1") return "en";
+    if (group === "3") return "de";
+  }
+  const title = String(b.title || "").toLowerCase();
+  const en = (title.match(EN_WORDS) || []).length;
+  const de = (title.match(DE_WORDS) || []).length + (/[äöüß]/.test(title) ? 1 : 0);
+  if (en >= 2 && de === 0) return "en";
+  if (de >= 1 && en === 0) return "de";
+  return "";
+}
+
 // ---------- Genres ----------
 
 const DEFAULT_GENRES = ["Krimi", "Thriller", "Fantasy", "Science-Fiction", "Liebesroman", "Historischer Roman", "Roman", "Klassiker", "Horror", "Biografie", "Ratgeber", "Sachbuch", "Humor"];
@@ -1479,6 +1502,7 @@ let libReadOnly = false;
 let libQuery = "";
 let libSort = "added";
 let libGenre = "";
+let libLang = "";
 
 function normalize(text) {
   return String(text || "")
@@ -1531,7 +1555,7 @@ function renderLists(books, readOnly) {
   libBooks = books;
   libReadOnly = readOnly;
   $("lib-add").hidden = readOnly; // bei der Bibliothek der Freundin nicht hinzufügen
-  const searching = normalize(libQuery).trim() !== "" || libGenre !== "";
+  const searching = normalize(libQuery).trim() !== "" || libGenre !== "" || libLang !== "";
 
   // Genre-Auswahl mit Anzahl; "Ohne Genre" zeigt, was noch zugeordnet werden muss
   const gSel = $("lib-genre");
@@ -1550,8 +1574,24 @@ function renderLists(books, readOnly) {
   };
   const matchesGenre = (b) => !libGenre || (libGenre === "__none" ? !(b.entry.genres || []).length : (b.entry.genres || []).includes(libGenre));
 
+  // Sprach-Filter: Englisch, Deutsch, Andere; die Sprache wird aus Sprachangabe, ISBN und Titel erkannt
+  const lSel = $("lib-lang");
+  const langCount = (code) => books.filter((b) => (code === "other" ? !["en", "de"].includes(bookLang(b)) : bookLang(b) === code)).length;
+  lSel.replaceChildren(
+    el("option", { value: "" }, "Alle Sprachen"),
+    el("option", { value: "en" }, `Englisch (${langCount("en")})`),
+    el("option", { value: "de" }, `Deutsch (${langCount("de")})`),
+    el("option", { value: "other" }, `Andere oder unbekannt (${langCount("other")})`)
+  );
+  lSel.value = libLang;
+  lSel.onchange = () => {
+    libLang = lSel.value;
+    renderLists(libBooks, libReadOnly);
+  };
+  const matchesLang = (b) => !libLang || (libLang === "other" ? !["en", "de"].includes(bookLang(b)) : bookLang(b) === libLang);
+
   const buttons = LISTS.map(([key, label, test]) => {
-    const count = books.filter(test).filter(matchesQuery).filter(matchesGenre).length;
+    const count = books.filter(test).filter(matchesQuery).filter(matchesGenre).filter(matchesLang).length;
     const btn = el(
       "button",
       { className: key === libList ? "btn" : "btn secondary", type: "button" },
@@ -1566,7 +1606,7 @@ function renderLists(books, readOnly) {
   $("lib-lists").replaceChildren(...buttons);
 
   const [, label, test] = LISTS.find(([key]) => key === libList);
-  const shown = sortBooks(books.filter(test).filter(matchesQuery).filter(matchesGenre));
+  const shown = sortBooks(books.filter(test).filter(matchesQuery).filter(matchesGenre).filter(matchesLang));
   const who = readOnly && friend ? friend.display_name + ": " : "";
   if (shown.length) {
     $("library-status").textContent = searching ? `${who}${label}: ${shown.length} Treffer` : `${who}${label}`;
