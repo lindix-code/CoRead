@@ -1292,3 +1292,4 @@ header { padding-top: calc(8px + env(safe-area-inset-top)); min-height: calc(52p
 .want-head-right { display: flex; align-items: center; gap: 10px; }
 .want-open { display: flex; align-items: center; gap: 12px; background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; text-align: left; }
 .want-open .meta { margin: 0; font-size: 0.9rem; }
+.kids-title { margin: 8px 0 4px; }

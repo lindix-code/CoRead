@@ -3577,7 +3577,7 @@ $("buddy-composer").onsubmit = async (event) => {
   area.value = "";
   renderBuddyThread();
 };
-$("buddy-back").onclick = () => showTab("bookclub");
+$("buddy-back").onclick = () => showTab("home");
 
 // Nach einem Fortschritts-Update: sind Kommentare der anderen Person freigeschaltet worden?
 async function checkBuddyUnlocks(bookId, beforePage) {
@@ -3613,14 +3613,16 @@ function libLabel(lib) {
   return `${info.pct} % · S. ${Number.isFinite(page) && page > 0 ? page : 0}`;
 }
 
+const BUDDY_FULL = false; // Next Read und Tracker sind seit 14.12. aus der Anzeige genommen, kommen später an neuem Platz zurück
+
 async function renderBuddy() {
   const box = $("buddy");
   let first = !buddy.reads.length;
-  if (first) box.replaceChildren(el("p", { className: "meta" }, "Lade Buddy Read …"));
+  if (first && BUDDY_FULL) box.replaceChildren(el("p", { className: "meta" }, "Lade Buddy Read …"));
   try {
     await loadBuddy();
   } catch (err) {
-    box.replaceChildren(el("h3", {}, "Buddy Read"), el("p", { className: "meta" }, "Konnte nicht geladen werden: " + err.message));
+    box.replaceChildren(...(BUDDY_FULL ? [el("h3", {}, "Buddy Read"), el("p", { className: "meta" }, "Konnte nicht geladen werden: " + err.message)] : []));
     return;
   }
   try {
@@ -3726,9 +3728,10 @@ async function renderBuddy() {
     actions.append(open);
     card.append(actions);
     box.append(card);
-  } else {
+  } else if (BUDDY_FULL) {
     box.append(el("p", { className: "meta" }, "Gerade läuft kein Buddy Read. Schlagt unten eins vor."));
   }
+  if (!BUDDY_FULL) return;
 
   // --- Rangliste: bis zu drei Vorschläge, per Drag and Drop auf Platz 1 bis 3 ziehen ---
   const ranked = [...proposals].sort((x, y) => (x.rank ?? 999) - (y.rank ?? 999) || (x.created_at < y.created_at ? -1 : 1));
@@ -4206,7 +4209,7 @@ async function onSession(session) {
     $("bell").hidden = true;
     $("tab-profile").hidden = true;
     $("open-settings").hidden = true;
-    for (const id of ["view-home", "view-library", "view-journal", "view-feed", "view-bookclub", "view-profile", "view-friend"]) $(id).hidden = true;
+    for (const id of ["view-home", "view-library", "view-journal", "view-feed", "view-kids", "view-profile", "view-friend"]) $(id).hidden = true;
     return;
   }
 
@@ -4349,12 +4352,8 @@ $("bell").onclick = async () => {
       sb.from("buddy_reads").select("created_at, books(title)").eq("proposed_by", friend.id).eq("status", "proposed").order("created_at", { ascending: false }).limit(8),
     ]);
     for (const r of rec.data || []) events.push({ at: r.created_at, text: `${nick} hat dir eine Buchempfehlung eingetragen: ${r.books ? r.books.title : ""}`, go: "friend" });
-    for (const r of prop.data || []) events.push({ at: r.created_at, text: `${nick} hat einen Next-Read-Vorschlag eingetragen: ${r.books ? r.books.title : ""}`, go: "bookclub" });
+    // Next Read und Klassiker sind vorübergehend aus der App genommen: keine Hinweise dazu
     for (const r of fav.data || []) events.push({ at: r.created_at, text: `${nick} hat ein neues Lieblingsbuch markiert: ${r.books ? r.books.title : ""}`, go: "friend" });
-    for (const r of cls.data || []) {
-      const c = CLASSICS.find((x) => x[0] === r.classic_id);
-      events.push({ at: r.created_at, text: `${nick} hat einen Klassiker abgehakt: ${c ? c[1] : r.classic_id}`, go: "bookclub" });
-    }
   }
   if (me.events_seen_at) {
     events.sort((a, b) => (a.at < b.at ? 1 : -1));
@@ -4390,7 +4389,7 @@ document.addEventListener("visibilitychange", () => {
 
 // Letzte Ansicht merken: nach höchstens einer Stunde Pause öffnet die App dort wieder
 const RESUME_MS = 60 * 60 * 1000;
-const RESUMABLE = ["home", "library", "journal", "feed", "bookclub", "profile", "settings", "buddy", "friend"];
+const RESUMABLE = ["home", "library", "journal", "feed", "kids", "profile", "settings", "buddy", "friend"];
 function rememberView(name) {
   try {
     if (name) localStorage.setItem("coread-view", name);
@@ -4412,9 +4411,10 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("pagehide", () => rememberView());
 
 function showTab(name) {
+  if (name === "bookclub") name = "home"; // BookClub-Reiter ist weg: der offene CoRead steht auf der Startseite
   rememberView(name);
-  const navName = name === "settings" ? "profile" : name === "buddy" ? "bookclub" : name;
-  for (const n of ["home", "library", "journal", "feed", "bookclub", "profile", "settings", "buddy", "friend"]) {
+  const navName = name === "settings" ? "profile" : name === "buddy" ? "home" : name;
+  for (const n of ["home", "library", "journal", "feed", "kids", "profile", "settings", "buddy", "friend"]) {
     $("view-" + n).hidden = n !== name;
     if (n !== "settings" && n !== "buddy") $("tab-" + n).classList.toggle("active", n === navName);
   }
@@ -4424,16 +4424,15 @@ function showTab(name) {
     journalFriendLib = null; // Zazas Einträge beim Öffnen neu laden
     renderYearOverview();
   }
-  if (name === "home") renderHome();
+  if (name === "home") {
+    renderHome();
+    renderBuddy();
+  }
+  if (name === "kids") renderKids();
   if (name === "profile") renderProfile();
   if (name === "settings") renderSettings();
   if (name === "buddy") renderBuddyThread();
   if (name === "friend") renderFriendShelves();
-  if (name === "bookclub") {
-    renderBuddy();
-    renderClassics();
-    loadClassics().then(renderClassics);
-  }
   if (name === "feed") {
     feedLimit = FEED_PAGE;
     loadFeed();
@@ -4450,7 +4449,12 @@ $("logo-home").onkeydown = (e) => {
     showTab("home");
   }
 };
-$("tab-bookclub").onclick = () => showTab("bookclub");
+$("tab-kids").onclick = () => showTab("kids");
+
+// Thea's Library: Kinderbücher zum Vorlesen (Inhalt folgt in den nächsten Schritten)
+function renderKids() {
+  $("kids-content").replaceChildren(el("p", { className: "meta" }, "Hier entstehen deine Kinderbücher zum Vorlesen."));
+}
 $("tab-profile").onclick = () => showTab("profile");
 
 
