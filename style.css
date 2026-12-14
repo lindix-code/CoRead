@@ -1356,10 +1356,14 @@ dialog.series-pick { height: 80vh; height: 80dvh; }
 
 .series-copy { flex-shrink: 0; white-space: nowrap; }
 
-/* Statistik und Buddy Read in einer Kachel */
-.duo { margin: 16px 0; }
-.duo .duo-chips { margin-top: 0; margin-bottom: 10px; }
+/* Statistik und Buddy Read in einer Kachel: Chips im Kasten, beide Inhalte gleich hoch */
+.duo { margin: 16px 0; background: var(--card); border-radius: 14px; padding: 12px 14px 10px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1); }
+.duo .duo-chips { margin-top: 0; margin-bottom: 12px; }
 .duo .duo-chips .btn { flex: 1; font-size: 0.9rem; padding: 8px 6px; }
-.duo .stats-card { margin: 0; }
+.duo-body { display: grid; }
+.duo-body > * { grid-area: 1 / 1; min-width: 0; }
+.duo .stats-card { background: none; box-shadow: none; padding: 0; margin: 0; border-radius: 0; }
 .duo .buddy { margin: 0; }
-.duo > .meta { margin: 8px 2px; }
+.duo .bcard { background: none; box-shadow: none; padding: 0; margin: 0; border-radius: 0; }
+.duo .duo-off { visibility: hidden; pointer-events: none; }
+.duo-body > .meta { margin: 8px 2px; align-self: start; }

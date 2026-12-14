@@ -4524,8 +4524,8 @@ function paintDuo() {
   const hasActive = buddy.reads.some((r) => r.status === "active");
   if (pick !== "stats" && pick !== "buddy") pick = hasActive ? "buddy" : "stats";
   const showBuddy = pick === "buddy";
-  $("home-stats").hidden = showBuddy;
-  $("buddy").hidden = !showBuddy;
+  $("home-stats").classList.toggle("duo-off", showBuddy);
+  $("buddy").classList.toggle("duo-off", !showBuddy);
   $("duo-empty").hidden = !(showBuddy && !$("buddy").children.length);
   $("duo-stats").className = showBuddy ? "btn secondary" : "btn";
   $("duo-buddy").className = showBuddy ? "btn" : "btn secondary";
