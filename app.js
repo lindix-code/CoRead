@@ -1385,10 +1385,9 @@ function pickForSeries(name, vol, oldBook, total) {
   const dlg = el("dialog", { className: "sheet series-pick" });
   const form = el("form", { className: "series-pick-form" });
   const q = el("input", { type: "search", placeholder: "Titel, Autor:in oder ISBN", autocomplete: "off", enterKeyHint: "search" });
-  const outBtn = el("button", { className: "btn secondary", type: "button" }, "Außerhalb der Bibliothek suchen");
   const scanBtn = el("button", { className: "btn secondary", type: "button" }, "Scannen");
   const list = el("div", { className: "series-pick-list" });
-  const close = () => { dlg.close(); dlg.remove(); };
+  const close = () => { clearTimeout(outTimer); outToken++; dlg.close(); dlg.remove(); };
   const finish = async (error) => {
     close();
     if (error) { alert("Konnte nicht gespeichert werden."); return; }
@@ -1434,26 +1433,40 @@ function pickForSeries(name, vol, oldBook, total) {
     const own = cands.length ? cands.map((b) => row(b, b.entry && b.entry.series ? ` · jetzt in „${b.entry.series}“` : "", chooseOwn)) : [el("p", { className: "meta" }, t ? "Nichts Passendes in deiner Bibliothek." : "Deine Bibliothek ist leer.")];
     list.replaceChildren(head("In deiner Bibliothek"), ...own, ...(outNote || outRows.length ? [head("Außerhalb der Bibliothek"), ...(outNote ? [el("p", { className: "meta" }, outNote)] : []), ...outRows] : []));
   };
+  let outToken = 0;
+  let outTimer = 0;
   const searchOut = async () => {
+    clearTimeout(outTimer);
     const text = q.value.trim();
-    if (!text) { outNote = "Erst etwas eingeben."; draw(); return; }
-    outNote = "Suche läuft …";
+    const token = ++outToken;
+    if (!text) { outNote = ""; outRows = []; draw(); return; }
+    outNote = "Suche außerhalb läuft …";
     outRows = [];
     draw();
     try {
       const own = new Set(myLibrary.map((b) => b.id));
-      const found = (await searchBooks(text, "de")).filter((b) => !own.has(b.id));
+      const res = await searchBooks(text, "de");
+      if (token !== outToken) return; // inzwischen neu getippt
+      const found = res.filter((b) => !own.has(b.id));
       outNote = found.length ? "Kommt ungelesen (ausgegraut) in die Reihe, nicht auf „Möchte ich lesen“." : "Keine weiteren Treffer.";
       outRows = found.slice(0, 20).map((b) => row(b, "", chooseNew));
     } catch (e) {
+      if (token !== outToken) return;
       outNote = e.message || "Suche fehlgeschlagen.";
       outRows = [];
     }
     draw();
   };
-  q.oninput = () => { outRows = []; outNote = ""; draw(); };
-  form.onsubmit = (ev) => { ev.preventDefault(); searchOut(); };
-  outBtn.onclick = searchOut;
+  // Die Suche außerhalb startet von selbst kurz nach dem Tippen (oder mit Enter)
+  q.oninput = () => {
+    outToken++;
+    outRows = [];
+    outNote = "";
+    draw();
+    clearTimeout(outTimer);
+    if (q.value.trim().length >= 3) outTimer = setTimeout(searchOut, 600);
+  };
+  form.onsubmit = (ev) => { ev.preventDefault(); q.blur(); searchOut(); };
   scanBtn.onclick = () => {
     close();
     sheetFrom = "series";
@@ -1465,7 +1478,7 @@ function pickForSeries(name, vol, oldBook, total) {
   cancel.onclick = close;
   dlg.addEventListener("cancel", () => dlg.remove());
   form.append(q);
-  dlg.append(el("h3", {}, `${name}: ${volLabel(vol)}${oldBook ? " tauschen" : ""}`), form, list, el("div", { className: "series-pick-actions" }, outBtn, scanBtn), cancel);
+  dlg.append(el("h3", {}, `${name}: ${volLabel(vol)}${oldBook ? " tauschen" : ""}`), form, list, el("div", { className: "series-pick-actions" }, scanBtn), cancel);
   document.body.append(dlg);
   draw();
   dlg.showModal();
