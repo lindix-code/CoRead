@@ -4519,8 +4519,18 @@ let kidsLang = "";
 let kidsSort = "added";
 async function renderKids() {
   const box = $("kids-content");
+  // Wer selbst keine Bücher in Theas Bücherregal hat, sieht hier das Bücherregal der anderen Person (nur ansehen)
   let list = myKids;
-  const readOnly = false;
+  const readOnly = !myKids.length && !!friend;
+  if (readOnly) {
+    box.replaceChildren(el("p", { className: "meta" }, "Lädt…"));
+    try {
+      friendKids = await fetchLibrary(friend.id, "only");
+    } catch (err) {
+      friendKids = [];
+    }
+    list = friendKids;
+  }
   const search = el("input", { className: "lib-search", type: "search", placeholder: "Kinderbücher durchsuchen", autocomplete: "off", value: kidsQuery });
   const select = el("select");
   select.setAttribute("aria-label", "Sprache");
@@ -4559,7 +4569,7 @@ async function renderKids() {
     count.textContent = shown.length ? `${shown.length} ${shown.length === 1 ? "Buch" : "Bücher"}` : "";
     if (!shown.length) {
       grid.replaceChildren(
-        el("p", { className: "meta" }, !list.length ? "Noch keine Bücher in Theas Bücherregal. Tippe auf + oder setze in einem Buch den Haken „Theas Bücherregal hinzufügen“." : "Keine Treffer.")
+        el("p", { className: "meta" }, !list.length ? readOnly ? `${friendNick} hat noch keine Bücher in Theas Bücherregal.` : "Noch keine Bücher in Theas Bücherregal. Tippe auf + oder setze in einem Buch den Haken „Theas Bücherregal hinzufügen“." : "Keine Treffer.")
       );
       return;
     }
@@ -4573,7 +4583,7 @@ async function renderKids() {
     kidsLang = select.value;
     draw();
   };
-  box.replaceChildren(bar, sortRow, langRow, count, grid);
+  box.replaceChildren(...(readOnly ? [el("p", { className: "meta" }, `Theas Bücherregal von ${friendNick}`)] : []), bar, sortRow, langRow, count, grid);
   draw();
 }
 $("tab-profile").onclick = () => showTab("profile");
