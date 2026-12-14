@@ -1423,9 +1423,7 @@ function seriesTotalOf(name) {
   return Math.max(0, ...myLibrary.filter((b) => b.entry && b.entry.series === name).map((b) => b.entry.seriesTotal || 0)) || null;
 }
 
-function renderHomeSeries() {
-  const box = $("home-series");
-  if (!box) return;
+function seriesGroups() {
   const groups = new Map();
   for (const b of myLibrary) {
     const name = b.entry && b.entry.series;
@@ -1433,9 +1431,39 @@ function renderHomeSeries() {
     if (!groups.has(name)) groups.set(name, []);
     groups.get(name).push(b);
   }
+  return groups;
+}
+
+// Startseite: Teaser, der zur Unterseite "Reihen" führt
+function renderHomeSeries() {
+  const box = $("home-series");
+  if (!box) return;
+  const groups = seriesGroups();
   box.hidden = !groups.size;
+  renderSeriesPage();
   if (!groups.size) {
     box.replaceChildren();
+    return;
+  }
+  const all = [...groups.values()].flat();
+  const read = all.filter((b) => b.entry.status === "read").length;
+  const open = el("button", { className: "want-open", type: "button" }, el("h3", {}, "Reihen"), el("span", { className: "meta" }, `${groups.size} ${groups.size === 1 ? "Reihe" : "Reihen"} · ${read} von ${all.length} gelesen ›`));
+  open.onclick = () => showTab("series");
+  const covers = [...groups.values()].map((books) => sortBooks(books, "series")[0]);
+  box.replaceChildren(el("div", { className: "shelf-head" }, open), el("div", { className: "genre-covers" }, ...covers.map((b) => {
+    const tile = el("button", { className: "genre-cover", type: "button", title: b.entry.series }, coverElement(b));
+    tile.onclick = () => showTab("series");
+    return tile;
+  })));
+}
+
+// Unterseite "Reihen": alle Reihen mit Plus zum Ergänzen
+function renderSeriesPage() {
+  const box = $("series-page");
+  if (!box) return;
+  const groups = seriesGroups();
+  if (!groups.size) {
+    box.replaceChildren(el("p", { className: "meta" }, "Noch keine Reihen. Du legst sie im Steckbrief eines Buchs an (Band wählen, dann Reihe) oder lässt sie unter Einstellungen > Romanreihen suchen."));
     return;
   }
   const blocks = [...groups.entries()]
@@ -1476,14 +1504,24 @@ function renderHomeSeries() {
         wrap.append(tile, el("div", { className: "meta series-cap" }, it.vol != null ? volLabel(it.vol) : ""));
         return wrap;
       });
+      const used = new Set(books.map(volumeOf).filter((v) => v != null));
+      let nextVol = 1;
+      while (used.has(nextVol)) nextVol++;
+      const plus = el("button", { className: "shelf-add", type: "button" }, "+");
+      plus.setAttribute("aria-label", `Buch zu „${name}“ hinzufügen`);
+      plus.onclick = () => {
+        sheetFrom = "series";
+        seriesTarget = { name, vol: nextVol };
+        $("add-sheet").showModal();
+      };
       return el(
         "div",
         { className: "series-block" },
-        el("div", { className: "series-head" }, el("strong", {}, name), el("span", { className: "meta" }, total ? `${read} von ${total} gelesen` : `${read} von ${books.length} gelesen`)),
+        el("div", { className: "series-head" }, el("div", {}, el("strong", {}, name), el("div", { className: "meta" }, total ? `${read} von ${total} gelesen` : `${read} von ${books.length} gelesen`)), plus),
         el("div", { className: "genre-covers" }, ...covers)
       );
     });
-  box.replaceChildren(el("div", { className: "shelf-head" }, el("h3", {}, "Reihen")), ...blocks);
+  box.replaceChildren(...blocks);
 }
 
 function renderHomeWant() {
@@ -1509,13 +1547,14 @@ function renderHomeWant() {
 }
 
 // Startseite: "Möchte ich lesen" – Kopfzeile mit Anzahl und Plus (Scannen oder Suchen), auch wenn die Liste noch leer ist
+let seriesTarget = null; // Reihe und Band, wenn über das Plus einer Reihe hinzugefügt wird
 let sheetFrom = "want"; // Ziel des Plus-Menüs: "want" (Startseite) oder "thea" (Theas Bücherregal)
 function homeAddMenu(scan) {
   addKind = null;
   addFrom = sheetFrom;
   $("add-sheet").close();
   $("import-open").hidden = true;
-  $("add-title").textContent = sheetFrom === "thea" ? "Buch hinzufügen: Theas Bücherregal" : "Buch hinzufügen: Möchte ich lesen";
+  $("add-title").textContent = sheetFrom === "thea" ? "Buch hinzufügen: Theas Bücherregal" : sheetFrom === "series" && seriesTarget ? `Buch hinzufügen: ${seriesTarget.name}` : "Buch hinzufügen: Möchte ich lesen";
   $("add-query").value = "";
   $("add-status").textContent = "";
   $("add-results").replaceChildren();
@@ -1754,7 +1793,7 @@ function showDetail(book, readOnly = false, preset = null) {
 
     // Band und Beschreibung (für beide sichtbar)
     const autoVol = splitVolume(book).volume;
-    const curVol = entry && entry.volume ? String(entry.volume) : "";
+    const curVol = entry && entry.volume ? String(entry.volume) : !entry && preset && preset.volume ? preset.volume : "";
     const volOptions = [["", autoVol ? `Automatisch (Band ${autoVol})` : "Kein Band"]];
     volOptions.push(["0", "Prequel (vor Band 1)"]);
     for (let i = 1; i <= 10; i++) volOptions.push([String(i), `Band ${i}`]);
@@ -1767,7 +1806,7 @@ function showDetail(book, readOnly = false, preset = null) {
     };
     // Reihe: Name (mit Vorschlägen aus den eigenen Reihen) und Anzahl Bände
     const seriesNames = [...new Set(myLibrary.map((b) => b.entry && b.entry.series).filter(Boolean))].sort((a, c) => collator.compare(a, c));
-    const curSeriesName = entry && entry.series ? entry.series : "";
+    const curSeriesName = entry && entry.series ? entry.series : !entry && preset && preset.series ? preset.series : "";
     const seriesSel = el("select", { id: "f-series-sel" });
     const fillSeries = (selected) => {
       const names = [...new Set([...seriesNames, selected].filter(Boolean))].sort((a, c) => collator.compare(a, c));
@@ -2176,10 +2215,10 @@ $("lib-add").onclick = () => {
   $("add-query").focus();
 };
 $("add-close").onclick = () => $("add-dialog").close();
-$("add-dialog").addEventListener("close", () => { addKind = null; addFrom = null; });
+$("add-dialog").addEventListener("close", () => { addKind = null; addFrom = null; seriesTarget = null; });
 $("add-form").onsubmit = async (event) => {
   event.preventDefault();
-  const preset = PRESETS[addFrom || libList];
+  const preset = addFrom === "series" && seriesTarget ? { owned: false, status: "want", series: seriesTarget.name, volume: String(seriesTarget.vol) } : PRESETS[addFrom || libList];
   $("add-status").textContent = "Suche läuft …";
   $("add-results").replaceChildren();
   try {
@@ -3971,6 +4010,7 @@ $("buddy-composer").onsubmit = async (event) => {
   renderBuddyThread();
 };
 $("buddy-back").onclick = () => showTab("home");
+$("series-back").onclick = () => showTab("home");
 
 // Nach einem Fortschritts-Update: sind Kommentare der anderen Person freigeschaltet worden?
 async function checkBuddyUnlocks(bookId, beforePage) {
@@ -4603,7 +4643,7 @@ async function onSession(session) {
     $("bell").hidden = true;
     $("tab-profile").hidden = true;
     $("open-settings").hidden = true;
-    for (const id of ["view-home", "view-library", "view-journal", "view-feed", "view-kids", "view-profile", "view-friend"]) $(id).hidden = true;
+    for (const id of ["view-home", "view-library", "view-journal", "view-feed", "view-kids", "view-profile", "view-series", "view-friend"]) $(id).hidden = true;
     return;
   }
 
@@ -4781,7 +4821,7 @@ document.addEventListener("visibilitychange", () => {
 
 // Letzte Ansicht merken: nach höchstens einer Stunde Pause öffnet die App dort wieder
 const RESUME_MS = 60 * 60 * 1000;
-const RESUMABLE = ["home", "library", "journal", "feed", "kids", "profile", "settings", "buddy", "friend"];
+const RESUMABLE = ["home", "library", "journal", "feed", "kids", "profile", "settings", "buddy", "series", "friend"];
 function rememberView(name) {
   try {
     if (name) localStorage.setItem("coread-view", name);
@@ -4806,10 +4846,10 @@ function showTab(name) {
   if (name === "kids" && !kidsEnabled()) name = "home";
   if (name === "bookclub") name = "home"; // BookClub-Reiter ist weg: der offene CoRead steht auf der Startseite
   rememberView(name);
-  const navName = name === "settings" ? "profile" : name === "buddy" ? "home" : name;
-  for (const n of ["home", "library", "journal", "feed", "kids", "profile", "settings", "buddy", "friend"]) {
+  const navName = name === "settings" ? "profile" : name === "buddy" || name === "series" ? "home" : name;
+  for (const n of ["home", "library", "journal", "feed", "kids", "profile", "settings", "buddy", "series", "friend"]) {
     $("view-" + n).hidden = n !== name;
-    if (n !== "settings" && n !== "buddy") $("tab-" + n).classList.toggle("active", n === navName);
+    if (n !== "settings" && n !== "buddy" && n !== "series") $("tab-" + n).classList.toggle("active", n === navName);
   }
   window.scrollTo(0, 0);
   if (name === "library") renderLibrary();
@@ -4825,6 +4865,7 @@ function showTab(name) {
   if (name === "profile") renderProfile();
   if (name === "settings") renderSettings();
   if (name === "buddy") renderBuddyThread();
+  if (name === "series") renderSeriesPage();
   if (name === "friend") renderFriendShelves();
   if (name === "feed") {
     feedLimit = FEED_PAGE;

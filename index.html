@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>BookClub</title>
-  <link rel="stylesheet" href="style.css?v=151">
+  <link rel="stylesheet" href="style.css?v=152">
   <link id="fav-link" rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=2">
   <link id="touch-link" rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=2">
   <link rel="manifest" href="manifest.webmanifest?v=3">
@@ -158,6 +158,16 @@
     </section>
 
     <!-- Buddy Read: Kommentare -->
+    <section id="view-series" hidden>
+      <div class="page-head">
+        <button id="series-back" class="icon-btn" type="button" aria-label="Zurück zur Startseite">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>
+        </button>
+        <h2>Reihen</h2>
+      </div>
+      <div id="series-page"></div>
+    </section>
+
     <section id="view-buddy" hidden>
       <div class="page-head">
         <button id="buddy-back" class="icon-btn" type="button" aria-label="Zurück zur Startseite">
@@ -517,7 +527,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=148"></script>
+  <script src="app.js?v=149"></script>
   <script src="import.js?v=3"></script>
 </body>
 </html>
