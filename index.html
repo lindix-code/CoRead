@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>BookClub</title>
-  <link rel="stylesheet" href="style.css?v=173">
+  <link rel="stylesheet" href="style.css?v=174">
   <link id="fav-link" rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=2">
   <link id="touch-link" rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=2">
   <link rel="manifest" href="manifest.webmanifest?v=3">
@@ -62,7 +62,6 @@
     <section id="view-home" hidden>
       <div id="deal-banner" hidden></div>
       <div id="home-hero"></div>
-      <div id="buddy" class="buddy"></div>
       <div class="tiles">
         <button id="tile-shelf" class="tile" type="button">
           <span class="tile-label">Mein Bücherregal</span>
@@ -77,7 +76,15 @@
           <span class="tile-number" id="year-count">0</span>
         </button>
       </div>
-      <div id="home-stats" class="stats-card"></div>
+      <div id="home-duo" class="duo">
+        <div class="actions subtabs duo-chips">
+          <button id="duo-stats" class="btn" type="button">Statistik</button>
+          <button id="duo-buddy" class="btn secondary" type="button">Buddy Read</button>
+        </div>
+        <div id="home-stats" class="stats-card"></div>
+        <div id="buddy" class="buddy"></div>
+        <p id="duo-empty" class="meta" hidden>Gerade läuft kein Buddy Read.</p>
+      </div>
       <div id="home-genres" class="genre-home" hidden></div>
       <div id="home-series" class="genre-home" hidden></div>
       <div id="home-recs" class="recs" hidden></div>
@@ -544,7 +551,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=170"></script>
+  <script src="app.js?v=171"></script>
   <script src="import.js?v=3"></script>
 </body>
 </html>

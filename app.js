@@ -4516,6 +4516,23 @@ function libLabel(lib) {
 
 const BUDDY_FULL = false; // Next Read und Tracker sind seit 14.12. aus der Anzeige genommen, kommen später an neuem Platz zurück
 
+// Statistik und Buddy Read teilen sich eine Kachel; Chips wechseln, die Wahl wird gemerkt
+function paintDuo() {
+  if (!$("home-duo")) return;
+  let pick = null;
+  try { pick = localStorage.getItem("coread-duo"); } catch (e) {}
+  const hasActive = buddy.reads.some((r) => r.status === "active");
+  if (pick !== "stats" && pick !== "buddy") pick = hasActive ? "buddy" : "stats";
+  const showBuddy = pick === "buddy";
+  $("home-stats").hidden = showBuddy;
+  $("buddy").hidden = !showBuddy;
+  $("duo-empty").hidden = !(showBuddy && !$("buddy").children.length);
+  $("duo-stats").className = showBuddy ? "btn secondary" : "btn";
+  $("duo-buddy").className = showBuddy ? "btn" : "btn secondary";
+}
+$("duo-stats").onclick = () => { try { localStorage.setItem("coread-duo", "stats"); } catch (e) {} paintDuo(); };
+$("duo-buddy").onclick = () => { try { localStorage.setItem("coread-duo", "buddy"); } catch (e) {} paintDuo(); };
+
 async function renderBuddy() {
   const box = $("buddy");
   let first = !buddy.reads.length;
@@ -4524,6 +4541,7 @@ async function renderBuddy() {
     await loadBuddy();
   } catch (err) {
     box.replaceChildren(...(BUDDY_FULL ? [el("h3", {}, "Buddy Read"), el("p", { className: "meta" }, "Konnte nicht geladen werden: " + err.message)] : []));
+    paintDuo();
     return;
   }
   try {
@@ -4632,7 +4650,7 @@ async function renderBuddy() {
   } else if (BUDDY_FULL) {
     box.append(el("p", { className: "meta" }, "Gerade läuft kein Buddy Read. Schlagt unten eins vor."));
   }
-  if (!BUDDY_FULL) return;
+  if (!BUDDY_FULL) { paintDuo(); return; }
 
   // --- Rangliste: bis zu drei Vorschläge, per Drag and Drop auf Platz 1 bis 3 ziehen ---
   const ranked = [...proposals].sort((x, y) => (x.rank ?? 999) - (y.rank ?? 999) || (x.created_at < y.created_at ? -1 : 1));
@@ -5369,6 +5387,7 @@ function showTab(name) {
   }
   if (name === "home") {
     renderHome();
+    paintDuo();
     renderBuddy();
   }
   if (name === "kids") renderKids();

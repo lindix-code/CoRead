@@ -1355,3 +1355,11 @@ dialog.series-pick { height: 80vh; height: 80dvh; }
 .series-langs .chip { padding: 3px 9px; font-size: 0.78rem; }
 
 .series-copy { flex-shrink: 0; white-space: nowrap; }
+
+/* Statistik und Buddy Read in einer Kachel */
+.duo { margin: 16px 0; }
+.duo .duo-chips { margin-top: 0; margin-bottom: 10px; }
+.duo .duo-chips .btn { flex: 1; font-size: 0.9rem; padding: 8px 6px; }
+.duo .stats-card { margin: 0; }
+.duo .buddy { margin: 0; }
+.duo > .meta { margin: 8px 2px; }
