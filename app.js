@@ -220,6 +220,7 @@ function bookToDb(book) {
 }
 
 // Kinderbücher erkennt die App am Genre (beginnt mit „Kinder“); sie wohnen in Thea's Library, nicht in der Bibliothek
+const rateMark = (b) => (isKidBook(b) ? "♥" : "★"); // Kinderbücher werden mit Herzen bewertet
 const isKidBook = (b) => ((b.entry && b.entry.genres) || []).some((g) => /^kinder/i.test(String(g).trim()));
 
 async function fetchLibrary(userId, kidsMode = "exclude") {
@@ -834,7 +835,7 @@ function entryLine(book, listKey) {
     else if (e.status === "reading") parts.push("Lese ich gerade" + (e.progress != null ? (book.pages ? ` (S. ${e.progress}/${book.pages})` : ` (S. ${e.progress})`) : ""));
     else if (e.status === "dropped") parts.push("Abgebrochen" + (e.progress != null ? ` (S. ${e.progress})` : ""));
     else parts.push("Ungelesen");
-    if (e.rating) parts.push("★".repeat(e.rating));
+    if (e.rating) parts.push(rateMark(book).repeat(e.rating));
     return parts.join(" · ");
   }
   if (e.status) {
@@ -846,7 +847,7 @@ function entryLine(book, listKey) {
     parts.push(text);
   }
   if (e.owned && listKey !== "unread") parts.push("Im Regal");
-  if (e.rating) parts.push("★".repeat(e.rating));
+  if (e.rating) parts.push(rateMark(book).repeat(e.rating));
   return parts.join(" · ");
 }
 
@@ -1394,7 +1395,7 @@ function showDetail(book, readOnly = false, preset = null) {
     const ratingField = selectField(
       "Bewertung",
       "f-rating",
-      [["", "–"], ...[1, 2, 3, 4, 5].map((n) => [n, "★".repeat(n)])],
+      [["", "–"], ...[1, 2, 3, 4, 5].map((n) => [n, (entry && isKidBook({ entry }) ? "♥" : "★").repeat(n)])],
       entry ? entry.rating : ""
     );
 
