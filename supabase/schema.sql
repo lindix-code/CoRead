@@ -620,3 +620,7 @@ alter table public.library_entries add column if not exists series_total smallin
 
 -- Reihenfolge der Reihen (Migration 039)
 alter table public.profiles add column if not exists series_order jsonb;
+
+-- Prequels und Bonusausgaben (Migration 040)
+alter table public.library_entries add column if not exists series_prequels smallint;
+alter table public.library_entries add column if not exists series_bonus smallint;

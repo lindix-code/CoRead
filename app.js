@@ -247,7 +247,8 @@ async function fetchLibrary(userId, kidsMode = "exclude") {
   const columns = "status, owned, audiobook, ebook, started_at, finished_at, custom_cover, custom_title, progress_page, progress_mode, progress_chapter, chapters_total, progress_percent, pages_total, rating, books(*)";
   const query = (cols) => sb.from("library_entries").select(cols).eq("user_id", userId).order("added_at", { ascending: false });
   // Neue Spalten (z. B. genres) sind erst nach der Migration da; bis dahin ohne sie laden, damit die Bibliothek nie leer bleibt
-  let { data, error } = await query(columns + ", genres, language, custom_description, volume, thea, series, series_total");
+  let { data, error } = await query(columns + ", genres, language, custom_description, volume, thea, series, series_total, series_prequels, series_bonus");
+  if (error) ({ data, error } = await query(columns + ", genres, language, custom_description, volume, thea, series, series_total"));
   if (error) ({ data, error } = await query(columns + ", genres, language, custom_description, volume, thea"));
   if (error) ({ data, error } = await query(columns + ", genres, language, custom_description, volume"));
   if (error) ({ data, error } = await query(columns + ", genres, language"));
@@ -270,6 +271,8 @@ async function fetchLibrary(userId, kidsMode = "exclude") {
       thea: !!r.thea,
       series: r.series || null,
       seriesTotal: r.series_total || null,
+      seriesPrequels: r.series_prequels || null,
+      seriesBonus: r.series_bonus || null,
       customCover: r.custom_cover,
       customTitle: r.custom_title,
       status: r.status,
@@ -316,6 +319,8 @@ async function saveEntry(book, entry) {
   if (entry.thea !== undefined) extra.thea = !!entry.thea;
   if (entry.series !== undefined) extra.series = entry.series || null;
   if (entry.seriesTotal !== undefined) extra.series_total = entry.seriesTotal || null;
+  if (entry.seriesPrequels !== undefined) extra.series_prequels = entry.seriesPrequels || null;
+  if (entry.seriesBonus !== undefined) extra.series_bonus = entry.seriesBonus || null;
 
   const row = {
       ...extra,
@@ -340,6 +345,8 @@ async function saveEntry(book, entry) {
     delete row.thea;
     delete row.series;
     delete row.series_total;
+    delete row.series_prequels;
+    delete row.series_bonus;
     ({ error } = await sb.from("library_entries").upsert(row, { onConflict: "user_id,book_id" }));
   }
   if (error) throw error;
@@ -1040,7 +1047,13 @@ function bookLang(b) {
 // Band: von Hand hinterlegt, sonst aus dem Untertitel ("Roman. Bd. 3" -> Band 3, Untertitel "Roman")
 const VOLUME_RE = /[\s.,;:\-–]*\b(?:Bd|Band|Vol|Volume)\.?\s*(\d+)\b\.?/i;
 // Band 0 steht für ein Prequel (Vorgeschichte, nach Handlung); es steht in der Reihe vor Band 1
-const volLabel = (v) => (String(v) === "0" ? "Prequel" : `Band ${v}`);
+// 0 und 0,1 = Prequel, 0,2 = Prequel 2 usw. (liegen vor Band 1); ab 101 Bonusausgaben (Bonus 1, 2, …)
+const volLabel = (v) => {
+  const n = Number(v);
+  if (n >= 100) return `Bonus ${n - 100}`;
+  if (n >= 0 && n < 1) { const p = Math.round(n * 10); return p <= 1 ? "Prequel" : `Prequel ${p}`; }
+  return `Band ${v}`;
+};
 const volumeOf = (b) => {
   const v = (b.entry && b.entry.volume) || splitVolume(b).volume;
   return v === "" || v == null || isNaN(Number(v)) ? null : Number(v);
@@ -1227,35 +1240,48 @@ function renderSeriesManage() {
     return;
   }
   const msg = el("p", { className: "meta", role: "status" });
-  const rows = [...groups.entries()].sort((a, c) => collator.compare(a[0], c[0])).map(([name, count]) => {
+  const ICON_SAVE = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h10l4 4v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M8 4v5h7V4"/><rect x="8" y="14" width="8" height="6" rx="1"/></svg>';
+  const ICON_TRASH = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12"/><path d="M9 7V4h6v3"/></svg>';
+  const rows = orderedSeries(groups).map(([name, count]) => {
+    const ex = seriesExtrasOf(name);
     const nameIn = el("input", { type: "text", maxLength: 80, value: name });
     nameIn.setAttribute("aria-label", "Name der Reihe");
-    const totalIn = el("input", { type: "number", min: "1", max: "99", value: seriesTotalOf(name) || "", placeholder: "Bände" });
-    totalIn.setAttribute("aria-label", "Anzahl Bände");
-    const save = el("button", { className: "btn", type: "button" }, "Speichern");
-    const dissolve = el("button", { className: "btn secondary", type: "button" }, "Auflösen");
+    const num = (label, value) => {
+      const i = el("input", { type: "number", min: "0", max: "99", value: value || "", placeholder: "0" });
+      i.setAttribute("aria-label", label);
+      return el("label", { className: "series-num" }, el("span", { className: "meta" }, label), i);
+    };
+    const totalF = num("Bände", seriesTotalOf(name));
+    const preF = num("Prequels", ex.prequels);
+    const bonF = num("Bonus", ex.bonus);
+    const save = el("button", { className: "icon-btn", type: "button", title: "Speichern" });
+    save.innerHTML = ICON_SAVE;
+    save.setAttribute("aria-label", "Speichern");
+    const dissolve = el("button", { className: "icon-btn", type: "button", title: "Reihe auflösen" });
+    dissolve.innerHTML = ICON_TRASH;
+    dissolve.setAttribute("aria-label", "Reihe auflösen");
     const run = async (upd, ok) => {
       save.disabled = dissolve.disabled = true;
       const { error } = await sb.from("library_entries").update(upd).eq("user_id", me.id).eq("series", name);
-      if (error) { msg.textContent = "Konnte nicht gespeichert werden."; save.disabled = dissolve.disabled = false; return; }
+      if (error) { msg.textContent = /series_prequels|series_bonus/.test(error.message || "") ? "Migration 040 fehlt noch." : "Konnte nicht gespeichert werden."; save.disabled = dissolve.disabled = false; return; }
       await reloadMyLibrary();
       renderLibrary();
       renderHome();
       const m = $("series-manage").querySelector("[role=status]");
       if (m) m.textContent = ok;
     };
+    const val = (f) => { const v = f.querySelector("input").value; return v !== "" && Number(v) > 0 ? Math.min(99, Math.round(Number(v))) : null; };
     save.onclick = () => {
       const newName = nameIn.value.trim();
       if (!newName) { msg.textContent = "Der Name darf nicht leer sein."; return; }
-      const t = totalIn.value !== "" ? Math.max(1, Math.round(Number(totalIn.value))) : null;
-      run({ series: newName, series_total: t }, `„${newName}“ gespeichert.`);
+      run({ series: newName, series_total: val(totalF), series_prequels: val(preF), series_bonus: val(bonF) }, `„${newName}“ gespeichert.`);
     };
     dissolve.onclick = () => {
-      if (confirm(`Reihe „${name}“ auflösen? Die ${count} Bücher bleiben in deiner Bibliothek, nur die Zuordnung zur Reihe entfällt.`)) run({ series: null, series_total: null }, `„${name}“ aufgelöst.`);
+      if (confirm(`Reihe „${name}“ auflösen? Die ${count} Bücher bleiben in deiner Bibliothek, nur die Zuordnung zur Reihe entfällt.`)) run({ series: null, series_total: null, series_prequels: null, series_bonus: null }, `„${name}“ aufgelöst.`);
     };
-    return el("div", { className: "series-manage-row" }, nameIn, el("div", { className: "meta" }, `${count} ${count === 1 ? "Buch" : "Bücher"} in der Bibliothek`), el("div", { className: "series-manage-edit" }, totalIn, save, dissolve));
+    return el("div", { className: "series-manage-row" }, nameIn, el("div", { className: "series-manage-edit" }, totalF, preF, bonF, el("span", { className: "series-manage-spacer" }), save, dissolve));
   });
-  box.replaceChildren(el("p", { className: "meta" }, "Deine Reihen: Name und Anzahl der Bände gelten für alle Bücher der Reihe. Mit der Anzahl erscheinen die Platzhalter auf der Startseite."), ...rows, addNew, msg);
+  box.replaceChildren(el("p", { className: "meta" }, "Deine Reihen: Name und Anzahl (Bände, Prequels, Bonusausgaben) gelten für alle Bücher der Reihe. Mit den Anzahlen erscheinen die Platzhalter auf der Reihen-Seite."), ...rows, addNew, msg);
 }
 
 let autoCtl = null;
@@ -1408,7 +1434,7 @@ function pickForSeries(name, vol, oldBook, total) {
   const chooseNew = async (b) => {
     list.replaceChildren(el("p", { className: "meta" }, "Speichere …"));
     try {
-      await saveEntry(b, { status: null, owned: false, startedAt: null, finishedAt: null, progress: null, rating: null, series: name, volume: String(vol), seriesTotal: total || seriesTotalOf(name) });
+      await saveEntry(b, { status: null, owned: false, startedAt: null, finishedAt: null, progress: null, rating: null, series: name, volume: String(vol), seriesTotal: total || seriesTotalOf(name), seriesPrequels: seriesExtrasOf(name).prequels, seriesBonus: seriesExtrasOf(name).bonus });
       await dropOld(b);
       finish(null);
     } catch (e) {
@@ -1484,6 +1510,14 @@ function pickForSeries(name, vol, oldBook, total) {
   dlg.showModal();
 }
 
+// Anzahl der Prequels und Bonusausgaben einer Reihe (in den Einstellungen gepflegt)
+function seriesExtrasOf(name) {
+  const bs = myLibrary.filter((b) => b.entry && b.entry.series === name);
+  return {
+    prequels: Math.max(0, ...bs.map((b) => b.entry.seriesPrequels || 0)) || null,
+    bonus: Math.max(0, ...bs.map((b) => b.entry.seriesBonus || 0)) || null,
+  };
+}
 let pendingSeries = null; // neue Reihe, die noch kein Buch hat: { name, total }
 function seriesTotalOf(name) {
   const t = Math.max(0, ...myLibrary.filter((b) => b.entry && b.entry.series === name).map((b) => b.entry.seriesTotal || 0));
@@ -1625,20 +1659,28 @@ function renderSeriesPage() {
   const blocks = orderedSeries(groups)
     .map(([name, books]) => {
       const sorted = sortBooks(books, "series");
-      const maxVol = Math.max(0, ...books.map((b) => volumeOf(b) || 0));
+      const nv = (b) => { const v = volumeOf(b); return v === 0 ? 0.1 : v; }; // altes "Prequel" (0) = Prequel 1
+      const regular = books.map(nv).filter((v) => v != null && v >= 1 && v < 100);
+      const maxVol = Math.max(0, ...regular);
       const total = Math.max(maxVol, ...books.map((b) => (b.entry && b.entry.seriesTotal) || 0));
+      const ex = seriesExtrasOf(name);
+      const nPre = Math.max(ex.prequels || 0, ...books.map(nv).filter((v) => v != null && v > 0 && v < 1).map((v) => Math.round(v * 10)), 0);
+      const nBonus = Math.max(ex.bonus || 0, ...books.map(nv).filter((v) => v != null && v >= 100).map((v) => v - 100), 0);
       const read = books.filter((b) => b.entry.status === "read").length;
       const slots = [];
       const byVol = new Map();
       for (const b of sorted) {
-        const v = volumeOf(b);
+        const v = nv(b);
         if (v != null && !byVol.has(v)) byVol.set(v, b);
         else slots.push({ book: b, vol: v });
       }
       const numbered = [];
       for (const [v, b] of byVol) numbered.push({ book: b, vol: v });
       for (let v = 1; v <= total; v++) if (!byVol.has(v)) numbered.push({ book: null, vol: v });
+      for (let p = 1; p <= nPre; p++) if (!byVol.has(p / 10)) numbered.push({ book: null, vol: p / 10 });
+      for (let k = 1; k <= nBonus; k++) if (!byVol.has(100 + k)) numbered.push({ book: null, vol: 100 + k });
       numbered.sort((a, c) => a.vol - c.vol);
+      const allCount = total + nPre + nBonus;
       const items = [...numbered, ...slots];
       const covers = items.map((it) => {
         const wrap = el("div", { className: "series-item" });
@@ -1669,7 +1711,7 @@ function renderSeriesPage() {
       const block = el(
         "div",
         { className: "series-block" },
-        el("div", { className: "series-head" }, grip, el("div", { className: "series-title" }, nameEl, el("div", { className: "meta" }, total ? `${read} von ${total} gelesen` : `${read} von ${books.length} gelesen`)), plus),
+        el("div", { className: "series-head" }, grip, el("div", { className: "series-title" }, nameEl, el("div", { className: "meta" }, allCount ? `${read} von ${Math.max(allCount, books.length)} gelesen` : `${read} von ${books.length} gelesen`)), plus),
         el("div", { className: "genre-covers" }, ...covers)
       );
       block.dataset.name = name;
@@ -1950,8 +1992,9 @@ function showDetail(book, readOnly = false, preset = null) {
     const autoVol = splitVolume(book).volume;
     const curVol = entry && entry.volume ? String(entry.volume) : !entry && preset && preset.volume ? preset.volume : "";
     const volOptions = [["", autoVol ? `Automatisch (Band ${autoVol})` : "Kein Band"]];
-    volOptions.push(["0", "Prequel (vor Band 1)"]);
+    volOptions.push(["0", "Prequel (vor Band 1)"], ["0.2", "Prequel 2"], ["0.3", "Prequel 3"]);
     for (let i = 1; i <= 10; i++) volOptions.push([String(i), `Band ${i}`]);
+    volOptions.push(["101", "Bonus 1"], ["102", "Bonus 2"], ["103", "Bonus 3"]);
     if (curVol && !volOptions.some(([v]) => v === curVol)) volOptions.push([curVol, volLabel(curVol)]);
     const volumeField = selectField("Band", "f-volume", volOptions, curVol);
     volumeField.querySelector("select").onchange = (ev) => {
@@ -2131,6 +2174,8 @@ function showDetail(book, readOnly = false, preset = null) {
           volume: $("f-volume").value || null,
           series: curSeries() || null,
           seriesTotal: curSeries() ? seriesTotalOf(curSeries()) : null,
+          seriesPrequels: curSeries() ? seriesExtrasOf(curSeries()).prequels : null,
+          seriesBonus: curSeries() ? seriesExtrasOf(curSeries()).bonus : null,
           thea: theaOn,
           customDescription: readDesc(),
           startedAt,

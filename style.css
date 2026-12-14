@@ -1337,3 +1337,8 @@ dialog.series-pick { height: 80vh; height: 80dvh; }
 .series-block { position: relative; }
 .series-block.dragging { z-index: 5; opacity: .95; box-shadow: 0 6px 20px rgba(0,0,0,.25); background: var(--card); border-radius: 12px; }
 .series-block.drop-before { box-shadow: 0 -3px 0 0 var(--accent, #7a6fb0); }
+.series-manage-edit { flex-wrap: nowrap; gap: 6px; align-items: flex-end; }
+.series-num { display: flex; flex-direction: column; gap: 2px; }
+.series-num input { width: 58px; }
+.series-manage-spacer { flex: 1; }
+.series-manage-edit .icon-btn { padding: 8px; line-height: 0; }
