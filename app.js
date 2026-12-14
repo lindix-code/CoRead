@@ -1409,7 +1409,7 @@ function pickForSeries(name, vol, oldBook, total) {
   const chooseNew = async (b) => {
     list.replaceChildren(el("p", { className: "meta" }, "Speichere …"));
     try {
-      await saveEntry(b, { status: "want", owned: false, startedAt: null, finishedAt: null, progress: null, rating: null, series: name, volume: String(vol), seriesTotal: total || seriesTotalOf(name) });
+      await saveEntry(b, { status: "", owned: false, startedAt: null, finishedAt: null, progress: null, rating: null, series: name, volume: String(vol), seriesTotal: total || seriesTotalOf(name) });
       await dropOld(b);
       finish(null);
     } catch (e) {
@@ -1443,7 +1443,7 @@ function pickForSeries(name, vol, oldBook, total) {
     try {
       const own = new Set(myLibrary.map((b) => b.id));
       const found = (await searchBooks(text, "de")).filter((b) => !own.has(b.id));
-      outNote = found.length ? "Kommt ungelesen (ausgegraut) in die Reihe." : "Keine weiteren Treffer.";
+      outNote = found.length ? "Kommt ungelesen (ausgegraut) in die Reihe, nicht auf „Möchte ich lesen“." : "Keine weiteren Treffer.";
       outRows = found.slice(0, 20).map((b) => row(b, "", chooseNew));
     } catch (e) {
       outNote = e.message || "Suche fehlgeschlagen.";
@@ -1513,6 +1513,23 @@ function seriesGroups() {
   return groups;
 }
 
+// Reihenfolge der Reihen: von Hand sortiert (im Konto, sonst auf diesem Gerät), neue Reihen alphabetisch dahinter
+function getSeriesOrder() {
+  if (me && Array.isArray(me.series_order)) return me.series_order;
+  try { return JSON.parse(localStorage.getItem("coread-series-order") || "[]"); } catch (e) { return []; }
+}
+async function saveSeriesOrder(names) {
+  try { localStorage.setItem("coread-series-order", JSON.stringify(names)); } catch (e) {}
+  me.series_order = names;
+  const { error } = await sb.from("profiles").update({ series_order: names }).eq("id", me.id);
+  if (error) delete me.series_order; // Migration 039 fehlt noch: Reihenfolge nur auf diesem Gerät
+}
+function orderedSeries(groups) {
+  const order = getSeriesOrder();
+  const rank = (n) => { const i = order.indexOf(n); return i < 0 ? 1e6 : i; };
+  return [...groups.entries()].sort((a, c) => rank(a[0]) - rank(c[0]) || collator.compare(a[0], c[0]));
+}
+
 // Startseite: Teaser, der zur Unterseite "Reihen" führt
 function renderHomeSeries() {
   const box = $("home-series");
@@ -1524,11 +1541,9 @@ function renderHomeSeries() {
     box.replaceChildren();
     return;
   }
-  const all = [...groups.values()].flat();
-  const read = all.filter((b) => b.entry.status === "read").length;
-  const open = el("button", { className: "want-open", type: "button" }, el("h3", {}, "Reihen"), el("span", { className: "meta" }, `${groups.size} ${groups.size === 1 ? "Reihe" : "Reihen"} · ${read} von ${all.length} gelesen ›`));
+  const open = el("button", { className: "want-open", type: "button" }, el("h3", {}, "Reihen"), el("span", { className: "meta" }, `${groups.size} ${groups.size === 1 ? "Reihe" : "Reihen"} ›`));
   open.onclick = () => showTab("series");
-  const covers = [...groups.values()].map((books) => sortBooks(books, "series")[0]);
+  const covers = orderedSeries(groups).map(([, books]) => sortBooks(books, "series")[0]);
   box.replaceChildren(el("div", { className: "shelf-head" }, open), el("div", { className: "genre-covers" }, ...covers.map((b) => {
     const tile = el("button", { className: "genre-cover", type: "button", title: b.entry.series }, coverElement(b));
     tile.onclick = () => showTab("series");
@@ -1537,6 +1552,53 @@ function renderHomeSeries() {
 }
 
 // Unterseite "Reihen": alle Reihen mit Plus zum Ergänzen
+// Reihen per Ziehen am Griff umsortieren (der Block folgt dem Finger, beim Loslassen wird einsortiert und gespeichert)
+function startSeriesDrag(ev, block, box) {
+  ev.preventDefault();
+  const grip = ev.currentTarget;
+  const others = () => [...box.querySelectorAll(".series-block")].filter((b) => b !== block);
+  const startY = ev.clientY + window.scrollY;
+  let y = ev.clientY;
+  let target = null; // Block, vor den eingefügt wird (null = ans Ende)
+  block.classList.add("dragging");
+  const update = () => {
+    block.style.transform = `translateY(${y + window.scrollY - startY}px)`;
+    const mid = y;
+    target = null;
+    for (const b of others()) {
+      b.classList.remove("drop-before");
+      const r = b.getBoundingClientRect();
+      if (!target && mid < r.top + r.height / 2) target = b;
+    }
+    if (target) target.classList.add("drop-before");
+  };
+  let raf = 0;
+  const tick = () => {
+    if (y < 90) window.scrollBy(0, -10);
+    else if (y > window.innerHeight - 90) window.scrollBy(0, 10);
+    update();
+    raf = requestAnimationFrame(tick);
+  };
+  const move = (e) => { y = e.clientY; };
+  const up = () => {
+    cancelAnimationFrame(raf);
+    document.removeEventListener("pointermove", move);
+    document.removeEventListener("pointerup", up);
+    document.removeEventListener("pointercancel", up);
+    block.classList.remove("dragging");
+    block.style.transform = "";
+    for (const b of others()) b.classList.remove("drop-before");
+    const anchor = target || box.querySelector(":scope > .btn");
+    box.insertBefore(block, anchor);
+    saveSeriesOrder([...box.querySelectorAll(".series-block")].map((b) => b.dataset.name));
+    renderHomeSeries();
+  };
+  document.addEventListener("pointermove", move);
+  document.addEventListener("pointerup", up);
+  document.addEventListener("pointercancel", up);
+  raf = requestAnimationFrame(tick);
+}
+
 function renderSeriesPage() {
   const box = $("series-page");
   if (!box) return;
@@ -1547,8 +1609,7 @@ function renderSeriesPage() {
     box.replaceChildren(addNew, el("p", { className: "meta" }, "Noch keine Reihen. Lege eine an oder lass sie unter Einstellungen > Romanreihen suchen."));
     return;
   }
-  const blocks = [...groups.entries()]
-    .sort((a, c) => collator.compare(a[0], c[0]))
+  const blocks = orderedSeries(groups)
     .map(([name, books]) => {
       const sorted = sortBooks(books, "series");
       const maxVol = Math.max(0, ...books.map((b) => volumeOf(b) || 0));
@@ -1593,12 +1654,20 @@ function renderSeriesPage() {
       plus.onclick = () => {
         pickForSeries(name, nextVol, null, null);
       };
-      return el(
+      const complete = books.every((b) => b.entry.status === "read") && numbered.every((it) => it.book);
+      const grip = el("button", { className: "series-grip", type: "button", title: "Zum Verschieben gedrückt halten und ziehen" }, "⋮⋮");
+      grip.setAttribute("aria-label", `Reihe „${name}“ verschieben`);
+      const nameEl = el("strong", {}, name);
+      if (complete) nameEl.append(el("span", { className: "series-done", title: "Komplett gelesen" }, " ✓"));
+      const block = el(
         "div",
         { className: "series-block" },
-        el("div", { className: "series-head" }, el("div", {}, el("strong", {}, name), el("div", { className: "meta" }, total ? `${read} von ${total} gelesen` : `${read} von ${books.length} gelesen`)), plus),
+        el("div", { className: "series-head" }, grip, el("div", { className: "series-title" }, nameEl, el("div", { className: "meta" }, total ? `${read} von ${total} gelesen` : `${read} von ${books.length} gelesen`)), plus),
         el("div", { className: "genre-covers" }, ...covers)
       );
+      block.dataset.name = name;
+      grip.onpointerdown = (ev) => startSeriesDrag(ev, block, box);
+      return block;
     });
   box.replaceChildren(...blocks, addNew);
 }
@@ -2297,7 +2366,7 @@ $("add-close").onclick = () => $("add-dialog").close();
 $("add-dialog").addEventListener("close", () => { addKind = null; addFrom = null; seriesTarget = null; });
 $("add-form").onsubmit = async (event) => {
   event.preventDefault();
-  const preset = addFrom === "series" && seriesTarget ? { owned: false, status: "want", series: seriesTarget.name, volume: String(seriesTarget.vol) } : PRESETS[addFrom || libList];
+  const preset = addFrom === "series" && seriesTarget ? { owned: false, status: "", series: seriesTarget.name, volume: String(seriesTarget.vol) } : PRESETS[addFrom || libList];
   $("add-status").textContent = "Suche läuft …";
   $("add-results").replaceChildren();
   try {

@@ -617,3 +617,6 @@ alter table public.profiles add column if not exists show_thea boolean not null 
 -- Reihen (Migration 038)
 alter table public.library_entries add column if not exists series text;
 alter table public.library_entries add column if not exists series_total smallint;
+
+-- Reihenfolge der Reihen (Migration 039)
+alter table public.profiles add column if not exists series_order jsonb;

@@ -1330,3 +1330,10 @@ dialog.series-pick { height: 80vh; height: 80dvh; }
 .series-pick-head { font-size: 0.78rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 12px 0 4px; }
 .series-pick-actions { display: flex; gap: 8px; }
 .series-pick-actions .btn { flex: 1; }
+.series-head { gap: 6px; }
+.series-title { flex: 1; min-width: 0; }
+.series-done { color: #3a9a5b; font-weight: 700; }
+.series-grip { background: none; border: 0; padding: 6px 4px; color: var(--muted); font-size: 1.1rem; line-height: 1; letter-spacing: -2px; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.series-block { position: relative; }
+.series-block.dragging { z-index: 5; opacity: .95; box-shadow: 0 6px 20px rgba(0,0,0,.25); background: var(--card); border-radius: 12px; }
+.series-block.drop-before { box-shadow: 0 -3px 0 0 var(--accent, #7a6fb0); }
