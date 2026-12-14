@@ -1511,8 +1511,8 @@ function pickForSeries(name, vol, oldBook, total) {
 }
 
 // Anzahl der Prequels und Bonusausgaben einer Reihe (in den Einstellungen gepflegt)
-function seriesExtrasOf(name) {
-  const bs = myLibrary.filter((b) => b.entry && b.entry.series === name);
+function seriesExtrasOf(name, lib = myLibrary) {
+  const bs = lib.filter((b) => b.entry && b.entry.series === name);
   return {
     prequels: Math.max(0, ...bs.map((b) => b.entry.seriesPrequels || 0)) || null,
     bonus: Math.max(0, ...bs.map((b) => b.entry.seriesBonus || 0)) || null,
@@ -1549,9 +1549,9 @@ function newSeriesDialog() {
   nameIn.focus();
 }
 
-function seriesGroups() {
+function seriesGroups(lib = myLibrary) {
   const groups = new Map();
-  for (const b of myLibrary) {
+  for (const b of lib) {
     const name = b.entry && b.entry.series;
     if (!name) continue;
     if (!groups.has(name)) groups.set(name, []);
@@ -1571,8 +1571,7 @@ async function saveSeriesOrder(names) {
   const { error } = await sb.from("profiles").update({ series_order: names }).eq("id", me.id);
   if (error) delete me.series_order; // Migration 039 fehlt noch: Reihenfolge nur auf diesem Gerät
 }
-function orderedSeries(groups) {
-  const order = getSeriesOrder();
+function orderedSeries(groups, order = getSeriesOrder()) {
   const rank = (n) => { const i = order.indexOf(n); return i < 0 ? 1e6 : i; };
   return [...groups.entries()].sort((a, c) => rank(a[0]) - rank(c[0]) || collator.compare(a[0], c[0]));
 }
@@ -1589,11 +1588,11 @@ function renderHomeSeries() {
     return;
   }
   const open = el("button", { className: "want-open", type: "button" }, el("h3", {}, "Reihen"), el("span", { className: "meta" }, `${groups.size} ${groups.size === 1 ? "Reihe" : "Reihen"} ›`));
-  open.onclick = () => showTab("series");
+  open.onclick = () => { seriesFriendView = false; showTab("series"); };
   const covers = orderedSeries(groups).map(([, books]) => sortBooks(books, "series")[0]);
   box.replaceChildren(el("div", { className: "shelf-head" }, open), el("div", { className: "genre-covers" }, ...covers.map((b) => {
     const tile = el("button", { className: "genre-cover", type: "button", title: b.entry.series }, coverElement(b));
-    tile.onclick = () => showTab("series");
+    tile.onclick = () => { seriesFriendView = false; showTab("series"); };
     return tile;
   })));
 }
@@ -1647,6 +1646,9 @@ function startSeriesDrag(ev, block, box) {
 }
 
 // Bände in einer Reihe tauschen: Cover gedrückt halten, auf einen anderen Platz (Buch oder Platzhalter) ziehen und loslassen
+// Reihen-Seite: eigene (false) oder die der Freundin (true, nur ansehen)
+let seriesFriendView = false;
+let friendSeriesLib = [];
 let coverDragActive = false;
 let coverDragEndedAt = 0;
 const coverDragJustEnded = () => Date.now() - coverDragEndedAt < 400;
@@ -1725,21 +1727,24 @@ function attachCoverDrag(tile, wrap, book, name, vol) {
 function renderSeriesPage() {
   const box = $("series-page");
   if (!box) return;
-  const groups = seriesGroups();
+  const ro = seriesFriendView; // Reihen der Freundin: nur ansehen
+  const lib = ro ? friendSeriesLib : myLibrary;
+  const groups = seriesGroups(lib);
+  $("series-title").textContent = ro ? `${friendNick || (friend && friend.display_name) || "Freundin"}s Reihen` : "Reihen";
   const addNew = el("button", { className: "btn", type: "button" }, "+ Neue Reihe");
   addNew.onclick = newSeriesDialog;
   if (!groups.size) {
-    box.replaceChildren(addNew, el("p", { className: "meta" }, "Noch keine Reihen. Lege eine an oder lass sie unter Einstellungen > Romanreihen suchen."));
+    box.replaceChildren(...(ro ? [] : [addNew]), el("p", { className: "meta" }, ro ? "Noch keine Reihen." : "Noch keine Reihen. Lege eine an oder lass sie unter Einstellungen > Romanreihen suchen."));
     return;
   }
-  const blocks = orderedSeries(groups)
+  const blocks = orderedSeries(groups, ro ? (friend && Array.isArray(friend.series_order) ? friend.series_order : []) : undefined)
     .map(([name, books]) => {
       const sorted = sortBooks(books, "series");
       const nv = (b) => { const v = volumeOf(b); return v === 0 ? 0.1 : v; }; // altes "Prequel" (0) = Prequel 1
       const regular = books.map(nv).filter((v) => v != null && v >= 1 && v < 100);
       const maxVol = Math.max(0, ...regular);
       const total = Math.max(maxVol, ...books.map((b) => (b.entry && b.entry.seriesTotal) || 0));
-      const ex = seriesExtrasOf(name);
+      const ex = seriesExtrasOf(name, lib);
       const nPre = Math.max(ex.prequels || 0, ...books.map(nv).filter((v) => v != null && v > 0 && v < 1).map((v) => Math.round(v * 10)), 0);
       const nBonus = Math.max(ex.bonus || 0, ...books.map(nv).filter((v) => v != null && v >= 100).map((v) => v - 100), 0);
       const read = books.filter((b) => b.entry.status === "read").length;
@@ -1764,11 +1769,11 @@ function renderSeriesPage() {
         let tile;
         if (it.book) {
           tile = el("button", { className: "genre-cover" + (it.book.entry.status === "read" ? "" : " dim"), type: "button", title: it.book.title }, coverElement(it.book));
-          tile.onclick = () => { if (!coverDragJustEnded()) showDetail(it.book, false); };
-          attachCoverDrag(tile, wrap, it.book, name, it.vol);
+          tile.onclick = () => { if (!coverDragJustEnded()) showDetail(it.book, ro); };
+          if (!ro) attachCoverDrag(tile, wrap, it.book, name, it.vol);
         } else {
-          tile = el("button", { className: "genre-cover ghost", type: "button", title: "Buch aus der Bibliothek wählen" }, volLabel(it.vol));
-          tile.onclick = () => pickForSeries(name, it.vol, null);
+          tile = el(ro ? "div" : "button", { className: "genre-cover ghost", type: "button", title: "Buch aus der Bibliothek wählen" }, volLabel(it.vol));
+          if (!ro) tile.onclick = () => pickForSeries(name, it.vol, null);
         }
         wrap.append(tile, el("div", { className: "meta series-cap" }, it.vol != null ? volLabel(it.vol) : ""));
         return wrap;
@@ -1789,14 +1794,14 @@ function renderSeriesPage() {
       const block = el(
         "div",
         { className: "series-block" },
-        el("div", { className: "series-head" }, grip, el("div", { className: "series-title" }, nameEl, el("div", { className: "meta" }, allCount ? `${read} von ${Math.max(allCount, books.length)} gelesen` : `${read} von ${books.length} gelesen`)), plus),
+        el("div", { className: "series-head" }, ...(ro ? [] : [grip]), el("div", { className: "series-title" }, nameEl, el("div", { className: "meta" }, allCount ? `${read} von ${Math.max(allCount, books.length)} gelesen` : `${read} von ${books.length} gelesen`)), ...(ro ? [] : [plus])),
         el("div", { className: "genre-covers" }, ...covers)
       );
       block.dataset.name = name;
-      grip.onpointerdown = (ev) => startSeriesDrag(ev, block, box);
+      if (!ro) grip.onpointerdown = (ev) => startSeriesDrag(ev, block, box);
       return block;
     });
-  box.replaceChildren(...blocks, addNew);
+  box.replaceChildren(...blocks, ...(ro ? [] : [addNew]));
 }
 
 function renderHomeWant() {
@@ -4288,7 +4293,7 @@ $("buddy-composer").onsubmit = async (event) => {
   renderBuddyThread();
 };
 $("buddy-back").onclick = () => showTab("home");
-$("series-back").onclick = () => showTab("home");
+$("series-back").onclick = () => showTab(seriesFriendView ? "friend" : "home");
 
 // Nach einem Fortschritts-Update: sind Kommentare der anderen Person freigeschaltet worden?
 async function checkBuddyUnlocks(bookId, beforePage) {
@@ -5124,7 +5129,7 @@ function showTab(name) {
   if (name === "kids" && !kidsEnabled()) name = "home";
   if (name === "bookclub") name = "home"; // BookClub-Reiter ist weg: der offene CoRead steht auf der Startseite
   rememberView(name);
-  const navName = name === "settings" ? "profile" : name === "buddy" || name === "series" ? "home" : name;
+  const navName = name === "settings" ? "profile" : name === "series" ? (seriesFriendView ? "friend" : "home") : name === "buddy" ? "home" : name;
   for (const n of ["home", "library", "journal", "feed", "kids", "profile", "settings", "buddy", "series", "friend"]) {
     $("view-" + n).hidden = n !== name;
     if (n !== "settings" && n !== "buddy" && n !== "series") $("tab-" + n).classList.toggle("active", n === navName);
@@ -6010,6 +6015,24 @@ async function renderFriendShelves() {
   $("friend-want").replaceChildren(
     ...(theirWant.length ? wantCovers(theirWant, true) : [el("p", { className: "meta" }, "Noch nichts auf dieser Liste.")])
   );
+
+  // Reihen der Freundin (nur ansehen)
+  friendSeriesLib = lib;
+  const fGroups = seriesGroups(lib);
+  const fBox = $("friend-series");
+  fBox.hidden = !fGroups.size;
+  if (fGroups.size) {
+    const fOpen = el("button", { className: "want-open", type: "button" }, el("h3", {}, "Reihen"), el("span", { className: "meta" }, `${fGroups.size} ${fGroups.size === 1 ? "Reihe" : "Reihen"} ›`));
+    const goSeries = () => { seriesFriendView = true; showTab("series"); };
+    fOpen.onclick = goSeries;
+    const fOrder = friend && Array.isArray(friend.series_order) ? friend.series_order : [];
+    fBox.replaceChildren(el("div", { className: "shelf-head" }, fOpen), el("div", { className: "genre-covers" }, ...orderedSeries(fGroups, fOrder).map(([n, books]) => {
+      const first = sortBooks(books, "series")[0];
+      const tile = el("button", { className: "genre-cover", type: "button", title: n }, coverElement(first));
+      tile.onclick = goSeries;
+      return tile;
+    })));
+  }
 
   // Lieblingsbücher als Galerie
   try {
