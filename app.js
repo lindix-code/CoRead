@@ -1236,7 +1236,10 @@ function renderHomeWant() {
   box.hidden = false;
   const plus = el("button", { className: "shelf-add", type: "button" }, "+");
   plus.setAttribute("aria-label", "Buch zu „Möchte ich lesen“ hinzufügen");
-  plus.onclick = () => $("add-sheet").showModal();
+  plus.onclick = () => {
+    sheetFrom = "want";
+    $("add-sheet").showModal();
+  };
   // Titel und Anzahl öffnen die ganze Liste in der Bibliothek (untereinander durchscrollbar)
   const openAll = el("button", { className: "want-open", type: "button" }, el("h3", {}, "Möchte ich lesen"), el("span", { className: "meta" }, `${mine.length} ${mine.length === 1 ? "Buch" : "Bücher"} ›`));
   openAll.onclick = () => {
@@ -1249,12 +1252,13 @@ function renderHomeWant() {
 }
 
 // Startseite: "Möchte ich lesen" – Kopfzeile mit Anzahl und Plus (Scannen oder Suchen), auch wenn die Liste noch leer ist
+let sheetFrom = "want"; // Ziel des Plus-Menüs: "want" (Startseite) oder "thea" (Theas Bücherregal)
 function homeAddMenu(scan) {
   addKind = null;
-  addFrom = "want";
+  addFrom = sheetFrom;
   $("add-sheet").close();
   $("import-open").hidden = true;
-  $("add-title").textContent = "Buch hinzufügen: Möchte ich lesen";
+  $("add-title").textContent = sheetFrom === "thea" ? "Buch hinzufügen: Theas Bücherregal" : "Buch hinzufügen: Möchte ich lesen";
   $("add-query").value = "";
   $("add-status").textContent = "";
   $("add-results").replaceChildren();
@@ -1358,7 +1362,7 @@ function showDetail(book, readOnly = false, preset = null) {
     const finishedField = el("div", { className: "field" }, finishedLabel, finishedDate.root);
     const progressLabel = el("span", {}, "Aktuelle Seite");
     const statusSelect = statusField.querySelector("select");
-    let theaOn = !!(entry && entry.thea);
+    let theaOn = entry ? !!entry.thea : !!(preset && preset.thea);
     const updateDateFields = () => {
       if (theaOn) {
         // Theas Bücherregal: kein Lesestatus, kein Bücherregal-Haken, nur Bewertung
@@ -1408,7 +1412,7 @@ function showDetail(book, readOnly = false, preset = null) {
     const ratingField = selectField(
       "Bewertung",
       "f-rating",
-      [["", "–"], ...[1, 2, 3, 4, 5].map((n) => [n, (entry && entry.thea ? "♥" : "★").repeat(n)])],
+      [["", "–"], ...[1, 2, 3, 4, 5].map((n) => [n, (theaOn ? "♥" : "★").repeat(n)])],
       entry ? entry.rating : ""
     );
 
@@ -1842,6 +1846,7 @@ const PRESETS = {
   read: { owned: false, status: "read" },
   want: { owned: false, status: "want" },
   dropped: { owned: false, status: "dropped" },
+  thea: { owned: false, status: "", thea: true },
 };
 
 $("lib-add").onclick = () => {
@@ -4521,6 +4526,16 @@ async function renderKids() {
   select.setAttribute("aria-label", "Sprache");
   for (const [val, text] of [["", "Alle Sprachen"], ["en", "Englisch"], ["de", "Deutsch"]]) select.append(el("option", { value: val, selected: kidsLang === val }, text));
   const bar = el("div", { className: "lib-toolbar" }, search);
+  if (!readOnly) {
+    const plus = el("button", { className: "btn add-btn", type: "button" }, "+");
+    plus.setAttribute("aria-label", "Buch zu Theas Bücherregal hinzufügen");
+    plus.title = "Buch hinzufügen";
+    plus.onclick = () => {
+      sheetFrom = "thea";
+      $("add-sheet").showModal();
+    };
+    bar.append(plus);
+  }
   const langRow = el("label", { className: "sort-row" }, "Sprache:", select);
   const sortSel = el("select");
   sortSel.setAttribute("aria-label", "Sortieren");
