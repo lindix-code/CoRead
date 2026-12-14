@@ -1282,3 +1282,7 @@ header { padding-top: calc(8px + env(safe-area-inset-top)); min-height: calc(52p
 #genre-manage .genre-row { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
 #genre-manage .genre-name { flex: 1; min-width: 0; }
 .field textarea { font-family: inherit; resize: vertical; line-height: 1.4; }
+.desc-box { position: relative; }
+.desc-box .description { padding-right: 34px; }
+.desc-edit { position: absolute; top: 0; right: 0; background: none; border: 0; font-size: 1.1rem; padding: 2px 4px; cursor: pointer; }
+.desc-box textarea { width: 100%; box-sizing: border-box; margin-top: 4px; padding: 10px 12px; font-size: 1rem; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }

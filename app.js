@@ -1239,7 +1239,8 @@ function showDetail(book, readOnly = false, preset = null) {
   description.textContent = plainText(book.description) || "Keine Beschreibung vorhanden.";
 
   const coverTools = el("div", { className: "cover-tools" });
-  const content = el("div", { className: "detail" }, top, coverTools, description);
+  const descBox = el("div", { className: "desc-box" }, description);
+  const content = el("div", { className: "detail" }, top, coverTools, descBox);
 
   if (readOnly) {
     const line = entryLine(book);
@@ -1402,7 +1403,16 @@ function showDetail(book, readOnly = false, preset = null) {
     const descInput = el("textarea", { id: "f-desc", rows: 6, value: plainText(book.description), placeholder: "Eigene Beschreibung …" });
     descInput.setAttribute("aria-label", "Beschreibung");
     descInput.oninput = () => (quickSave.hidden = false);
-    const descField = el("div", { className: "field" }, "Beschreibung (auch Zaza sieht deine Version)", descInput);
+    descInput.hidden = true;
+    const descEdit = el("button", { className: "desc-edit", type: "button", title: "Beschreibung ändern", ariaLabel: "Beschreibung ändern" }, "✏️");
+    const descHint = el("div", { className: "meta", hidden: true }, "Deine Version sieht auch Zaza.");
+    descEdit.onclick = () => {
+      descInput.hidden = !descInput.hidden;
+      descHint.hidden = descInput.hidden;
+      description.hidden = !descInput.hidden;
+      if (!descInput.hidden) descInput.focus();
+    };
+    descBox.append(descEdit, descHint, descInput);
     const readDesc = () => {
       const t = descInput.value.trim();
       return t && t !== origDesc.trim() ? t : null;
@@ -1546,7 +1556,7 @@ function showDetail(book, readOnly = false, preset = null) {
       };
       actions.append(removeBtn);
     }
-    content.append(titleField, volumeField, descField, statusField, startedField, finishedField, ownedField, audioField, ebookField, genreField, langField, progressField, pagesField, chaptersField, ratingField, actions, msg, quickSave);
+    content.append(titleField, volumeField, statusField, startedField, finishedField, ownedField, audioField, ebookField, genreField, langField, progressField, pagesField, chaptersField, ratingField, actions, msg, quickSave);
   }
 
   $("detail-content").replaceChildren(content);
