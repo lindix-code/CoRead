@@ -959,7 +959,7 @@ function plainText(html) {
 
 function fact(label, value) {
   if (!value) return null;
-  return el("div", label === "ISBN" ? { className: "fact-nowrap" } : {}, `${label}: ${value}`);
+  return el("div", label === "ISBN" || label === "Erschienen" ? { className: "fact-nowrap" } : {}, `${label}: ${value}`);
 }
 
 function selectField(label, id, options, value) {
