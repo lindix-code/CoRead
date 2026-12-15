@@ -3271,7 +3271,7 @@ function heroCard(book) {
   const noteSvg = (n) =>
     `<svg viewBox="0 0 24 24" width="${n}" height="${n}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4"/><path d="M14 3l5 5v2"/><path d="M14 3v5h5"/><path d="M8 12h4M8 16h2"/><path d="M13.5 20.5l.6-2.4 5.6-5.6a1.4 1.4 0 0 1 2 2l-5.6 5.6z"/></svg>`;
   const noteBtn = compact ? el("button", { className: "hero-toggle hero-note", type: "button" }) : el("button", { className: "btn secondary note-big", type: "button" });
-  noteBtn.innerHTML = compact ? noteSvg(20) : noteSvg(22) + "<span>Notiz</span>";
+  noteBtn.innerHTML = compact ? noteSvg(20) : noteSvg(24);
   noteBtn.setAttribute("aria-label", "Notiz zu diesem Buch");
   noteBtn.title = "Notiz";
   noteBtn.onclick = () => {
