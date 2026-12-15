@@ -1465,3 +1465,4 @@ dialog { overscroll-behavior: contain; }
 .note-item textarea, .notes-composer textarea { outline: none; -webkit-tap-highlight-color: transparent; }
 .note-item textarea:focus, .notes-composer textarea:focus { outline: none; box-shadow: none; border-color: var(--accent); }
 .note-ok { margin-top: 8px; width: 100%; }
+.note-actions { gap: 0; }
