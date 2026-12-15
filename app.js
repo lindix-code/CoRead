@@ -2391,11 +2391,8 @@ function showDetail(book, readOnly = false, preset = null) {
         renderKids();
         // Neu als "Gelesen" markiert: nach Sternen und Bewertung fragen (Kinderbücher zählen nicht)
         if (status === "read" && !(entry && entry.status === "read") && myLibrary.some((b) => b.id === book.id)) {
-          openFinishDialog(myLibrary.find((b) => b.id === book.id), {
-            status: entry ? entry.status : null,
-            finishedAt: entry ? entry.finishedAt || null : null,
-            progress: entry && entry.progress != null ? entry.progress : null,
-          });
+          // Über den Steckbrief (Dropdown): kein Zurück-Knopf, das Buch gilt dann als irgendwann gelesen
+          openFinishDialog(myLibrary.find((b) => b.id === book.id), null);
         } else if (finishing) {
           releaseParty();
         }
