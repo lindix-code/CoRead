@@ -44,7 +44,7 @@ function isUnread(b) {
 
 const LISTS = [
   ["shelf", "Mein Bücherregal", (b) => b.entry.owned],
-  ["unread", "Ungelesene Bücher", isUnread],
+  ["unread", "Möchte ich lesen", isUnread],
   // Im Regal, aber ohne Leseliste (Bildbände, Sachbücher …): zählt zum Regal, nicht zum Stapel
   ["none", "Keine Leseliste", (b) => b.entry.owned && !b.entry.status],
   ["read", "Abgeschlossen", (b) => b.entry.status === "read"],
