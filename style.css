@@ -1473,3 +1473,6 @@ dialog { overscroll-behavior: contain; }
 .cover-menu-item { background: none; border: 0; color: inherit; text-align: left; padding: 12px 14px; font: inherit; cursor: pointer; }
 .cover-menu-item + .cover-menu-item { border-top: 1px solid var(--line); }
 .cover-menu-item[hidden] { display: none; }
+.cover-slot.has-pen { align-self: flex-start; height: fit-content; }
+.cover-slot.has-pen > img, .cover-slot.has-pen > .cover-placeholder { display: block; }
+.cover-pen { right: 8px; bottom: 8px; background: rgba(0,0,0,.35); border-color: rgba(255,255,255,.6); color: rgba(255,255,255,.9); }
