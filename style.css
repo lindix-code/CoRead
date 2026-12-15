@@ -729,17 +729,27 @@ header { flex-wrap: wrap; gap: 4px; }
 .classic-readers { font-size: 0.7rem; color: var(--muted); min-height: 1em; }
 
 /* Startbild beim Laden */
+/* iOS (Home-Bildschirm-App): Die Fläche endet beim Start manchmal oberhalb der Home-Leiste und
+   darunter blitzt der cremefarbene Hintergrund durch. Deshalb reicht das Startbild nach unten über
+   den Rand hinaus (--splash-extra) und der Hintergrund dahinter ist solange in der Startbild-Farbe. */
 #splash {
+  --splash-extra: 160px;
   position: fixed;
-  inset: 0;
+  top: 0; left: 0; right: 0;
+  bottom: calc(-1 * var(--splash-extra));
   z-index: 9999;
   background: var(--primary);
   transition: opacity 0.45s ease;
 }
+html:has(#splash:not([hidden])) { background: var(--primary); }
+:root[data-theme="pastel"]:has(#splash:not([hidden])) { background: #ad91a9; }
+:root[data-theme="flieder-hell"]:has(#splash:not([hidden])),
+:root[data-theme="flieder-dunkel"]:has(#splash:not([hidden])) { background: #44435d; }
 #splash::before {
   content: "";
   position: absolute;
-  inset: 0;
+  top: 0; left: 0; right: 0;
+  bottom: var(--splash-extra);
   background: url("assets/splash.jpg") center / contain no-repeat;
   transition: transform 1.6s cubic-bezier(0.45, 0, 0.2, 1);
 }
