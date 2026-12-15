@@ -1424,3 +1424,4 @@ dialog.series-pick { height: 80vh; height: 80dvh; }
 .hero.compact { align-items: stretch; }
 .hero.compact .hero-cover { display: flex; }
 .hero.compact .hero-cover img, .hero.compact .hero-cover .cover-placeholder { height: auto; aspect-ratio: auto; align-self: stretch; object-fit: cover; }
+.hero.compact .hero-cover { width: 104px; }
