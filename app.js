@@ -2094,7 +2094,6 @@ function showDetail(book, readOnly = false, preset = null) {
         "div",
         { className: "facts" },
         ...[
-          fact("Untertitel", splitVolume(book).subtitle),
           bandFact,
           fact("Verlag", book.publisher),
           fact("Erschienen", book.publishedDate),
@@ -2556,7 +2555,22 @@ function showDetail(book, readOnly = false, preset = null) {
       };
       pinRow.append(pinBtn);
     } else pinRow.hidden = true;
-    content.append(titleField, volumeField, seriesSuggest, seriesField, seriesTotalField, statusField, startedField, finishedField, ownedField, theaField, audioField, ebookField, genreField, langField, progressField, pagesField, chaptersField, ratingField, shortNoteField, ...(notesField ? [notesField] : []), pinRow, actions, msg, quickSave);
+    const paneInfo = el("div", { className: "detail-pane" }, coverTools, descBox, titleField, volumeField, seriesSuggest, seriesField, seriesTotalField, statusField, startedField, finishedField, ownedField, theaField, audioField, ebookField, genreField, langField, progressField, pagesField, chaptersField, ratingField, shortNoteField, pinRow, actions, msg);
+    if (notesField) {
+      // Chips: zwischen Steckbrief und Notizen wechseln
+      const paneNotes = el("div", { className: "detail-pane", hidden: true }, notesField);
+      const tabInfo = el("button", { className: "chip toggle on", type: "button" }, "Steckbrief");
+      const tabNotes = el("button", { className: "chip toggle", type: "button" }, "Notizen");
+      const showTab = (notes) => {
+        paneInfo.hidden = notes;
+        paneNotes.hidden = !notes;
+        tabInfo.classList.toggle("on", !notes);
+        tabNotes.classList.toggle("on", notes);
+      };
+      tabInfo.onclick = () => showTab(false);
+      tabNotes.onclick = () => showTab(true);
+      content.append(el("div", { className: "chips detail-tabs" }, tabInfo, tabNotes), paneInfo, paneNotes, quickSave);
+    } else content.append(paneInfo, quickSave);
   }
 
   $("detail-content").replaceChildren(content);

@@ -1418,3 +1418,4 @@ dialog.series-pick { height: 80vh; height: 80dvh; }
 .note-actions { gap: 10px; }
 .note-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .note-top .note-head { margin: 0; }
+.detail-tabs { margin: 10px 0; }
