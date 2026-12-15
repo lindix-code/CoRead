@@ -268,7 +268,7 @@ async function fetchLibrary(userId, kidsMode = "exclude") {
   const partnerFix = new Map();
   if (partnerId) {
     try {
-      const { data: pf } = await sb.from("library_entries").select("book_id, custom_title, custom_cover").eq("user_id", partnerId).or("custom_title.not.is.null,custom_cover.not.is.null");
+      const { data: pf } = await sb.from("library_entries").select("book_id, custom_title, custom_cover, custom_description").eq("user_id", partnerId).or("custom_title.not.is.null,custom_cover.not.is.null,custom_description.not.is.null");
       for (const p of pf || []) partnerFix.set(p.book_id, p);
     } catch (e) {
       console.warn("Korrekturen der anderen Person nicht geladen", e);
@@ -285,7 +285,7 @@ async function fetchLibrary(userId, kidsMode = "exclude") {
     cover: r.custom_cover || pfx.custom_cover || r.books.cover,
     inheritedCover: !r.custom_cover && !!pfx.custom_cover,
     originalCover: r.books.cover,
-    description: r.custom_description || r.books.description || "",
+    description: r.custom_description || pfx.custom_description || r.books.description || "",
     originalDescription: r.books.description || "",
     entry: {
       customDescription: r.custom_description || null,
@@ -2301,6 +2301,7 @@ function showDetail(book, readOnly = false, preset = null) {
     descBox.append(descEdit, descHint, descInput);
     const readDesc = () => {
       const t = descInput.value.trim();
+      if (t === plainText(book.description).trim() && !(entry && entry.customDescription)) return null; // übernommene Beschreibung der anderen Person nicht als eigene speichern
       return t && t !== origDesc.trim() ? t : null;
     };
 
