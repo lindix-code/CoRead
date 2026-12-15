@@ -2578,6 +2578,7 @@ function showDetail(book, readOnly = false, preset = null) {
         paneNotes.hidden = !notes;
         tabInfo.classList.toggle("on", !notes);
         tabNotes.classList.toggle("on", notes);
+        content.classList.toggle("notes-mode", notes);
       };
       tabInfo.onclick = () => showTab(false);
       tabNotes.onclick = () => showTab(true);
@@ -3294,7 +3295,7 @@ function heroCard(book) {
   noteBtn.title = "Notiz";
   noteBtn.onclick = () => {
     const cur = myLibrary.find((b) => b.id === book.id) || book;
-    $("detail-content").replaceChildren(el("div", { className: "detail" }, el("h2", {}, cur.title), el("div", { className: "author" }, cur.authors.join(", ")), notesSection(cur)));
+    $("detail-content").replaceChildren(el("div", { className: "detail notes-mode" }, el("h2", {}, cur.title), el("div", { className: "author" }, cur.authors.join(", ")), notesSection(cur)));
     if (!$("detail").open) $("detail").showModal();
   };
   const labelRow = el("div", { className: "hero-top" }, el("div", { className: "hero-label" }, "Ich lese gerade"), el("div", { className: "hero-tools" }, noteBtn, toggle));

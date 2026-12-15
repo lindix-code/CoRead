@@ -1430,3 +1430,13 @@ dialog.series-pick { height: 80vh; height: 80dvh; }
 .notes-new { margin-top: 10px; }
 .notes-composer { margin-top: 10px; }
 .notes-list:empty { display: none; }
+
+/* Notizen-Ansicht: Buchkopf und "Neue Notiz" bleiben stehen, nur die Notizen scrollen */
+#detail[open]:has(.notes-mode) { display: flex; flex-direction: column; overflow: hidden; }
+#detail:has(.notes-mode) #detail-content { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.detail.notes-mode { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.detail.notes-mode > * { flex-shrink: 0; }
+.detail.notes-mode > .detail-pane:not([hidden]) { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.detail.notes-mode .notes-box { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.detail.notes-mode .notes-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.detail.notes-mode .notes-new, .detail.notes-mode .notes-composer, .detail.notes-mode .notes-box > .meta { flex-shrink: 0; }
