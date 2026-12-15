@@ -1448,3 +1448,7 @@ dialog.series-pick { height: 80vh; height: 80dvh; }
 .notes-list { overflow-x: hidden; }
 .note-body { overflow-wrap: anywhere; word-break: break-word; }
 .note-top { min-width: 0; }
+/* Notizen nur senkrecht scrollbar, nicht seitlich oder diagonal ziehbar */
+#detail:has(.notes-mode), #detail:has(.notes-mode) #detail-content, .detail.notes-mode { touch-action: pan-y; overflow-x: hidden; }
+.detail.notes-mode .notes-list { touch-action: pan-y; overscroll-behavior: contain; overflow-x: hidden; width: 100%; }
+.detail.notes-mode .note-item, .detail.notes-mode .note-body, .detail.notes-mode textarea { max-width: 100%; box-sizing: border-box; }
