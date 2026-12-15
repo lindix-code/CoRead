@@ -263,29 +263,15 @@ async function fetchLibrary(userId, kidsMode = "exclude") {
   if (error) ({ data, error } = await query(columns + ", genres"));
   if (error) ({ data, error } = await query(columns));
   if (error) throw error;
-  // Händische Korrekturen (Titel, Cover) der anderen Person gelten mit, solange man selbst nichts geändert hat
-  const partnerId = friend && me ? (userId === me.id ? friend.id : userId === friend.id ? me.id : null) : null;
-  const partnerFix = new Map();
-  if (partnerId) {
-    try {
-      const { data: pf } = await sb.from("library_entries").select("book_id, custom_title, custom_cover, custom_description").eq("user_id", partnerId).or("custom_title.not.is.null,custom_cover.not.is.null,custom_description.not.is.null");
-      for (const p of pf || []) partnerFix.set(p.book_id, p);
-    } catch (e) {
-      console.warn("Korrekturen der anderen Person nicht geladen", e);
-    }
-  }
-  const all = data.map((r) => {
-    const pfx = partnerFix.get(r.books.id) || {};
-    return {
+  const all = data.map((r) => ({
     ...dbToBook(r.books),
-    title: r.custom_title || pfx.custom_title || r.books.title, // eigener Titel hat Vorrang, dann der Titel der anderen Person
+    title: r.custom_title || r.books.title, // eigener Titel hat Vorrang
     originalTitle: r.books.title,
     pages: r.pages_total || r.books.pages, // eigene Seitenzahl hat Vorrang
     catalogPages: r.books.pages,
-    cover: r.custom_cover || pfx.custom_cover || r.books.cover,
-    inheritedCover: !r.custom_cover && !!pfx.custom_cover,
+    cover: r.custom_cover || r.books.cover,
     originalCover: r.books.cover,
-    description: r.custom_description || pfx.custom_description || r.books.description || "",
+    description: r.custom_description || r.books.description || "",
     originalDescription: r.books.description || "",
     entry: {
       customDescription: r.custom_description || null,
@@ -313,8 +299,7 @@ async function fetchLibrary(userId, kidsMode = "exclude") {
       pagesTotal: r.pages_total,
       rating: r.rating,
     },
-    };
-  });
+  }));
   if (kidsMode === "all") return all;
   return all.filter((b) => isKidBook(b) === (kidsMode === "only"));
 }
@@ -861,7 +846,7 @@ function coverElement(book) {
   img.onload = async () => {
     const src = img.currentSrc || img.src;
     if (forceShow) return;
-    const trusted = !!((book.entry && book.entry.customCover && src === book.entry.customCover) || (book.inheritedCover && src === book.cover));
+    const trusted = !!(book.entry && book.entry.customCover && src === book.entry.customCover);
     const bad = await looksBlank(src, trusted, book.id);
     if (bad) {
       if (bad === "soft" && !softUrl) softUrl = src; // unsicher: nur zeigen, wenn sonst nichts gefunden wird
@@ -2218,7 +2203,6 @@ function showDetail(book, readOnly = false, preset = null) {
     const titleField = el("div", { className: "field" }, "Titel (nur für dich)", titleInput);
     const readTitle = () => {
       const t = titleInput.value.trim();
-      if (t === book.title && !(entry && entry.customTitle)) return null; // übernommener Titel der anderen Person nicht als eigenen speichern
       return t && t !== origTitle ? t : null;
     };
 
@@ -2301,7 +2285,6 @@ function showDetail(book, readOnly = false, preset = null) {
     descBox.append(descEdit, descHint, descInput);
     const readDesc = () => {
       const t = descInput.value.trim();
-      if (t === plainText(book.description).trim() && !(entry && entry.customDescription)) return null; // übernommene Beschreibung der anderen Person nicht als eigene speichern
       return t && t !== origDesc.trim() ? t : null;
     };
 
