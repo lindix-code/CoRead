@@ -1426,3 +1426,7 @@ dialog.series-pick { height: 80vh; height: 80dvh; }
 .hero.compact .hero-cover img, .hero.compact .hero-cover .cover-placeholder { height: auto; aspect-ratio: auto; align-self: stretch; object-fit: cover; }
 .hero.compact .hero-cover { width: 104px; }
 .facts .fact-nowrap { white-space: nowrap; }
+.notes-box .meta:empty { display: none; }
+.notes-new { margin-top: 10px; }
+.notes-composer { margin-top: 10px; }
+.notes-list:empty { display: none; }

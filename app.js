@@ -1985,9 +1985,21 @@ function notesSection(book) {
   const msg = el("p", { role: "status", className: "meta" });
   let notes = [];
   const fmt = (iso) => new Date(iso).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
+  const newBtn = el("button", { className: "btn secondary notes-new", type: "button", hidden: true }, "Neue Notiz");
+  const composer = el("div", { className: "notes-composer", hidden: true }, area, el("div", { className: "notes-row" }, page, add));
+  // Mit Notizen: Liste zuerst, Schreibfeld erst nach "Neue Notiz". Ohne Notizen: Schreibfeld gleich offen.
+  const layout = (open) => {
+    composer.hidden = notes.length > 0 && !open;
+    newBtn.hidden = !notes.length || open;
+  };
+  newBtn.onclick = () => {
+    layout(true);
+    area.focus();
+  };
   const draw = () => {
+    layout(false);
     if (!notes.length) {
-      list.replaceChildren(el("p", { className: "meta" }, "Noch keine Notizen zu diesem Buch."));
+      list.replaceChildren();
       return;
     }
     list.replaceChildren(
@@ -2045,7 +2057,7 @@ function notesSection(book) {
     msg.textContent = "";
     draw();
   };
-  box.append(el("strong", {}, "Meine Notizen"), el("p", { className: "meta" }, "Nur für dich sichtbar."), area, el("div", { className: "notes-row" }, page, add), msg, list);
+  box.append(el("strong", {}, "Meine Notizen"), el("p", { className: "meta" }, "Nur für dich sichtbar."), list, newBtn, composer, msg);
   sb.from("book_notes").select("id, page, body, created_at").eq("user_id", me.id).eq("book_id", book.id).order("created_at", { ascending: false }).then(({ data, error }) => {
     if (error) {
       list.replaceChildren();
