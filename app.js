@@ -2705,6 +2705,18 @@ function openBulkDialog() {
     ...Array.from({ length: 13 }, (_, i) => el("option", { value: String(i + 1) }, `Band ${i + 1}`)),
     el("option", { value: "101" }, "Bonus")
   );
+  const serNames = [...seriesGroups(myLibrary).keys()].sort((a, b) => collator.compare(a, b));
+  const serSel = el(
+    "select",
+    {},
+    el("option", { value: "__keep" }, "Nicht ändern"),
+    el("option", { value: "__clear" }, "Keine Reihe"),
+    ...serNames.map((n) => el("option", { value: n }, n)),
+    el("option", { value: "__new" }, "Neue Reihe …")
+  );
+  const newSer = el("input", { type: "text", placeholder: "Name der neuen Reihe", autocomplete: "off" });
+  newSer.hidden = true;
+  serSel.onchange = () => { newSer.hidden = serSel.value !== "__new"; };
   const msg = el("p", { className: "meta", role: "status" });
   const apply = el("button", { className: "btn", type: "button" }, "Anwenden");
   const cancel = el("button", { className: "btn secondary", type: "button" }, "Abbrechen");
@@ -2715,7 +2727,8 @@ function openBulkDialog() {
     const stChoice = statusSel.value;
     const genre = genreSel.value === "__new" ? newGenre.value.trim() : genreSel.value;
     const langChoice = langSel.value, volChoice = volSel.value;
-    if (!stChoice && !genre && langChoice === "__keep" && volChoice === "__keep") { msg.textContent = "Wähle mindestens eine Änderung."; return; }
+    const serChoice = serSel.value === "__new" ? newSer.value.trim() || "__keep" : serSel.value;
+    if (!stChoice && !genre && langChoice === "__keep" && volChoice === "__keep" && serChoice === "__keep") { msg.textContent = "Wähle mindestens eine Änderung."; return; }
     apply.disabled = true;
     let done = 0, skipped = 0;
     try {
@@ -2737,6 +2750,17 @@ function openBulkDialog() {
           if (!cur.includes(genre)) { e.genres = [...cur, genre]; changed = true; }
         }
         if (langChoice !== "__keep") { e.language = langChoice === "__clear" ? null : langChoice; changed = true; }
+        if (serChoice !== "__keep") {
+          if (serChoice === "__clear") { e.series = null; e.seriesTotal = null; e.seriesPrequels = null; e.seriesBonus = null; }
+          else {
+            const ex = seriesExtrasOf(serChoice);
+            e.series = serChoice;
+            e.seriesTotal = seriesTotalOf(serChoice);
+            e.seriesPrequels = ex.prequels;
+            e.seriesBonus = ex.bonus;
+          }
+          changed = true;
+        }
         if (volChoice !== "__keep") { e.volume = volChoice === "__clear" ? null : volChoice; changed = true; }
         if (changed) {
           await saveEntry(b, e);
@@ -2760,6 +2784,7 @@ function openBulkDialog() {
     el("h2", {}, books.length === 1 ? "1 Buch ändern" : `${books.length} Bücher ändern`),
     el("div", { className: "field" }, "Status", statusSel),
     el("div", { className: "field" }, "Genre hinzufügen", genreSel, newGenre),
+    el("div", { className: "field" }, "Reihe", serSel, newSer),
     el("div", { className: "field" }, "Sprache", langSel),
     el("div", { className: "field" }, "Band", volSel),
     msg,
