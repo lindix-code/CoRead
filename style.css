@@ -1462,3 +1462,5 @@ dialog { overscroll-behavior: contain; }
 .confirm-box { background: var(--card); color: var(--text); border-radius: 18px; padding: 20px; width: min(420px, 100%); box-shadow: 0 10px 40px rgba(0,0,0,.4); }
 .confirm-box p { margin: 0 0 18px; font-size: 1.05rem; line-height: 1.4; }
 .confirm-actions { display: flex; gap: 10px; justify-content: flex-end; }
+.note-item textarea, .notes-composer textarea { outline: none; -webkit-tap-highlight-color: transparent; }
+.note-item textarea:focus, .notes-composer textarea:focus { outline: none; box-shadow: none; border-color: var(--accent); }

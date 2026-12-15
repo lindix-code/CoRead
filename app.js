@@ -2021,11 +2021,14 @@ function notesSection(book) {
     composer.hidden = notes.length > 0 && !open;
     newBtn.hidden = !notes.length || open;
   };
-  newBtn.onclick = () => {
+  const openNew = () => {
     layout(true);
     area.focus();
   };
+  newBtn.onclick = openNew;
   const draw = () => {
+    newBtn.textContent = "Neue Notiz";
+    newBtn.onclick = openNew;
     layout(false);
     if (!notes.length) {
       list.replaceChildren();
@@ -2047,8 +2050,12 @@ function notesSection(book) {
         edit.onclick = () => {
           const ta = el("textarea", { rows: 4, maxLength: 5000 });
           ta.value = n.body;
-          const ok = el("button", { className: "btn secondary", type: "button" }, "Übernehmen");
-          ok.onclick = async () => {
+          // "Neue Notiz" wird beim Bearbeiten zu "Übernehmen"
+          composer.hidden = true;
+          newBtn.hidden = false;
+          newBtn.textContent = "Übernehmen";
+          edit.onclick = () => draw(); // Stift erneut: abbrechen
+          newBtn.onclick = async () => {
             const text = ta.value.trim();
             if (!text) return;
             const { error } = await sb.from("book_notes").update({ body: text, updated_at: new Date().toISOString() }).eq("id", n.id);
@@ -2057,8 +2064,6 @@ function notesSection(book) {
             draw();
           };
           body.replaceWith(ta);
-          edit.hidden = true;
-          del.replaceWith(ok);
           ta.focus();
         };
         del.onclick = async () => {
