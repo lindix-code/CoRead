@@ -3253,7 +3253,18 @@ function heroCard(book) {
     : '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15l7-7 7 7"/></svg>';
   toggle.setAttribute("aria-label", compact ? "Aktuelles Buch groß anzeigen" : "Aktuelles Buch kompakt anzeigen");
   toggle.onclick = () => setHeroCompact(!heroCompact);
-  const labelRow = el("div", { className: "hero-top" }, el("div", { className: "hero-label" }, "Ich lese gerade"), toggle);
+  // Schnelle Notiz zum aktuellen Buch (nur für mich)
+  const noteBtn = el("button", { className: "hero-toggle hero-note", type: "button" });
+  noteBtn.innerHTML =
+    '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17z"/><path d="M14 7l3 3"/></svg>';
+  noteBtn.setAttribute("aria-label", "Notiz zu diesem Buch");
+  noteBtn.title = "Notiz";
+  noteBtn.onclick = () => {
+    const cur = myLibrary.find((b) => b.id === book.id) || book;
+    $("detail-content").replaceChildren(el("div", { className: "detail" }, el("h2", {}, cur.title), el("div", { className: "author" }, cur.authors.join(", ")), notesSection(cur)));
+    if (!$("detail").open) $("detail").showModal();
+  };
+  const labelRow = el("div", { className: "hero-top" }, el("div", { className: "hero-label" }, "Ich lese gerade"), el("div", { className: "hero-tools" }, noteBtn, toggle));
 
   // Cover antippen öffnet die Details
   const cover = el("div", { className: "hero-cover tappable" }, coverElement(book));

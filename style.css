@@ -595,7 +595,8 @@ header { flex-wrap: wrap; gap: 4px; }
   .hero:not(.compact) { align-items: center; }
   .hero:not(.compact) .hero-info { width: 100%; }
   .hero:not(.compact) .hero-top { justify-content: center; position: relative; }
-  .hero:not(.compact) .hero-toggle { position: absolute; right: 0; top: -4px; width: 26px; height: 26px; }
+  .hero:not(.compact) .hero-tools { position: absolute; right: 0; top: -4px; }
+  .hero:not(.compact) .hero-toggle { width: 26px; height: 26px; }
   .hero:not(.compact) .hero-toggle svg { width: 15px; height: 15px; }
   .hero:not(.compact) .hero-top { margin-bottom: 6px; }
   .hero.compact .hero-cover { width: 84px; }
@@ -1411,3 +1412,5 @@ dialog.series-pick { height: 80vh; height: 80dvh; }
 .link-btn { background: none; border: 0; padding: 4px 0; color: inherit; text-decoration: underline; font-size: .9rem; cursor: pointer; }
 .short-note { margin: 12px 0; padding: 10px 12px; border-left: 3px solid var(--line); }
 .short-note p { margin: 4px 0 0; font-style: italic; }
+
+.hero-tools { display: flex; gap: 6px; align-items: center; }
