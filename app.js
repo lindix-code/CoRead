@@ -2685,6 +2685,26 @@ function openBulkDialog() {
   const newGenre = el("input", { type: "text", placeholder: "Name des neuen Genres", autocomplete: "off" });
   newGenre.hidden = true;
   genreSel.onchange = () => { newGenre.hidden = genreSel.value !== "__new"; };
+  const langSel = el(
+    "select",
+    {},
+    el("option", { value: "__keep" }, "Nicht ändern"),
+    el("option", { value: "__clear" }, "Automatisch erkennen"),
+    el("option", { value: "en" }, "Englisch"),
+    el("option", { value: "de" }, "Deutsch"),
+    el("option", { value: "other" }, "Andere")
+  );
+  const volSel = el(
+    "select",
+    {},
+    el("option", { value: "__keep" }, "Nicht ändern"),
+    el("option", { value: "__clear" }, "Kein Band"),
+    el("option", { value: "0" }, "Prequel (vor Band 1)"),
+    el("option", { value: "0.2" }, "Prequel 2"),
+    el("option", { value: "0.3" }, "Prequel 3"),
+    ...Array.from({ length: 13 }, (_, i) => el("option", { value: String(i + 1) }, `Band ${i + 1}`)),
+    el("option", { value: "101" }, "Bonus")
+  );
   const msg = el("p", { className: "meta", role: "status" });
   const apply = el("button", { className: "btn", type: "button" }, "Anwenden");
   const cancel = el("button", { className: "btn secondary", type: "button" }, "Abbrechen");
@@ -2694,7 +2714,8 @@ function openBulkDialog() {
   apply.onclick = async () => {
     const stChoice = statusSel.value;
     const genre = genreSel.value === "__new" ? newGenre.value.trim() : genreSel.value;
-    if (!stChoice && !genre) { msg.textContent = "Wähle einen Status oder ein Genre."; return; }
+    const langChoice = langSel.value, volChoice = volSel.value;
+    if (!stChoice && !genre && langChoice === "__keep" && volChoice === "__keep") { msg.textContent = "Wähle mindestens eine Änderung."; return; }
     apply.disabled = true;
     let done = 0, skipped = 0;
     try {
@@ -2715,6 +2736,8 @@ function openBulkDialog() {
           const cur = e.genres || [];
           if (!cur.includes(genre)) { e.genres = [...cur, genre]; changed = true; }
         }
+        if (langChoice !== "__keep") { e.language = langChoice === "__clear" ? null : langChoice; changed = true; }
+        if (volChoice !== "__keep") { e.volume = volChoice === "__clear" ? null : volChoice; changed = true; }
         if (changed) {
           await saveEntry(b, e);
           done++;
@@ -2737,6 +2760,8 @@ function openBulkDialog() {
     el("h2", {}, books.length === 1 ? "1 Buch ändern" : `${books.length} Bücher ändern`),
     el("div", { className: "field" }, "Status", statusSel),
     el("div", { className: "field" }, "Genre hinzufügen", genreSel, newGenre),
+    el("div", { className: "field" }, "Sprache", langSel),
+    el("div", { className: "field" }, "Band", volSel),
     msg,
     el("div", { className: "actions" }, apply, cancel)
   );
