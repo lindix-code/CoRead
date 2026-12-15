@@ -1419,3 +1419,8 @@ dialog.series-pick { height: 80vh; height: 80dvh; }
 .note-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .note-top .note-head { margin: 0; }
 .detail-tabs { margin: 10px 0; }
+
+/* Kompakte Karte "Ich lese gerade": Cover so hoch wie der Textblock */
+.hero.compact { align-items: stretch; }
+.hero.compact .hero-cover { display: flex; }
+.hero.compact .hero-cover img, .hero.compact .hero-cover .cover-placeholder { height: auto; aspect-ratio: auto; align-self: stretch; object-fit: cover; }
