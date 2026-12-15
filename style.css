@@ -1476,3 +1476,4 @@ dialog { overscroll-behavior: contain; }
 .cover-slot.has-pen { align-self: flex-start; height: fit-content; }
 .cover-slot.has-pen > img, .cover-slot.has-pen > .cover-placeholder { display: block; }
 .cover-pen { right: 8px; bottom: 8px; background: rgba(0,0,0,.35); border-color: rgba(255,255,255,.6); color: rgba(255,255,255,.9); }
+.cover-pen { right: auto; left: 8px; }
