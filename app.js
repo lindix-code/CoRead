@@ -3253,7 +3253,7 @@ function buildProgressForm(book, opts = {}) {
   };
   if (opts.compact) saveBtn.classList.add("small");
 
-  const form = el("div", { className: "progress-form" }, el("div", { className: "progress-input" }, modeSelect, input, unit, pagesTotalInput, saveBtn));
+  const form = el("div", { className: "progress-form" }, el("div", { className: "progress-input" }, modeSelect, input, unit, pagesTotalInput, saveBtn, ...(opts.extra ? [opts.extra] : [])));
   return { form, msg, totalToggle };
 }
 
@@ -3267,8 +3267,22 @@ function heroCard(book) {
   const bar = el("div", { className: "bar" }, fill);
   const progressText = el("div", { className: "progress-text" }, info.text);
 
+  // Schnelle Notiz zum aktuellen Buch (nur für mich): kompakt als kleines Icon oben, in der großen Ansicht als Knopf neben "Update"
+  const noteSvg = (n) =>
+    `<svg viewBox="0 0 24 24" width="${n}" height="${n}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4"/><path d="M14 3l5 5v2"/><path d="M14 3v5h5"/><path d="M8 12h4M8 16h2"/><path d="M13.5 20.5l.6-2.4 5.6-5.6a1.4 1.4 0 0 1 2 2l-5.6 5.6z"/></svg>`;
+  const noteBtn = compact ? el("button", { className: "hero-toggle hero-note", type: "button" }) : el("button", { className: "btn secondary note-big", type: "button" });
+  noteBtn.innerHTML = compact ? noteSvg(20) : noteSvg(22) + "<span>Notiz</span>";
+  noteBtn.setAttribute("aria-label", "Notiz zu diesem Buch");
+  noteBtn.title = "Notiz";
+  noteBtn.onclick = () => {
+    const cur = myLibrary.find((b) => b.id === book.id) || book;
+    $("detail-content").replaceChildren(el("div", { className: "detail notes-mode" }, el("h2", {}, cur.title), el("div", { className: "author" }, cur.authors.join(", ")), notesSection(cur)));
+    if (!$("detail").open) $("detail").showModal();
+  };
+
   const { form, msg, totalToggle } = buildProgressForm(book, {
     compact,
+    extra: compact ? null : noteBtn,
     collapseTotal: compact,
     onSaved: async () => {
       const before = currentPage(book);
@@ -3287,18 +3301,7 @@ function heroCard(book) {
     : '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15l7-7 7 7"/></svg>';
   toggle.setAttribute("aria-label", compact ? "Aktuelles Buch groß anzeigen" : "Aktuelles Buch kompakt anzeigen");
   toggle.onclick = () => setHeroCompact(!heroCompact);
-  // Schnelle Notiz zum aktuellen Buch (nur für mich)
-  const noteBtn = el("button", { className: "hero-toggle hero-note", type: "button" });
-  noteBtn.innerHTML =
-    '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4"/><path d="M14 3l5 5v2"/><path d="M14 3v5h5"/><path d="M8 12h4M8 16h2"/><path d="M13.5 20.5l.6-2.4 5.6-5.6a1.4 1.4 0 0 1 2 2l-5.6 5.6z"/></svg>';
-  noteBtn.setAttribute("aria-label", "Notiz zu diesem Buch");
-  noteBtn.title = "Notiz";
-  noteBtn.onclick = () => {
-    const cur = myLibrary.find((b) => b.id === book.id) || book;
-    $("detail-content").replaceChildren(el("div", { className: "detail notes-mode" }, el("h2", {}, cur.title), el("div", { className: "author" }, cur.authors.join(", ")), notesSection(cur)));
-    if (!$("detail").open) $("detail").showModal();
-  };
-  const labelRow = el("div", { className: "hero-top" }, el("div", { className: "hero-label" }, "Ich lese gerade"), el("div", { className: "hero-tools" }, noteBtn, toggle));
+  const labelRow = el("div", { className: "hero-top" }, el("div", { className: "hero-label" }, "Ich lese gerade"), el("div", { className: "hero-tools" }, ...(compact ? [noteBtn] : []), toggle));
 
   // Cover antippen öffnet die Details
   const cover = el("div", { className: "hero-cover tappable" }, coverElement(book));

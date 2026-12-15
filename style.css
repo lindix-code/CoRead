@@ -1440,3 +1440,5 @@ dialog.series-pick { height: 80vh; height: 80dvh; }
 .detail.notes-mode .notes-box { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .detail.notes-mode .notes-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .detail.notes-mode .notes-new, .detail.notes-mode .notes-composer, .detail.notes-mode .notes-box > .meta { flex-shrink: 0; }
+.note-big { display: inline-flex; align-items: center; gap: 6px; }
+.note-big svg { flex-shrink: 0; }
