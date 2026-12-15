@@ -1452,3 +1452,6 @@ dialog.series-pick { height: 80vh; height: 80dvh; }
 #detail:has(.notes-mode), #detail:has(.notes-mode) #detail-content, .detail.notes-mode { touch-action: pan-y; overflow-x: hidden; }
 .detail.notes-mode .notes-list { touch-action: pan-y; overscroll-behavior: contain; overflow-x: hidden; width: 100%; }
 .detail.notes-mode .note-item, .detail.notes-mode .note-body, .detail.notes-mode textarea { max-width: 100%; box-sizing: border-box; }
+/* Bei offenem Pop-up scrollt der Hintergrund nicht mit */
+html:has(dialog[open]), body:has(dialog[open]) { overflow: hidden; overscroll-behavior: none; }
+dialog { overscroll-behavior: contain; }
