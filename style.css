@@ -1443,3 +1443,8 @@ dialog.series-pick { height: 80vh; height: 80dvh; }
 .note-big { display: inline-flex; align-items: center; gap: 6px; }
 .note-big svg { flex-shrink: 0; }
 .note-big { padding-left: 14px; padding-right: 14px; }
+/* Lange Wörter ohne Leerzeichen dürfen die Notizen nicht verbreitern */
+.notes-box, .notes-list, .note-item { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.notes-list { overflow-x: hidden; }
+.note-body { overflow-wrap: anywhere; word-break: break-word; }
+.note-top { min-width: 0; }
