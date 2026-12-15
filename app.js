@@ -263,13 +263,27 @@ async function fetchLibrary(userId, kidsMode = "exclude") {
   if (error) ({ data, error } = await query(columns + ", genres"));
   if (error) ({ data, error } = await query(columns));
   if (error) throw error;
-  const all = data.map((r) => ({
+  // Händische Korrekturen (Titel, Cover) der anderen Person gelten mit, solange man selbst nichts geändert hat
+  const partnerId = friend && me ? (userId === me.id ? friend.id : userId === friend.id ? me.id : null) : null;
+  const partnerFix = new Map();
+  if (partnerId) {
+    try {
+      const { data: pf } = await sb.from("library_entries").select("book_id, custom_title, custom_cover").eq("user_id", partnerId).or("custom_title.not.is.null,custom_cover.not.is.null");
+      for (const p of pf || []) partnerFix.set(p.book_id, p);
+    } catch (e) {
+      console.warn("Korrekturen der anderen Person nicht geladen", e);
+    }
+  }
+  const all = data.map((r) => {
+    const pfx = partnerFix.get(r.books.id) || {};
+    return {
     ...dbToBook(r.books),
-    title: r.custom_title || r.books.title, // eigener Titel hat Vorrang
+    title: r.custom_title || pfx.custom_title || r.books.title, // eigener Titel hat Vorrang, dann der Titel der anderen Person
     originalTitle: r.books.title,
     pages: r.pages_total || r.books.pages, // eigene Seitenzahl hat Vorrang
     catalogPages: r.books.pages,
-    cover: r.custom_cover || r.books.cover,
+    cover: r.custom_cover || pfx.custom_cover || r.books.cover,
+    inheritedCover: !r.custom_cover && !!pfx.custom_cover,
     originalCover: r.books.cover,
     description: r.custom_description || r.books.description || "",
     originalDescription: r.books.description || "",
@@ -299,7 +313,8 @@ async function fetchLibrary(userId, kidsMode = "exclude") {
       pagesTotal: r.pages_total,
       rating: r.rating,
     },
-  }));
+    };
+  });
   if (kidsMode === "all") return all;
   return all.filter((b) => isKidBook(b) === (kidsMode === "only"));
 }
@@ -846,7 +861,7 @@ function coverElement(book) {
   img.onload = async () => {
     const src = img.currentSrc || img.src;
     if (forceShow) return;
-    const trusted = !!(book.entry && book.entry.customCover && src === book.entry.customCover);
+    const trusted = !!((book.entry && book.entry.customCover && src === book.entry.customCover) || (book.inheritedCover && src === book.cover));
     const bad = await looksBlank(src, trusted, book.id);
     if (bad) {
       if (bad === "soft" && !softUrl) softUrl = src; // unsicher: nur zeigen, wenn sonst nichts gefunden wird
@@ -2203,6 +2218,7 @@ function showDetail(book, readOnly = false, preset = null) {
     const titleField = el("div", { className: "field" }, "Titel (nur für dich)", titleInput);
     const readTitle = () => {
       const t = titleInput.value.trim();
+      if (t === book.title && !(entry && entry.customTitle)) return null; // übernommener Titel der anderen Person nicht als eigenen speichern
       return t && t !== origTitle ? t : null;
     };
 
