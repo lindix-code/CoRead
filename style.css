@@ -1455,3 +1455,6 @@ dialog.series-pick { height: 80vh; height: 80dvh; }
 /* Bei offenem Pop-up scrollt der Hintergrund nicht mit */
 html:has(dialog[open]), body:has(dialog[open]) { overflow: hidden; overscroll-behavior: none; }
 dialog { overscroll-behavior: contain; }
+.detail.notes-mode .notes-box { border-top: 0; padding-top: 0; }
+.notes-list .note-item:first-child { border-top: 0; }
+.notes-list { overscroll-behavior-y: none; }

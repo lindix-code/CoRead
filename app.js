@@ -1983,6 +1983,19 @@ function notesSection(book) {
   const area = el("textarea", { rows: 3, maxLength: 5000, placeholder: "Gedanken, Zitate, Figuren, Stimmung …" });
   const add = el("button", { className: "btn secondary", type: "button" }, "Notiz speichern");
   const msg = el("p", { role: "status", className: "meta" });
+  // Kein Überziehen (Gummiband): am oberen und unteren Rand der Liste bleibt alles stehen
+  let touchY = 0;
+  list.addEventListener("touchstart", (ev) => (touchY = ev.touches[0].clientY), { passive: true });
+  list.addEventListener(
+    "touchmove",
+    (ev) => {
+      const dy = ev.touches[0].clientY - touchY;
+      const atTop = list.scrollTop <= 0;
+      const atBottom = list.scrollTop + list.clientHeight >= list.scrollHeight - 1;
+      if ((atTop && dy > 0) || (atBottom && dy < 0) || list.scrollHeight <= list.clientHeight) ev.preventDefault();
+    },
+    { passive: false }
+  );
   let notes = [];
   const fmt = (iso) => new Date(iso).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
   const newBtn = el("button", { className: "btn secondary notes-new", type: "button", hidden: true }, "Neue Notiz");
