@@ -255,7 +255,8 @@ async function fetchLibrary(userId, kidsMode = "exclude") {
   const columns = "status, owned, audiobook, ebook, started_at, finished_at, custom_cover, custom_title, progress_page, progress_mode, progress_chapter, chapters_total, progress_percent, pages_total, rating, books(*)";
   const query = (cols) => sb.from("library_entries").select(cols).eq("user_id", userId).order("added_at", { ascending: false });
   // Neue Spalten (z. B. genres) sind erst nach der Migration da; bis dahin ohne sie laden, damit die Bibliothek nie leer bleibt
-  let { data, error } = await query(columns + ", genres, language, custom_description, volume, thea, series, series_total, series_prequels, series_bonus");
+  let { data, error } = await query(columns + ", genres, language, custom_description, volume, thea, series, series_total, series_prequels, series_bonus, short_note");
+  if (error) ({ data, error } = await query(columns + ", genres, language, custom_description, volume, thea, series, series_total, series_prequels, series_bonus"));
   if (error) ({ data, error } = await query(columns + ", genres, language, custom_description, volume, thea, series, series_total"));
   if (error) ({ data, error } = await query(columns + ", genres, language, custom_description, volume, thea"));
   if (error) ({ data, error } = await query(columns + ", genres, language, custom_description, volume"));
@@ -275,6 +276,7 @@ async function fetchLibrary(userId, kidsMode = "exclude") {
     originalDescription: r.books.description || "",
     entry: {
       customDescription: r.custom_description || null,
+      shortNote: r.short_note || null,
       volume: r.volume || null,
       thea: !!r.thea,
       series: r.series || null,
@@ -324,6 +326,7 @@ async function saveEntry(book, entry) {
   if (entry.language !== undefined) extra.language = entry.language || null;
   if (entry.customDescription !== undefined) extra.custom_description = entry.customDescription || null;
   if (entry.volume !== undefined) extra.volume = entry.volume || null;
+  if (entry.shortNote !== undefined) extra.short_note = entry.shortNote || null;
   if (entry.thea !== undefined) extra.thea = !!entry.thea;
   if (entry.series !== undefined) extra.series = entry.series || null;
   if (entry.seriesTotal !== undefined) extra.series_total = entry.seriesTotal || null;
@@ -344,8 +347,9 @@ async function saveEntry(book, entry) {
       rating: entry.rating,
   };
   let { error } = await sb.from("library_entries").upsert(row, { onConflict: "user_id,book_id" });
-  if (error && /genres|language|custom_description|volume|thea|series/.test(error.message || "")) {
+  if (error && /genres|language|custom_description|volume|thea|series|short_note/.test(error.message || "")) {
     // Migration für Genres oder Sprache noch nicht gelaufen: ohne diese Felder speichern
+    delete row.short_note;
     delete row.genres;
     delete row.language;
     delete row.custom_description;
@@ -1971,6 +1975,82 @@ $("add-sheet-scan").onclick = () => homeAddMenu(true);
 $("add-sheet-search").onclick = () => homeAddMenu(false);
 $("add-sheet-cancel").onclick = () => $("add-sheet").close();
 
+// ---------- Persönliche Notizen (nur für mich, auch die Freundin sieht sie nicht) ----------
+function notesSection(book) {
+  const box = el("div", { className: "field notes-box" });
+  const list = el("div", { className: "notes-list" });
+  const page = el("input", { type: "number", min: "1", inputMode: "numeric", placeholder: "Seite (optional)", className: "notes-page" });
+  const area = el("textarea", { rows: 3, maxLength: 5000, placeholder: "Gedanken, Zitate, Figuren, Stimmung …" });
+  const add = el("button", { className: "btn secondary", type: "button" }, "Notiz speichern");
+  const msg = el("p", { role: "status", className: "meta" });
+  let notes = [];
+  const fmt = (iso) => new Date(iso).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
+  const draw = () => {
+    if (!notes.length) {
+      list.replaceChildren(el("p", { className: "meta" }, "Noch keine Notizen zu diesem Buch."));
+      return;
+    }
+    list.replaceChildren(
+      ...notes.map((n) => {
+        const body = el("p", { className: "note-body" }, n.body);
+        const head = el("div", { className: "note-head meta" }, fmt(n.created_at) + (n.page ? ` · S. ${n.page}` : ""));
+        const edit = el("button", { className: "link-btn", type: "button" }, "Bearbeiten");
+        const del = el("button", { className: "link-btn", type: "button" }, "Löschen");
+        edit.onclick = () => {
+          const ta = el("textarea", { rows: 4, maxLength: 5000 });
+          ta.value = n.body;
+          const ok = el("button", { className: "btn secondary", type: "button" }, "Übernehmen");
+          ok.onclick = async () => {
+            const text = ta.value.trim();
+            if (!text) return;
+            const { error } = await sb.from("book_notes").update({ body: text, updated_at: new Date().toISOString() }).eq("id", n.id);
+            if (error) { msg.textContent = "Änderung hat nicht geklappt: " + error.message; return; }
+            n.body = text;
+            draw();
+          };
+          body.replaceWith(ta);
+          edit.hidden = true;
+          del.replaceWith(ok);
+          ta.focus();
+        };
+        del.onclick = async () => {
+          if (!confirm("Diese Notiz löschen?")) return;
+          const { error } = await sb.from("book_notes").delete().eq("id", n.id);
+          if (error) { msg.textContent = "Löschen hat nicht geklappt: " + error.message; return; }
+          notes = notes.filter((x) => x.id !== n.id);
+          draw();
+        };
+        return el("div", { className: "note-item" }, head, body, el("div", { className: "note-actions" }, edit, del));
+      })
+    );
+  };
+  add.onclick = async () => {
+    const text = area.value.trim();
+    if (!text) { msg.textContent = "Schreib erst etwas hinein."; return; }
+    add.disabled = true;
+    const row = { user_id: me.id, book_id: book.id, body: text, page: page.value !== "" ? Math.max(1, Math.round(Number(page.value))) : null };
+    const { data, error } = await sb.from("book_notes").insert(row).select("id, page, body, created_at").single();
+    add.disabled = false;
+    if (error) { msg.textContent = "Speichern hat nicht geklappt: " + error.message; return; }
+    notes.unshift(data);
+    area.value = "";
+    page.value = "";
+    msg.textContent = "";
+    draw();
+  };
+  box.append(el("strong", {}, "Meine Notizen"), el("p", { className: "meta" }, "Nur für dich sichtbar."), area, el("div", { className: "notes-row" }, page, add), msg, list);
+  sb.from("book_notes").select("id, page, body, created_at").eq("user_id", me.id).eq("book_id", book.id).order("created_at", { ascending: false }).then(({ data, error }) => {
+    if (error) {
+      list.replaceChildren();
+      msg.textContent = "Notizen sind noch nicht eingerichtet (Migration 042 fehlt).";
+      return;
+    }
+    notes = data || [];
+    draw();
+  });
+  return box;
+}
+
 function showDetail(book, readOnly = false, preset = null) {
   // Sprache im Steckbrief: zeigt die (ggf. korrigierte) Sprache, ändert sich live mit der Auswahl
   const bandFact = el("div", {});
@@ -2032,6 +2112,9 @@ function showDetail(book, readOnly = false, preset = null) {
     const line = entryLine(book, undefined, true);
     const friendRated = book.entry && book.entry.rating ? starNode(Number(book.entry.rating), rateMark(book)) : null;
     if (line || friendRated) content.append(el("p", { className: "meta" }, `${friend ? friend.display_name : ""}: ${line}`, line && friendRated ? " · " : "", friendRated || ""));
+    if (book.entry && book.entry.shortNote) {
+      content.append(el("div", { className: "short-note" }, el("strong", {}, `${friend ? friend.display_name : ""} in einem Satz:`), el("p", {}, book.entry.shortNote)));
+    }
     // Buch aus der Bibliothek der anderen auf meine eigenen Listen setzen (mit meinen Werten, nicht ihren)
     const have = myLibrary.some((b) => b.id === book.id) || myKids.some((b) => b.id === book.id);
     const toMine = el("button", { className: "btn", type: "button" }, have ? "In meiner Bibliothek öffnen" : "Zu meinen Listen");
@@ -2343,6 +2426,11 @@ function showDetail(book, readOnly = false, preset = null) {
       ratingWidget.setMark(theaOn ? "♥" : "★");
       quickSave.hidden = false;
     };
+    const shortNoteArea = el("textarea", { rows: 2, maxLength: 280, placeholder: "Das Buch in einem Satz, ohne Spoiler (optional)" });
+    shortNoteArea.value = (entry && entry.shortNote) || "";
+    shortNoteArea.oninput = () => (quickSave.hidden = false);
+    const shortNoteField = el("label", { className: "field" }, `Ein Satz für ${friendNick}`, shortNoteArea);
+    const notesField = entry ? notesSection(book) : null;
     const saveBtn = el("button", { className: "btn", type: "button" }, entry ? "Speichern" : theaOn ? "Zu Theas Bücherregal" : "Zur Bibliothek");
     const msg = el("p", { role: "status", className: "meta" });
 
@@ -2399,6 +2487,7 @@ function showDetail(book, readOnly = false, preset = null) {
           seriesBonus: curSeries() ? seriesExtrasOf(curSeries()).bonus : null,
           thea: theaOn,
           customDescription: readDesc(),
+          shortNote: shortNoteArea.value.trim().slice(0, 280) || null,
           startedAt,
           finishedAt,
           customCover,
@@ -2460,7 +2549,7 @@ function showDetail(book, readOnly = false, preset = null) {
       };
       pinRow.append(pinBtn);
     } else pinRow.hidden = true;
-    content.append(titleField, volumeField, seriesSuggest, seriesField, seriesTotalField, statusField, startedField, finishedField, ownedField, theaField, audioField, ebookField, genreField, langField, progressField, pagesField, chaptersField, ratingField, pinRow, actions, msg, quickSave);
+    content.append(titleField, volumeField, seriesSuggest, seriesField, seriesTotalField, statusField, startedField, finishedField, ownedField, theaField, audioField, ebookField, genreField, langField, progressField, pagesField, chaptersField, ratingField, shortNoteField, ...(notesField ? [notesField] : []), pinRow, actions, msg, quickSave);
   }
 
   $("detail-content").replaceChildren(content);

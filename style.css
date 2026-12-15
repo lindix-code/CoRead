@@ -1398,3 +1398,16 @@ dialog.series-pick { height: 80vh; height: 80dvh; }
 .select-bar #select-count { flex: 1; font-weight: 600; }
 .select-bar .btn { padding: 8px 14px; }
 .lib-toolbar .add-btn svg { display: block; margin: 0 auto; }
+
+/* Notizen und Ein-Satz-Hinweis */
+.field textarea { width: 100%; box-sizing: border-box; padding: 10px 12px; font-size: 1rem; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; font-family: inherit; }
+.notes-box { border-top: 1px solid var(--line); padding-top: 12px; }
+.notes-row { display: flex; gap: 8px; margin-top: 8px; align-items: center; }
+.notes-page { width: 38%; box-sizing: border-box; padding: 10px 12px; font-size: 1rem; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; }
+.notes-list { margin-top: 10px; }
+.note-item { border-top: 1px solid var(--line); padding: 8px 0; }
+.note-body { white-space: pre-wrap; margin: 4px 0; }
+.note-actions { display: flex; gap: 14px; }
+.link-btn { background: none; border: 0; padding: 4px 0; color: inherit; text-decoration: underline; font-size: .9rem; cursor: pointer; }
+.short-note { margin: 12px 0; padding: 10px 12px; border-left: 3px solid var(--line); }
+.short-note p { margin: 4px 0 0; font-style: italic; }
