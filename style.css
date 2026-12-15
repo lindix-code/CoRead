@@ -1389,3 +1389,12 @@ dialog.series-pick { height: 80vh; height: 80dvh; }
 .party-dots span.on { background: var(--text); }
 .party-emoji.bounce { animation: party-flex 1.1s ease-in-out infinite; display: inline-block; }
 @keyframes party-flex { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-8px) scale(1.08); } }
+
+/* Sammelsetzen */
+.card.selected { outline: 3px solid var(--gold-text, #8a6a2f); outline-offset: -3px; border-radius: 10px; }
+.card.selected::after { content: "✓"; position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; border-radius: 50%; background: var(--gold-text, #8a6a2f); color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.select-bar { position: fixed; left: 0; right: 0; bottom: calc(72px + env(safe-area-inset-bottom)); z-index: 6; display: flex; gap: 8px; align-items: center; padding: 8px 12px; background: var(--card); box-shadow: 0 -2px 10px rgba(0,0,0,.15); }
+.select-bar[hidden] { display: none; }
+.select-bar #select-count { flex: 1; font-weight: 600; }
+.select-bar .btn { padding: 8px 14px; }
+.lib-toolbar .add-btn svg { display: block; margin: 0 auto; }

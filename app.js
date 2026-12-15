@@ -3,7 +3,13 @@
 // - Login, Bibliothek, Lesestatus, Bewertung und Verbindung zur Freundin: Supabase
 
 const GOOGLE_BOOKS_URL = "https://www.googleapis.com/books/v1/volumes";
-const STATUS = { want: "Merkliste", reading: "Lese ich gerade", read: "Gelesen", dropped: "Abgebrochen" };
+const STATUS = { want: "Merkliste", reading: "Lese ich gerade", read: "Abgeschlossen", dropped: "Abgebrochen" };
+// Auswahl im Buch: "Möchte ich lesen" = Status want mit Bücherregal-Haken (der Stapel), "Merkliste" = want ohne Haken
+const STATUS_CHOICES = [["", "Keine Leseliste"], ["reading", "Lese ich gerade"], ["tbr", "Möchte ich lesen"], ["want", "Merkliste"], ["read", "Abgeschlossen"], ["dropped", "Abgebrochen"]];
+function statusChoiceOf(status, owned) {
+  if (status === "want") return owned ? "tbr" : "want";
+  return status || "";
+}
 
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = (id) => document.getElementById(id);
@@ -39,6 +45,8 @@ function isUnread(b) {
 const LISTS = [
   ["shelf", "Mein Bücherregal", (b) => b.entry.owned],
   ["unread", "Ungelesene Bücher", isUnread],
+  // Im Regal, aber ohne Leseliste (Bildbände, Sachbücher …): zählt zum Regal, nicht zum Stapel
+  ["none", "Keine Leseliste", (b) => b.entry.owned && !b.entry.status],
   ["read", "Abgeschlossen", (b) => b.entry.status === "read"],
   // Abgebrochen: zählt nicht als gelesen, lässt sich jederzeit wieder aufnehmen (Status auf "Lese ich gerade")
   ["dropped", "Abgebrochen", (b) => b.entry.status === "dropped"],
@@ -869,7 +877,7 @@ function entryLine(book, listKey, noRating = false) {
   const parts = [];
   if (listKey === "shelf") {
     // Im Bücherregal stehen alle Bücher im Regal: nur gelesen / ungelesen anzeigen
-    if (e.status === "read") parts.push("Gelesen");
+    if (e.status === "read") parts.push("Abgeschlossen");
     else if (e.status === "reading") parts.push("Lese ich gerade");
     else if (e.status === "dropped") parts.push("Abgebrochen" + (e.progress != null ? ` (S. ${e.progress})` : ""));
     else parts.push("Ungelesen");
@@ -877,7 +885,7 @@ function entryLine(book, listKey, noRating = false) {
     return parts.join(" · ");
   }
   if (e.status) {
-    let text = STATUS[e.status];
+    let text = e.status === "want" && e.owned ? "Möchte ich lesen" : STATUS[e.status];
     if (e.status === "dropped" && e.progress != null) text += ` (S. ${e.progress})`;
     parts.push(text);
   }
@@ -921,7 +929,17 @@ function bookCard(book, readOnly, listKey) {
   const vol = (book.entry && book.entry.volume) || splitVolume(book).volume;
   if (vol) card.append(el("div", { className: "meta card-band" }, volLabel(vol)));
   card.append(audioBadge(book));
-  card.onclick = () => showDetail(book, readOnly);
+  if (libSelected.has(book.id)) card.classList.add("selected");
+  card.onclick = () => {
+    if (libSelectMode && !readOnly && card.closest("#library")) {
+      if (libSelected.has(book.id)) libSelected.delete(book.id);
+      else libSelected.set(book.id, book);
+      card.classList.toggle("selected", libSelected.has(book.id));
+      paintSelectBar();
+      return;
+    }
+    showDetail(book, readOnly);
+  };
   return card;
 }
 
@@ -2030,8 +2048,8 @@ function showDetail(book, readOnly = false, preset = null) {
     const statusField = selectField(
       "Status",
       "f-status",
-      [["", "Keine Leseliste"], ...Object.entries(STATUS)],
-      entry ? entry.status : preset ? preset.status : "want"
+      STATUS_CHOICES,
+      entry ? statusChoiceOf(entry.status, entry.owned) : preset ? statusChoiceOf(preset.status, preset.owned) : "want"
     );
     const ownedBox = el("input", { id: "f-owned", type: "checkbox", checked: entry ? !!entry.owned : !!(preset && preset.owned) });
     const ownedField = el("label", { className: "check" }, ownedBox, " Bücherregal hinzufügen");
@@ -2064,7 +2082,7 @@ function showDetail(book, readOnly = false, preset = null) {
       progressField.hidden = !["reading", "dropped"].includes(st);
       chaptersField.hidden = st !== "reading";
       pagesField.hidden = st !== "reading";
-      ratingField.hidden = st === "want"; // "Merkliste": noch nichts zu bewerten
+      ratingField.hidden = st === "want" || st === "tbr"; // Merkliste und Möchte ich lesen: noch nichts zu bewerten
     };
     const progressField = el("label", { className: "field" }, progressLabel);
     const progress = el("input", {
@@ -2097,7 +2115,17 @@ function showDetail(book, readOnly = false, preset = null) {
     const ratingField = el("div", { className: "field" }, "Bewertung", ratingWidget.root);
 
     updateDateFields();
-    statusSelect.onchange = updateDateFields;
+    // Status und Bücherregal-Haken hängen zusammen: Möchte ich lesen = im Regal, Merkliste = nicht im Regal
+    statusSelect.onchange = () => {
+      if (statusSelect.value === "tbr") ownedBox.checked = true;
+      else if (statusSelect.value === "want") ownedBox.checked = false;
+      updateDateFields();
+    };
+    ownedBox.onchange = () => {
+      if (statusSelect.value === "want" && ownedBox.checked) statusSelect.value = "tbr";
+      else if (statusSelect.value === "tbr" && !ownedBox.checked) statusSelect.value = "want";
+      updateDateFields();
+    };
 
     // Cover tauschen / hochladen
     const coverMsg = el("div", { className: "meta", role: "status" });
@@ -2334,8 +2362,9 @@ function showDetail(book, readOnly = false, preset = null) {
       setTimeout(mirror, 1500);
     };
     saveBtn.onclick = async () => {
-      const status = theaOn ? null : $("f-status").value || null;
-      const owned = theaOn ? false : $("f-owned").checked;
+      const choice = theaOn ? "" : $("f-status").value;
+      const status = theaOn ? null : choice === "tbr" ? "want" : choice || null;
+      const owned = theaOn ? false : choice === "tbr" ? true : choice === "want" ? false : $("f-owned").checked;
       if (!theaOn && !status && !owned && !curSeries()) {
         msg.textContent = "Wähle eine Leseliste oder setze den Haken für das Bücherregal.";
         return;
@@ -2539,6 +2568,8 @@ function renderLists(books, readOnly) {
   libBooks = books;
   libReadOnly = readOnly;
   $("lib-add").hidden = readOnly; // bei der Bibliothek der Freundin nicht hinzufügen
+  $("lib-select").hidden = readOnly;
+  if (readOnly && libSelectMode) setSelectMode(false);
   const searching = normalize(libQuery).trim() !== "" || libGenre !== "" || libLang !== "";
 
   // Genre-Auswahl mit Anzahl; "Ohne Genre" zeigt, was noch zugeordnet werden muss
@@ -2592,6 +2623,7 @@ function renderLists(books, readOnly) {
   if (libList === "want") libList = "shelf"; // Merkliste hat eine eigene Unterseite
   const [, label, test] = LISTS.find(([key]) => key === libList);
   const shown = sortBooks(books.filter(test).filter((b) => matchesQuery(b)).filter(matchesGenre).filter(matchesLang));
+  libShown = shown;
   const who = readOnly && friend ? friend.display_name + ": " : "";
   if (shown.length) {
     $("library-status").textContent = searching ? `${who}${label}: ${shown.length} Treffer` : `${who}${label}`;
@@ -2603,9 +2635,119 @@ function renderLists(books, readOnly) {
   renderGrid($("library"), shown, readOnly, libList);
 }
 
+// ---------- Sammelsetzen: mehrere Bücher auf einmal ändern ----------
+
+let libSelectMode = false;
+let libShown = [];
+const libSelected = new Map();
+
+function paintSelectBar() {
+  $("select-bar").hidden = !libSelectMode;
+  $("lib-select").classList.toggle("secondary", !libSelectMode);
+  $("select-count").textContent = libSelected.size === 1 ? "1 Buch" : `${libSelected.size} Bücher`;
+  $("select-edit").disabled = !libSelected.size;
+}
+
+function setSelectMode(on) {
+  libSelectMode = on;
+  if (!on) libSelected.clear();
+  for (const card of document.querySelectorAll("#library .card")) card.classList.remove("selected");
+  document.body.classList.toggle("selecting", on);
+  paintSelectBar();
+}
+
+$("lib-select").onclick = () => setSelectMode(!libSelectMode);
+$("select-done").onclick = () => setSelectMode(false);
+$("select-all").onclick = () => {
+  const all = libShown.length > 0 && libShown.every((b) => libSelected.has(b.id));
+  libSelected.clear();
+  if (!all) for (const b of libShown) libSelected.set(b.id, b);
+  renderLists(libBooks, libReadOnly);
+  paintSelectBar();
+};
+$("select-edit").onclick = () => openBulkDialog();
+
+function openBulkDialog() {
+  const books = [...libSelected.values()].map((b) => myLibrary.find((x) => x.id === b.id) || b);
+  if (!books.length) return;
+  const dlg = el("dialog", { className: "sheet series-pick" });
+  const close = () => { dlg.close(); dlg.remove(); };
+  const statusSel = el(
+    "select",
+    {},
+    el("option", { value: "" }, "Nicht ändern"),
+    el("option", { value: "none" }, "Keine Leseliste"),
+    el("option", { value: "tbr" }, "Möchte ich lesen"),
+    el("option", { value: "want" }, "Merkliste")
+  );
+  const genres = genreCounts(myLibrary).map(([g]) => g);
+  const genreSel = el("select", {}, el("option", { value: "" }, "Nicht ändern"), ...genres.map((g) => el("option", { value: g }, g)), el("option", { value: "__new" }, "Neues Genre …"));
+  const newGenre = el("input", { type: "text", placeholder: "Name des neuen Genres", autocomplete: "off" });
+  newGenre.hidden = true;
+  genreSel.onchange = () => { newGenre.hidden = genreSel.value !== "__new"; };
+  const msg = el("p", { className: "meta", role: "status" });
+  const apply = el("button", { className: "btn", type: "button" }, "Anwenden");
+  const cancel = el("button", { className: "btn secondary", type: "button" }, "Abbrechen");
+  cancel.onclick = close;
+  const closeX = el("button", { className: "close", type: "button", "aria-label": "Schließen" }, "✕");
+  closeX.onclick = close;
+  apply.onclick = async () => {
+    const stChoice = statusSel.value;
+    const genre = genreSel.value === "__new" ? newGenre.value.trim() : genreSel.value;
+    if (!stChoice && !genre) { msg.textContent = "Wähle einen Status oder ein Genre."; return; }
+    apply.disabled = true;
+    let done = 0, skipped = 0;
+    try {
+      for (const b of books) {
+        const e = { ...b.entry };
+        let changed = false;
+        if (stChoice) {
+          // Abgeschlossene, laufende und abgebrochene Bücher behalten ihren Status
+          if (["read", "reading", "dropped"].includes(e.status)) { skipped++; }
+          else {
+            if (stChoice === "none") { e.status = null; e.owned = true; }
+            if (stChoice === "tbr") { e.status = "want"; e.owned = true; }
+            if (stChoice === "want") { e.status = "want"; e.owned = false; }
+            changed = true;
+          }
+        }
+        if (genre) {
+          const cur = e.genres || [];
+          if (!cur.includes(genre)) { e.genres = [...cur, genre]; changed = true; }
+        }
+        if (changed) {
+          await saveEntry(b, e);
+          done++;
+        }
+        msg.textContent = `${done} von ${books.length} geändert …`;
+      }
+      await reloadMyLibrary();
+      close();
+      setSelectMode(false);
+      renderLibrary();
+      renderHome();
+      if (skipped) alert(`${skipped} ${skipped === 1 ? "Buch ist" : "Bücher sind"} abgeschlossen, in Lektüre oder abgebrochen und ${skipped === 1 ? "wurde" : "wurden"} beim Status übersprungen.`);
+    } catch (err) {
+      msg.textContent = "Konnte nicht alles speichern: " + (err.message || err);
+      apply.disabled = false;
+    }
+  };
+  dlg.append(
+    closeX,
+    el("h2", {}, books.length === 1 ? "1 Buch ändern" : `${books.length} Bücher ändern`),
+    el("div", { className: "field" }, "Status", statusSel),
+    el("div", { className: "field" }, "Genre hinzufügen", genreSel, newGenre),
+    msg,
+    el("div", { className: "actions" }, apply, cancel)
+  );
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
 // Vorbelegung je Liste beim Hinzufügen über "+"
 const PRESETS = {
   shelf: { owned: true, status: "" },
+  none: { owned: true, status: "" },
   unread: { owned: true, status: "want" },
   read: { owned: false, status: "read" },
   want: { owned: false, status: "want" },
@@ -5435,6 +5577,7 @@ function showTab(name) {
   if (name === "kids" && !kidsEnabled()) name = "home";
   if (name === "bookclub") name = "home"; // BookClub-Reiter ist weg: der offene CoRead steht auf der Startseite
   rememberView(name);
+  if (name !== "library" && libSelectMode) setSelectMode(false);
   const navName = name === "settings" ? "profile" : name === "series" ? (seriesFriendView ? "friend" : "home") : name === "buddy" ? "home" : name === "want" ? (wantFriendView ? "friend" : "home") : name;
   for (const n of ["home", "library", "journal", "feed", "kids", "profile", "settings", "buddy", "series", "want", "friend"]) {
     $("view-" + n).hidden = n !== name;
