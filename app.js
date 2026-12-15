@@ -2658,9 +2658,10 @@ $("add-form").onsubmit = async (event) => {
 
 // ---------- ISBN-Scan mit der Handykamera ----------
 
-// iPhone/Safari kann Barcodes nicht selbst lesen, daher wird bei Bedarf eine kleine Bibliothek nachgeladen
-const SCANNER_URL = "https://cdn.jsdelivr.net/npm/barcode-detector@3.2.6/dist/iife/ponyfill.js";
-const SCANNER_HASH = "sha384-SC+eeXw6D/wcY+7WXZ/FOrAewXC8KjstorLGl/wE/i/pnh5n3WzfaIuDyOHylAof";
+// iPhone/Safari kann Barcodes nicht selbst lesen, daher wird bei Bedarf eine kleine Bibliothek nachgeladen.
+// Bibliothek (barcode-detector 3.2.6) und Lese-Modul (zxing-wasm 3.1.9) liegen im Repo unter assets/scanner,
+// damit der Scan nicht von einem Fremdserver (CDN) abhängt.
+const SCANNER_URL = "assets/scanner/ponyfill.js?v=1";
 let scanLib = null;
 let scanStream = null;
 let scanRun = 0; // zählt hoch, sobald ein Scan beendet wird; ältere Durchläufe hören dann auf
@@ -2668,8 +2669,19 @@ let scanRun = 0; // zählt hoch, sobald ein Scan beendet wird; ältere Durchläu
 function loadScanner() {
   if (!scanLib) {
     scanLib = new Promise((resolve, reject) => {
-      const script = el("script", { src: SCANNER_URL, integrity: SCANNER_HASH, crossOrigin: "anonymous" });
-      script.onload = () => resolve(new window.BarcodeDetectionAPI.BarcodeDetector({ formats: ["ean_13"] }));
+      const script = el("script", { src: SCANNER_URL });
+      script.onload = () => {
+        try {
+          const api = window.BarcodeDetectionAPI;
+          api.setZXingModuleOverrides({
+            locateFile: (path, prefix) => (path.endsWith(".wasm") ? "assets/scanner/" + path + "?v=1" : prefix + path),
+          });
+          resolve(new api.BarcodeDetector({ formats: ["ean_13"] }));
+        } catch (err) {
+          scanLib = null;
+          reject(err);
+        }
+      };
       script.onerror = () => {
         script.remove();
         scanLib = null; // beim nächsten Versuch neu laden
