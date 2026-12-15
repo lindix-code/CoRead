@@ -741,10 +741,11 @@ header { flex-wrap: wrap; gap: 4px; }
   background: var(--primary);
   transition: opacity 0.45s ease;
 }
-html:has(#splash:not([hidden])) { background: var(--primary); }
-:root[data-theme="pastel"]:has(#splash:not([hidden])) { background: #ad91a9; }
-:root[data-theme="flieder-hell"]:has(#splash:not([hidden])),
-:root[data-theme="flieder-dunkel"]:has(#splash:not([hidden])) { background: #44435d; }
+/* body hat min-height 100dvh und ist sonst creme: solange das Startbild da ist, auch petrol */
+html:has(#splash:not([hidden])), html:has(#splash:not([hidden])) body { background: var(--primary); }
+:root[data-theme="pastel"]:has(#splash:not([hidden])), :root[data-theme="pastel"]:has(#splash:not([hidden])) body { background: #ad91a9; }
+:root[data-theme="flieder-hell"]:has(#splash:not([hidden])), :root[data-theme="flieder-hell"]:has(#splash:not([hidden])) body,
+:root[data-theme="flieder-dunkel"]:has(#splash:not([hidden])), :root[data-theme="flieder-dunkel"]:has(#splash:not([hidden])) body { background: #44435d; }
 #splash::before {
   content: "";
   position: absolute;
