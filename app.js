@@ -3044,44 +3044,96 @@ function releaseParty() {
 function checkGoalParty() {
   if (partyHold) return;
   const goal = me && activeGoal();
-  if (!goal || booksReadBetween(goal.period_start, goal.period_end).length < goal.target) return;
-  const key = `coread-party:${goal.id}:${goal.target}:${goal.period_start}:${goal.period_end}`;
+  if (!goal) return;
+  const done = booksReadBetween(goal.period_start, goal.period_end);
+  const reached = done.length >= goal.target;
+  // Halbzeit: ab der Hälfte (aufgerundet, bei 13 also nach dem 7. Buch), solange das Ziel noch nicht erreicht ist
+  const half = goal.target >= 2 && !reached && done.length >= Math.ceil(goal.target / 2);
+  if (!reached && !half) return;
+  const key = `coread-${reached ? "party" : "half"}:${goal.id}:${goal.target}:${goal.period_start}:${goal.period_end}`;
   if (partied.has(key)) return;
   partied.add(key);
   try {
     if (localStorage.getItem(key)) return;
     localStorage.setItem(key, "1");
   } catch (e) {}
-  startParty(goal.target);
+  if (reached) startParty(goal.target);
+  else startHalfway(done, goal.target);
 }
 
-function startParty(target) {
+// Vollflächige Feier mit Konfetti; slides = Liste von Elementen, "Weiter" blättert, am Ende schließt es
+function showParty(slides, lastLabel, confettiMs) {
   // Erst nach dem Startbild und nach einem gerade aufgehenden Fenster, damit das Konfetti ganz oben liegt
   const splash = $("splash");
-  if (splash && !splash.hidden && splash.isConnected) return setTimeout(() => startParty(target), 500);
+  if (splash && !splash.hidden && splash.isConnected) return setTimeout(() => showParty(slides, lastLabel, confettiMs), 500);
   setTimeout(() => {
     const canvas = el("canvas", { className: "party-canvas" });
-    const ok = el("button", { className: "btn", type: "button" }, "Weiter");
-    const card = el(
-      "div",
-      { className: "party-card" },
-      el("div", { className: "party-emoji" }, "🎉"),
-      el("h2", {}, "Meilenstein erreicht!"),
-      el("p", {}, `${target} ${target === 1 ? "Buch" : "Bücher"} erfolgreich gelesen!`),
-      ok
-    );
-    const layer = el("div", { className: "party" }, canvas, card);
+    const ok = el("button", { className: "btn", type: "button" });
+    const dots = el("div", { className: "party-dots" }, ...slides.map(() => el("span", {})));
+    const foot = el("div", { className: "party-foot" }, ...(slides.length > 1 ? [dots] : []), ok);
+    const layer = el("div", { className: "party" }, canvas, ...slides, foot);
     layer.setAttribute("role", "status");
+    let at = 0;
+    const paint = () => {
+      slides.forEach((sl, k) => (sl.hidden = k !== at));
+      [...dots.children].forEach((d, k) => d.classList.toggle("on", k === at));
+      ok.textContent = at === slides.length - 1 ? lastLabel : "Weiter";
+    };
+    paint();
     document.body.append(layer);
     // "popover" hebt die Ebene auch über geöffnete Fenster (ältere Geräte: nur z-index)
     if (layer.showPopover) {
       layer.popover = "manual";
       layer.showPopover();
     }
-    ok.onclick = () => layer.remove();
-    setTimeout(() => canvas.remove(), 6000);
-    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) rainConfetti(canvas, 5500);
+    ok.onclick = () => {
+      if (at < slides.length - 1) {
+        at++;
+        paint();
+      } else layer.remove();
+    };
+    setTimeout(() => canvas.remove(), confettiMs + 500);
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) rainConfetti(canvas, confettiMs);
   }, 400);
+}
+
+function startParty(target) {
+  const slide = el(
+    "div",
+    { className: "party-slide" },
+    el("div", { className: "party-emoji" }, "🎉"),
+    el("p", { className: "party-small" }, "Meilenstein erreicht!"),
+    el("div", { className: "party-big" }, String(target)),
+    el("p", { className: "party-line" }, `${target === 1 ? "Buch" : "Bücher"} erfolgreich gelesen!`)
+  );
+  showParty([slide], "Weiter", 5500);
+}
+
+// Halbzeit des Leseziels: zwei Slides (Ermutigung, gelesene Seiten)
+function startHalfway(done, target) {
+  const n = done.length;
+  const first = el(
+    "div",
+    { className: "party-slide" },
+    el("div", { className: "party-emoji bounce" }, "💪"),
+    el("p", { className: "party-small" }, "Halbzeit!"),
+    el("div", { className: "party-big" }, `${n} von ${target}`),
+    el("p", { className: "party-line" }, "Büchern geschafft! Weiter so!")
+  );
+  const slides = [first];
+  const pages = done.reduce((sum, b) => sum + (Number(b.pages) || 0), 0);
+  if (pages > 0) {
+    slides.push(
+      el(
+        "div",
+        { className: "party-slide" },
+        el("p", { className: "party-small" }, "Bisher gelesen"),
+        el("div", { className: "party-big" }, pages.toLocaleString("de-DE")),
+        el("p", { className: "party-line" }, `Seiten in ${n} ${n === 1 ? "Buch" : "Büchern"}`)
+      )
+    );
+  }
+  showParty(slides, "Weiter so!", 3500);
 }
 
 function rainConfetti(canvas, duration) {

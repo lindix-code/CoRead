@@ -318,12 +318,6 @@ header { flex-wrap: wrap; gap: 4px; }
 #add-title { margin: 0 32px 0 0; font-size: 1.15rem; }
 
 /* Konfetti beim erreichten Meilenstein (blockiert keine Berührungen) */
-.party { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: transparent; overflow: hidden; pointer-events: none; z-index: 10001; }
-.party-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.party-card { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(84%, 340px); text-align: center; padding: 24px 20px; border-radius: 18px; background: var(--card); color: var(--text); box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35); pointer-events: auto; display: flex; flex-direction: column; gap: 8px; }
-.party-card h2 { margin: 0; }
-.party-card p { margin: 0 0 8px; font-weight: 600; }
-.party-emoji { font-size: 2.4rem; }
 
 /* CSV-Import */
 .import-open { display: block; width: 100%; margin-top: 10px; }
@@ -1379,3 +1373,19 @@ dialog.series-pick { height: 80vh; height: 80dvh; }
 .duo .duo-off { visibility: hidden; pointer-events: none; }
 .duo-body > .meta { margin: 8px 2px; align-self: start; }
 .duo .buddy { align-self: center; padding: 4px 0; }
+
+/* Meilenstein und Halbzeit: vollflächig im Farbton des gewählten Layouts */
+.party { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--bg); color: var(--text); overflow: hidden; z-index: 10001; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.party-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.party-slide { position: relative; text-align: center; padding: 0 28px; max-width: 420px; }
+.party-slide .party-emoji { font-size: 4.5rem; line-height: 1.1; margin-bottom: 6px; }
+.party-slide .party-small { margin: 0; color: var(--muted); font-size: 0.95rem; }
+.party-slide .party-big { margin: 2px 0; font-size: 4.6rem; font-weight: 700; line-height: 1.05; color: var(--gold-text); }
+.party-slide .party-line { margin: 4px 0 0; font-size: 1.25rem; font-weight: 600; }
+.party-foot { position: absolute; left: 0; right: 0; bottom: calc(28px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.party-foot .btn { min-width: 170px; }
+.party-dots { display: flex; gap: 8px; }
+.party-dots span { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+.party-dots span.on { background: var(--text); }
+.party-emoji.bounce { animation: party-flex 1.1s ease-in-out infinite; display: inline-block; }
+@keyframes party-flex { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-8px) scale(1.08); } }
