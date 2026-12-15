@@ -1367,3 +1367,4 @@ dialog.series-pick { height: 80vh; height: 80dvh; }
 .duo .bcard { background: none; box-shadow: none; padding: 0; margin: 0; border-radius: 0; }
 .duo .duo-off { visibility: hidden; pointer-events: none; }
 .duo-body > .meta { margin: 8px 2px; align-self: start; }
+.duo .buddy { align-self: center; padding: 4px 0; }
