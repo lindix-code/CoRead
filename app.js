@@ -2027,7 +2027,7 @@ function notesSection(book) {
           notes = notes.filter((x) => x.id !== n.id);
           draw();
         };
-        return el("div", { className: "note-item" }, head, body, el("div", { className: "note-actions" }, edit, del));
+        return el("div", { className: "note-item" }, el("div", { className: "note-top" }, head, el("div", { className: "note-actions" }, edit, del)), body);
       })
     );
   };

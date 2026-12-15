@@ -1416,3 +1416,5 @@ dialog.series-pick { height: 80vh; height: 80dvh; }
 .hero-tools { display: flex; gap: 6px; align-items: center; }
 .note-icon { background: none; border: 0; padding: 6px; color: var(--muted, inherit); opacity: .8; cursor: pointer; line-height: 0; }
 .note-actions { gap: 10px; }
+.note-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.note-top .note-head { margin: 0; }
