@@ -1873,7 +1873,7 @@ function renderSeriesPage() {
       const block = el(
         "div",
         { className: "series-block" },
-        el("div", { className: "series-head" }, ...(ro ? [] : [grip]), el("div", { className: "series-title" }, nameEl, el("div", { className: "meta" }, allCount ? `${read} von ${Math.max(allCount, books.length)} gelesen` : `${read} von ${books.length} gelesen`)), ...(bilingual ? [langChips(name, selLang)] : []), ...(ro ? [copyBtn] : [plus])),
+        el("div", { className: "series-head" }, el("div", { className: "series-title" }, nameEl, el("div", { className: "meta" }, allCount ? `${read} von ${Math.max(allCount, books.length)} gelesen` : `${read} von ${books.length} gelesen`)), ...(bilingual ? [langChips(name, selLang)] : []), ...(ro ? [copyBtn] : [plus, grip])),
         el("div", { className: "genre-covers" }, ...covers)
       );
       block.dataset.name = name;
