@@ -3256,7 +3256,7 @@ function heroCard(book) {
   // Schnelle Notiz zum aktuellen Buch (nur für mich)
   const noteBtn = el("button", { className: "hero-toggle hero-note", type: "button" });
   noteBtn.innerHTML =
-    '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17z"/><path d="M14 7l3 3"/></svg>';
+    '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4"/><path d="M14 3l5 5v2"/><path d="M14 3v5h5"/><path d="M8 12h4M8 16h2"/><path d="M13.5 20.5l.6-2.4 5.6-5.6a1.4 1.4 0 0 1 2 2l-5.6 5.6z"/></svg>';
   noteBtn.setAttribute("aria-label", "Notiz zu diesem Buch");
   noteBtn.title = "Notiz";
   noteBtn.onclick = () => {
