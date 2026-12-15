@@ -3038,17 +3038,17 @@ let partyHold = false;
 
 function releaseParty() {
   partyHold = false;
-  checkGoalParty();
+  checkGoalParty(true);
 }
 
-function checkGoalParty() {
+function checkGoalParty(fromFinish = false) {
   if (partyHold) return;
   const goal = me && activeGoal();
   if (!goal) return;
   const done = booksReadBetween(goal.period_start, goal.period_end);
   const reached = done.length >= goal.target;
-  // Halbzeit: ab der Hälfte (aufgerundet, bei 13 also nach dem 7. Buch), solange das Ziel noch nicht erreicht ist
-  const half = goal.target >= 2 && !reached && done.length >= Math.ceil(goal.target / 2);
+  // Halbzeit: nur im Moment des Überschreitens (aufgerundet, bei 13 also genau mit dem 7. Buch), nie rückwirkend beim Öffnen der App
+  const half = fromFinish && goal.target >= 2 && !reached && done.length === Math.ceil(goal.target / 2);
   if (!reached && !half) return;
   const key = `coread-${reached ? "party" : "half"}:${goal.id}:${goal.target}:${goal.period_start}:${goal.period_end}`;
   if (partied.has(key)) return;
