@@ -1458,3 +1458,7 @@ dialog { overscroll-behavior: contain; }
 .detail.notes-mode .notes-box { border-top: 0; padding-top: 0; }
 .notes-list .note-item:first-child { border-top: 0; }
 .notes-list { overscroll-behavior-y: none; }
+.confirm-ov { position: fixed; inset: 0; z-index: 10000; background: rgba(0,0,0,.5); display: flex; align-items: center; justify-content: center; padding: 20px; }
+.confirm-box { background: var(--card); color: var(--text); border-radius: 18px; padding: 20px; width: min(420px, 100%); box-shadow: 0 10px 40px rgba(0,0,0,.4); }
+.confirm-box p { margin: 0 0 18px; font-size: 1.05rem; line-height: 1.4; }
+.confirm-actions { display: flex; gap: 10px; justify-content: flex-end; }

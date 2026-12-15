@@ -1298,8 +1298,8 @@ function renderSeriesManage() {
       if (!newName) { msg.textContent = "Der Name darf nicht leer sein."; return; }
       run({ series: newName, series_total: val(totalF), series_prequels: val(preF), series_bonus: val(bonF) }, `„${newName}“ gespeichert.`);
     };
-    dissolve.onclick = () => {
-      if (confirm(`Reihe „${name}“ auflösen? Die ${count} Bücher bleiben in deiner Bibliothek, nur die Zuordnung zur Reihe entfällt.`)) run({ series: null, series_total: null, series_prequels: null, series_bonus: null }, `„${name}“ aufgelöst.`);
+    dissolve.onclick = async () => {
+      if (await askConfirm(`Reihe „${name}“ auflösen? Die ${count} Bücher bleiben in deiner Bibliothek, nur die Zuordnung zur Reihe entfällt.`)) run({ series: null, series_total: null, series_prequels: null, series_bonus: null }, `„${name}“ aufgelöst.`);
     };
     return el("div", { className: "series-manage-row" }, nameIn, el("div", { className: "series-manage-edit" }, totalF, preF, bonF, el("span", { className: "series-manage-spacer" }), save, dissolve));
   });
@@ -1403,7 +1403,7 @@ function renderGenreManage() {
     };
     const del = el("button", { className: "btn secondary small", type: "button" }, "Löschen");
     del.onclick = async () => {
-      if (!confirm(`Genre „${name}“ bei ${n} ${n === 1 ? "Buch" : "Büchern"} entfernen? Die Bücher bleiben erhalten.`)) return;
+      if (!(await askConfirm(`Genre „${name}“ bei ${n} ${n === 1 ? "Buch" : "Büchern"} entfernen? Die Bücher bleiben erhalten.`))) return;
       try {
         await changeGenre(name, null);
       } catch (err) {
@@ -1773,10 +1773,26 @@ function langChips(name, current) {
 }
 
 // Ganze Reihe der Freundin für mich übernehmen: Bücher kommen ungelesen (ohne Status, nicht auf "Merkliste") in meine Reihe
+// Eigener Bestätigungsdialog (statt des blauen iOS-Systemdialogs)
+function askConfirm(text) {
+  return new Promise((resolve) => {
+    const done = (v) => { ov.remove(); resolve(v); };
+    const no = el("button", { className: "btn secondary", type: "button" }, "Abbrechen");
+    const yes = el("button", { className: "btn", type: "button" }, "OK");
+    no.onclick = () => done(false);
+    yes.onclick = () => done(true);
+    const ov = el("div", { className: "confirm-ov" }, el("div", { className: "confirm-box", role: "alertdialog" }, el("p", {}, text), el("div", { className: "confirm-actions" }, no, yes)));
+    ov.addEventListener("click", (ev) => { if (ev.target === ov) done(false); });
+    // Offene <dialog>s liegen im Top-Layer: der Dialog muss dort hinein
+    (document.querySelector("dialog[open]") || document.body).appendChild(ov);
+    yes.focus();
+  });
+}
+
 async function copySeriesToMe(name, friendBooks, btn) {
   const books = friendBooks.filter((b) => !(b.entry && b.entry.thea));
   if (!books.length) return;
-  if (!confirm(`„${name}“ mit ${books.length} ${books.length === 1 ? "Buch" : "Büchern"} zu dir kopieren? Die Bücher erscheinen ungelesen in deiner Reihe. Status und Bewertung werden nicht übernommen.`)) return;
+  if (!(await askConfirm(`„${name}“ mit ${books.length} ${books.length === 1 ? "Buch" : "Büchern"} zu dir kopieren? Die Bücher erscheinen ungelesen in deiner Reihe. Status und Bewertung werden nicht übernommen.`))) return;
   const icon = btn.innerHTML;
   btn.disabled = true;
   btn.style.opacity = "0.5";
@@ -2046,7 +2062,7 @@ function notesSection(book) {
           ta.focus();
         };
         del.onclick = async () => {
-          if (!confirm("Diese Notiz löschen?")) return;
+          if (!(await askConfirm("Diese Notiz löschen?"))) return;
           const { error } = await sb.from("book_notes").delete().eq("id", n.id);
           if (error) { msg.textContent = "Löschen hat nicht geklappt: " + error.message; return; }
           notes = notes.filter((x) => x.id !== n.id);
@@ -3652,7 +3668,7 @@ function openGoalDialog() {
   if (goal) {
     const del = el("button", { className: "btn secondary", type: "button" }, "Löschen");
     del.onclick = async () => {
-      if (!confirm("Diesen Meilenstein wirklich löschen?")) return;
+      if (!(await askConfirm("Diesen Meilenstein wirklich löschen?"))) return;
       const { error } = await sb.from("reading_goals").delete().eq("id", goal.id);
       if (error) {
         msg.textContent = "Löschen hat nicht geklappt: " + error.message;
@@ -4145,7 +4161,7 @@ function postCommentsBlock(post, list, lead) {
     if (own) {
       const del = el("button", { className: "link-btn", type: "button" }, "Löschen");
       del.onclick = async () => {
-        if (!confirm("Kommentar löschen?")) return;
+        if (!(await askConfirm("Kommentar löschen?"))) return;
         await sb.from("post_comments").delete().eq("id", c.id);
         loadFeed();
       };
@@ -4244,7 +4260,7 @@ function postCard(post, urls, comments = [], reactions = []) {
   if (mine) {
     const del = el("button", { className: "btn secondary small", type: "button" }, "Löschen");
     del.onclick = async () => {
-      if (!confirm("Diesen Eintrag wirklich löschen?")) return;
+      if (!(await askConfirm("Diesen Eintrag wirklich löschen?"))) return;
       del.disabled = true;
       if ((post.images || []).length) await sb.storage.from("post-images").remove(post.images);
       const { error } = await sb.from("posts").delete().eq("id", post.id);
@@ -4837,7 +4853,7 @@ async function renderBuddyThread() {
       if (own) {
         const del = el("button", { className: "link-btn", type: "button" }, "Löschen");
         del.onclick = async () => {
-          if (!confirm("Kommentar löschen?")) return;
+          if (!(await askConfirm("Kommentar löschen?"))) return;
           await sb.from("buddy_comments").delete().eq("id", c.id);
           renderBuddyThread();
         };
@@ -5238,7 +5254,7 @@ function openProposal(id) {
   if (p.proposed_by === me.id || bothNo) {
     const del = el("button", { className: "bprop-x", type: "button" }, p.proposed_by === me.id ? "Vorschlag zurückziehen" : "Vorschlag entfernen (ihr seid beide dagegen)");
     del.onclick = async () => {
-      if (!confirm("Vorschlag entfernen?")) return;
+      if (!(await askConfirm("Vorschlag entfernen?"))) return;
       await sb.from("buddy_reads").delete().eq("id", p.id);
       $("prop-dialog").close();
       renderBuddy();
@@ -6730,7 +6746,7 @@ function openProfileBook(item, readOnly) {
     };
     const remove = el("button", { className: "btn secondary", type: "button" }, "Entfernen");
     remove.onclick = async () => {
-      if (!confirm("Dieses Buch aus der Liste entfernen?")) return;
+      if (!(await askConfirm("Dieses Buch aus der Liste entfernen?"))) return;
       const { error } = await sb.from("profile_books").delete().eq("id", item.pbId);
       if (error) {
         msg.textContent = "Das hat nicht geklappt: " + error.message;
