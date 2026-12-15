@@ -2057,7 +2057,7 @@ function notesSection(book) {
     msg.textContent = "";
     draw();
   };
-  box.append(el("strong", {}, "Meine Notizen"), el("p", { className: "meta" }, "Nur für dich sichtbar."), list, newBtn, composer, msg);
+  box.append(list, newBtn, composer, msg);
   sb.from("book_notes").select("id, page, body, created_at").eq("user_id", me.id).eq("book_id", book.id).order("created_at", { ascending: false }).then(({ data, error }) => {
     if (error) {
       list.replaceChildren();
@@ -2572,7 +2572,7 @@ function showDetail(book, readOnly = false, preset = null) {
       // Chips: zwischen Steckbrief und Notizen wechseln
       const paneNotes = el("div", { className: "detail-pane", hidden: true }, notesField);
       const tabInfo = el("button", { className: "chip toggle on", type: "button" }, "Steckbrief");
-      const tabNotes = el("button", { className: "chip toggle", type: "button" }, "Notizen");
+      const tabNotes = el("button", { className: "chip toggle", type: "button" }, "Meine Notizen");
       const showTab = (notes) => {
         paneInfo.hidden = notes;
         paneNotes.hidden = !notes;
