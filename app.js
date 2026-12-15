@@ -1994,8 +1994,15 @@ function notesSection(book) {
       ...notes.map((n) => {
         const body = el("p", { className: "note-body" }, n.body);
         const head = el("div", { className: "note-head meta" }, fmt(n.created_at) + (n.page ? ` · S. ${n.page}` : ""));
-        const edit = el("button", { className: "link-btn", type: "button" }, "Bearbeiten");
-        const del = el("button", { className: "link-btn", type: "button" }, "Löschen");
+        const iconBtn = (label, svg) => {
+          const b = el("button", { className: "note-icon", type: "button" });
+          b.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${svg}</svg>`;
+          b.setAttribute("aria-label", label);
+          b.title = label;
+          return b;
+        };
+        const edit = iconBtn("Bearbeiten", '<path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17z"/><path d="M14 7l3 3"/>');
+        const del = iconBtn("Löschen", '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>');
         edit.onclick = () => {
           const ta = el("textarea", { rows: 4, maxLength: 5000 });
           ta.value = n.body;
