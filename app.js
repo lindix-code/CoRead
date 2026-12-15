@@ -2272,7 +2272,6 @@ function showDetail(book, readOnly = false, preset = null) {
     uploadBtn.onclick = () => fileInput.click();
     const refreshCover = () => {
       coverSlot.firstElementChild.replaceWith(coverElement(book));
-      uploadBtn.textContent = book.cover ? "Cover ändern" : "Cover hochladen";
       resetBtn.hidden = !customCover;
       quickSave.hidden = false; // Speichern-Symbol oben einblenden
     };
@@ -2327,7 +2326,21 @@ function showDetail(book, readOnly = false, preset = null) {
         choices.append(img);
       }
     };
-    coverTools.append(el("div", { className: "cover-actions" }, uploadBtn, findBtn, resetBtn, fileInput), coverMsg, choices);
+    // Stift unten rechts am Cover öffnet ein kleines Menü
+    uploadBtn.className = findBtn.className = resetBtn.className = "cover-menu-item";
+    uploadBtn.textContent = "Cover hochladen";
+    const menu = el("div", { className: "cover-menu", hidden: true }, uploadBtn, findBtn, resetBtn);
+    const penBtn = el("button", { className: "cover-pen", type: "button", "aria-label": "Cover bearbeiten" });
+    penBtn.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17z"/><path d="M14 7l3 3"/></svg>';
+    penBtn.onclick = (ev) => { ev.stopPropagation(); menu.hidden = !menu.hidden; };
+    const closeMenu = () => { menu.hidden = true; };
+    uploadBtn.addEventListener("click", closeMenu);
+    findBtn.addEventListener("click", closeMenu);
+    resetBtn.addEventListener("click", closeMenu);
+    coverSlot.classList.add("has-pen");
+    coverSlot.append(penBtn, menu, fileInput);
+    document.addEventListener("click", (ev) => { if (!menu.hidden && !menu.contains(ev.target)) menu.hidden = true; });
+    coverTools.append(coverMsg, choices);
 
     // Eigener Titel (nur für dein Regal; leer = Originaltitel)
     const origTitle = book.originalTitle || book.title;

@@ -1466,3 +1466,10 @@ dialog { overscroll-behavior: contain; }
 .note-item textarea:focus, .notes-composer textarea:focus { outline: none; box-shadow: none; border-color: var(--accent); }
 .note-ok { margin-top: 8px; width: 100%; }
 .note-actions { gap: 0; }
+.cover-slot.has-pen { position: relative; }
+.cover-pen { position: absolute; right: 6px; bottom: 6px; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; padding: 0; background: rgba(0,0,0,.55); color: #fff; border: 1.5px solid rgba(255,255,255,.85); cursor: pointer; }
+.cover-menu { position: absolute; left: 0; top: calc(100% + 6px); z-index: 20; display: flex; flex-direction: column; min-width: 170px; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.35); overflow: hidden; }
+.cover-menu[hidden] { display: none; }
+.cover-menu-item { background: none; border: 0; color: inherit; text-align: left; padding: 12px 14px; font: inherit; cursor: pointer; }
+.cover-menu-item + .cover-menu-item { border-top: 1px solid var(--line); }
+.cover-menu-item[hidden] { display: none; }
