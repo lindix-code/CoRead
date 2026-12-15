@@ -1979,7 +1979,7 @@ $("add-sheet-cancel").onclick = () => $("add-sheet").close();
 function notesSection(book) {
   const box = el("div", { className: "field notes-box" });
   const list = el("div", { className: "notes-list" });
-  const page = el("input", { type: "number", min: "1", inputMode: "numeric", placeholder: "Seite (optional)", className: "notes-page" });
+  const page = el("input", { type: "number", min: "1", inputMode: "numeric", placeholder: "Seite", className: "notes-page" });
   const area = el("textarea", { rows: 3, maxLength: 5000, placeholder: "Gedanken, Zitate, Figuren, Stimmung …" });
   const add = el("button", { className: "btn secondary", type: "button" }, "Notiz speichern");
   const msg = el("p", { role: "status", className: "meta" });
