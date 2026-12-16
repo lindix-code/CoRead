@@ -1506,3 +1506,9 @@ dialog.edition-dlg { height: 85vh; height: 85dvh; }
 .facts-swap[hidden] { display: none; }
 .detail-tabs { align-items: center; }
 .detail-tabs .facts-swap { margin: 0 0 0 auto; flex-shrink: 0; }
+.row { transition: transform .16s ease, opacity .16s ease; }
+.row.flipping { transform: perspective(600px) rotateX(90deg); opacity: .2; }
+.row-back { text-align: left; }
+.row-sentence { margin: 4px 0; font-style: italic; line-height: 1.35; overflow-wrap: anywhere; }
+.short-note { margin-top: 10px; }
+.short-note p { margin: 4px 0 0; font-style: italic; line-height: 1.4; }

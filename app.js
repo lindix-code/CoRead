@@ -2256,12 +2256,13 @@ function showDetail(book, readOnly = false, preset = null) {
   const content = el("div", { className: "detail" }, top, coverTools, descBox);
 
   if (readOnly) {
+    // Satz der anderen direkt unter der Beschreibung
+    if (book.entry && book.entry.shortNote) {
+      descBox.after(el("div", { className: "short-note" }, el("strong", {}, "Die Geschichte in einem Satz:"), el("p", {}, book.entry.shortNote)));
+    }
     const line = entryLine(book, undefined, true);
     const friendRated = book.entry && book.entry.rating ? starNode(Number(book.entry.rating), rateMark(book)) : null;
     if (line || friendRated) content.append(el("p", { className: "meta" }, `${friend ? friend.display_name : ""}: ${line}`, line && friendRated ? " · " : "", friendRated || ""));
-    if (book.entry && book.entry.shortNote) {
-      content.append(el("div", { className: "short-note" }, el("strong", {}, `${friend ? friend.display_name : ""} in einem Satz:`), el("p", {}, book.entry.shortNote)));
-    }
     // Buch aus der Bibliothek der anderen auf meine eigenen Listen setzen (mit meinen Werten, nicht ihren)
     const have = myLibrary.some((b) => b.id === book.id) || myKids.some((b) => b.id === book.id);
     const toMine = el("button", { className: "btn", type: "button" }, have ? "In meiner Bibliothek öffnen" : "Zu meinen Listen");
@@ -2614,7 +2615,13 @@ function showDetail(book, readOnly = false, preset = null) {
     };
     const shortNoteArea = el("textarea", { rows: 2, maxLength: 280, placeholder: "Das Buch in einem Satz, ohne Spoiler (optional)" });
     shortNoteArea.value = (entry && entry.shortNote) || "";
-    shortNoteArea.oninput = () => (quickSave.hidden = false);
+    // Feld wächst mit dem Text, der Satz ist immer ganz sichtbar
+    const fitNote = () => { shortNoteArea.style.height = "auto"; if (shortNoteArea.scrollHeight) shortNoteArea.style.height = shortNoteArea.scrollHeight + 2 + "px"; };
+    shortNoteArea.style.overflow = "hidden";
+    shortNoteArea.oninput = () => { quickSave.hidden = false; fitNote(); };
+    shortNoteArea.addEventListener("fitnote", fitNote);
+    for (const t of [0, 60, 250, 600]) setTimeout(fitNote, t);
+    window.addEventListener("resize", fitNote);
     const shortNoteField = el("label", { className: "field" }, "Die Geschichte in einem Satz:", shortNoteArea);
     // Bei Sachbuch, Reiseführer, Ratgeber, Biografie, Kochbuch gibt es keinen Ein-Satz-Text
     onGenres = () => { shortNoteField.hidden = [...selGenres].some((g) => /sachbuch|reiseführer|ratgeber|biografie|koch/i.test(g)); };
@@ -2750,6 +2757,7 @@ function showDetail(book, readOnly = false, preset = null) {
         tabInfo.classList.toggle("on", !notes);
         tabNotes.classList.toggle("on", notes);
         content.classList.toggle("notes-mode", notes);
+        if (!notes) setTimeout(() => shortNoteArea.dispatchEvent(new Event("fitnote")), 0);
         if (typeof editionBtn !== "undefined" && entry) editionBtn.hidden = notes;
       };
       tabInfo.onclick = () => showTab(false);
@@ -4089,7 +4097,28 @@ async function renderYearOverview() {
       book.entry.rating ? el("div", { className: "meta" }, starNode(Number(book.entry.rating))) : ""
     );
     row.append(cover, info, audioBadge(book));
-    row.onclick = () => showDetail(book, readOnly);
+    const sentence = book.entry && book.entry.shortNote;
+    if (!sentence) {
+      row.onclick = () => showDetail(book, readOnly);
+      return row;
+    }
+    // Erster Tipp: Kachel dreht kurz zur "Geschichte in einem Satz"; zweiter Tipp öffnet den Steckbrief
+    const back = el("div", { className: "row-info row-back" }, el("div", { className: "title" }, book.title), el("p", { className: "row-sentence" }, sentence), el("div", { className: "meta" }, "Tippe für Details ›"));
+    let flipped = false;
+    let timer = null;
+    const flipTo = (toBack) => {
+      row.classList.add("flipping");
+      setTimeout(() => {
+        flipped = toBack;
+        row.replaceChildren(...(toBack ? [cover, back] : [cover, info, audioBadge(book)]));
+        row.classList.remove("flipping");
+      }, 160);
+    };
+    row.onclick = () => {
+      if (flipped) { clearTimeout(timer); showDetail(book, readOnly); return; }
+      flipTo(true);
+      timer = setTimeout(() => { if (flipped) flipTo(false); }, 7000);
+    };
     return row;
   });
   box.replaceChildren(
