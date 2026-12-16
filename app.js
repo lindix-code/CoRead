@@ -255,7 +255,8 @@ async function fetchLibrary(userId, kidsMode = "exclude") {
   const columns = "status, owned, audiobook, ebook, started_at, finished_at, custom_cover, custom_title, progress_page, progress_mode, progress_chapter, chapters_total, progress_percent, pages_total, rating, books(*)";
   const query = (cols) => sb.from("library_entries").select(cols).eq("user_id", userId).order("added_at", { ascending: false });
   // Neue Spalten (z. B. genres) sind erst nach der Migration da; bis dahin ohne sie laden, damit die Bibliothek nie leer bleibt
-  let { data, error } = await query(columns + ", genres, language, custom_description, volume, thea, series, series_total, series_prequels, series_bonus, short_note");
+  let { data, error } = await query(columns + ", genres, language, custom_description, volume, thea, series, series_total, series_prequels, series_bonus, short_note, edition");
+  if (error) ({ data, error } = await query(columns + ", genres, language, custom_description, volume, thea, series, series_total, series_prequels, series_bonus, short_note"));
   if (error) ({ data, error } = await query(columns + ", genres, language, custom_description, volume, thea, series, series_total, series_prequels, series_bonus"));
   if (error) ({ data, error } = await query(columns + ", genres, language, custom_description, volume, thea, series, series_total"));
   if (error) ({ data, error } = await query(columns + ", genres, language, custom_description, volume, thea"));
@@ -264,14 +265,17 @@ async function fetchLibrary(userId, kidsMode = "exclude") {
   if (error) ({ data, error } = await query(columns + ", genres"));
   if (error) ({ data, error } = await query(columns));
   if (error) throw error;
-  const all = data.map((r) => ({
+  const all = data.map((r) => { const ed = r.edition || {}; return {
     ...dbToBook(r.books),
+    // gewählte Ausgabe (Migration 043) überschreibt Verlag, Jahr, ISBN, Sprache
+    ...(r.edition ? { publisher: ed.publisher || "", publishedDate: ed.publishedDate || "", isbn: ed.isbn || null, language: ed.language || "", fallbackCover: ed.isbn ? openLibraryCover(ed.isbn) : null } : {}),
+    edition: r.edition || null,
     title: r.custom_title || r.books.title, // eigener Titel hat Vorrang
     originalTitle: r.books.title,
-    pages: r.pages_total || r.books.pages, // eigene Seitenzahl hat Vorrang
-    catalogPages: r.books.pages,
-    cover: r.custom_cover || r.books.cover,
-    originalCover: r.books.cover,
+    pages: r.pages_total || ed.pages || r.books.pages, // eigene Seitenzahl hat Vorrang
+    catalogPages: ed.pages || r.books.pages,
+    cover: r.custom_cover || ed.cover || r.books.cover,
+    originalCover: ed.cover || r.books.cover,
     description: r.custom_description || r.books.description || "",
     originalDescription: r.books.description || "",
     entry: {
@@ -301,7 +305,7 @@ async function fetchLibrary(userId, kidsMode = "exclude") {
       pagesTotal: r.pages_total,
       rating: r.rating,
     },
-  }));
+  }; });
   if (kidsMode === "all") return all;
   return all.filter((b) => isKidBook(b) === (kidsMode === "only"));
 }
@@ -1551,6 +1555,53 @@ function seriesTotalOf(name) {
 }
 
 // Neue Reihe anlegen: Name und Anzahl, dann das erste Buch aus der Bibliothek wählen oder neu suchen/scannen
+// Ausgabe wechseln: andere Ausgabe desselben Buchs wählen (Verlag, Jahr, Seiten, ISBN, Cover, Sprache)
+function switchEditionDialog(book, done) {
+  const dlg = el("dialog", { className: "sheet series-pick edition-dlg" });
+  const close = () => { dlg.close(); dlg.remove(); };
+  const q = el("input", { type: "search", placeholder: "Titel, Autorin oder ISBN", value: `${String(book.originalTitle || book.title).replace(/\s*[(\[].*?[)\]]/g, "").trim()} ${(book.authors || [])[0] || ""}`.trim() });
+  const go = el("button", { className: "btn", type: "button" }, "Ausgaben suchen");
+  const list = el("div", { className: "edition-list" });
+  const msg = el("p", { className: "meta", role: "status" });
+  const apply = async (edition) => {
+    msg.textContent = "Speichere …";
+    const { error } = await sb.from("library_entries").update({ edition }).eq("user_id", me.id).eq("book_id", book.id);
+    if (error) { msg.textContent = /edition/.test(error.message || "") ? "Migration 043 fehlt noch." : "Konnte nicht gespeichert werden."; return; }
+    close();
+    await reloadMyLibrary();
+    renderLibrary();
+    renderHome();
+    done(book.id);
+  };
+  const search = async () => {
+    msg.textContent = "Suche …";
+    list.replaceChildren();
+    let res = [];
+    try { res = await searchBooks(q.value.trim(), ""); } catch (e) { msg.textContent = "Die Suche ist gerade nicht erreichbar."; return; }
+    msg.textContent = res.length ? "Tippe auf deine Ausgabe." : "Nichts gefunden.";
+    for (const r of res) {
+      const info = [r.publisher, (r.publishedDate || "").slice(0, 4), r.pages ? `${r.pages} S.` : "", bookLang(r) ? bookLang(r).toUpperCase() : "", r.isbn].filter(Boolean).join(" · ");
+      const img = el("img", { src: r.cover || "", alt: "", loading: "lazy" });
+      img.onerror = () => (img.style.visibility = "hidden");
+      const row = el("button", { className: "edition-row", type: "button" }, img, el("span", {}, el("strong", {}, r.title), el("span", { className: "meta" }, info || "–")));
+      row.onclick = () => apply({ isbn: r.isbn || null, publisher: r.publisher || "", publishedDate: r.publishedDate || "", pages: r.pages || null, cover: r.cover || null, language: r.language || "" });
+      list.append(row);
+    }
+  };
+  go.onclick = search;
+  q.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); search(); } });
+  const reset = el("button", { className: "btn secondary", type: "button" }, "Ursprüngliche Ausgabe");
+  reset.hidden = !book.edition;
+  reset.onclick = () => apply(null);
+  const cancel = el("button", { className: "btn secondary", type: "button" }, "Schließen");
+  cancel.onclick = close;
+  dlg.addEventListener("cancel", () => dlg.remove());
+  dlg.append(el("h3", {}, "Ausgabe wechseln"), q, go, msg, list, reset, cancel);
+  document.body.append(dlg);
+  dlg.showModal();
+  search();
+}
+
 // Reihe bearbeiten (Name, Bände, Prequels, Bonus) direkt auf der Reihen-Seite
 function editSeriesDialog(name) {
   const dlg = el("dialog", { className: "sheet series-pick series-edit" });
@@ -2374,7 +2425,14 @@ function showDetail(book, readOnly = false, preset = null) {
     // Stift unten rechts am Cover öffnet ein kleines Menü
     uploadBtn.className = findBtn.className = resetBtn.className = "cover-menu-item";
     uploadBtn.textContent = "Cover hochladen";
-    const menu = el("div", { className: "cover-menu", hidden: true }, uploadBtn, findBtn, resetBtn);
+    const editionBtn = el("button", { className: "cover-menu-item", type: "button" }, "Ausgabe wechseln");
+    editionBtn.hidden = !entry;
+    editionBtn.onclick = () => switchEditionDialog(book, (id) => {
+      const nb = myLibrary.find((b) => b.id === id) || myKids.find((b) => b.id === id);
+      if (nb) showDetail(nb);
+    });
+    editionBtn.addEventListener("click", () => (menu.hidden = true));
+    const menu = el("div", { className: "cover-menu", hidden: true }, uploadBtn, findBtn, editionBtn, resetBtn);
     const penBtn = el("button", { className: "cover-pen", type: "button", "aria-label": "Cover bearbeiten" });
     penBtn.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17z"/><path d="M14 7l3 3"/></svg>';
     penBtn.onclick = (ev) => { ev.stopPropagation(); menu.hidden = !menu.hidden; };

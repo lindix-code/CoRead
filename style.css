@@ -1494,3 +1494,10 @@ textarea, input, select { -webkit-tap-highlight-color: transparent; }
 #detail .desc-box textarea { min-width: 0; width: 100%; max-width: 100%; }
 .series-edit-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0; background: transparent; color: var(--text2, inherit); border: 1.5px solid var(--line); }
 .series-edit .field { display: flex; flex-direction: column; gap: 4px; }
+.cover-choices { touch-action: pan-x pan-y; overscroll-behavior-x: contain; }
+.cover-slot.has-pen:has(.cover-menu:not([hidden])) { z-index: 30; }
+.edition-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; min-height: 0; }
+.edition-row { display: flex; gap: 10px; align-items: center; text-align: left; background: var(--surface2, transparent); color: inherit; border: 1px solid var(--line); border-radius: 12px; padding: 8px; font: inherit; cursor: pointer; }
+.edition-row img { width: 44px; height: 66px; object-fit: cover; border-radius: 4px; flex-shrink: 0; }
+.edition-row span { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+dialog.edition-dlg { height: 85vh; height: 85dvh; }
