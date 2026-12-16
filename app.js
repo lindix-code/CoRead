@@ -2425,8 +2425,8 @@ function showDetail(book, readOnly = false, preset = null) {
     // Stift unten rechts am Cover öffnet ein kleines Menü
     uploadBtn.className = findBtn.className = resetBtn.className = "cover-menu-item";
     uploadBtn.textContent = "Cover hochladen";
-    // Ausgabe wechseln: Pfeil-Symbol unten rechts am Cover
-    const editionBtn = el("button", { className: "cover-pen cover-swap", type: "button", "aria-label": "Ausgabe wechseln", title: "Ausgabe wechseln" });
+    // Ausgabe wechseln: Pfeil-Symbol am Steckbrief (gilt für Verlag, Jahr, Seiten, ISBN, Cover)
+    const editionBtn = el("button", { className: "facts-swap", type: "button", "aria-label": "Ausgabe wechseln", title: "Ausgabe wechseln" });
     editionBtn.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h14M14 4l4 4-4 4"/><path d="M20 16H6M10 12l-4 4 4 4"/></svg>';
     editionBtn.hidden = !entry;
     editionBtn.onclick = (ev) => {
@@ -2445,7 +2445,8 @@ function showDetail(book, readOnly = false, preset = null) {
     findBtn.addEventListener("click", closeMenu);
     resetBtn.addEventListener("click", closeMenu);
     coverSlot.classList.add("has-pen");
-    coverSlot.append(penBtn, editionBtn, menu, fileInput);
+    coverSlot.append(penBtn, menu, fileInput);
+    top.lastElementChild.append(editionBtn); // unter den Angaben des Steckbriefs
     document.addEventListener("click", (ev) => { if (!menu.hidden && !menu.contains(ev.target)) menu.hidden = true; });
     coverTools.append(coverMsg, choices);
 
