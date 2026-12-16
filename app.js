@@ -7034,3 +7034,12 @@ function applyTheme(t) {
 document.querySelectorAll("[data-theme-pick]").forEach((b) => { b.onclick = () => applyTheme(b.dataset.themePick); });
 applyTheme(document.documentElement.getAttribute("data-theme") || "petrol");
 loadDeals();
+
+// iOS scrollt beim Fokussieren eines Feldes manchmal seitlich: sofort zurücksetzen
+document.addEventListener("focusin", (ev) => {
+  const d = ev.target.closest && ev.target.closest("#detail");
+  if (!d) return;
+  setTimeout(() => {
+    for (const n of [d, $("detail-content"), document.scrollingElement]) if (n && n.scrollLeft) n.scrollLeft = 0;
+  }, 50);
+});
