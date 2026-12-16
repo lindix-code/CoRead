@@ -2613,16 +2613,20 @@ function showDetail(book, readOnly = false, preset = null) {
       ratingWidget.setMark(theaOn ? "♥" : "★");
       quickSave.hidden = false;
     };
-    const shortNoteArea = el("textarea", { rows: 2, maxLength: 280, placeholder: "Das Buch in einem Satz, ohne Spoiler (optional)" });
+    const SHORT_MAX = 150;
+    const shortNoteArea = el("textarea", { rows: 2, maxLength: SHORT_MAX, placeholder: "Das Buch in einem Satz, ohne Spoiler (optional)" });
     shortNoteArea.value = (entry && entry.shortNote) || "";
     // Feld wächst mit dem Text, der Satz ist immer ganz sichtbar
     const fitNote = () => { shortNoteArea.style.height = "auto"; if (shortNoteArea.scrollHeight) shortNoteArea.style.height = shortNoteArea.scrollHeight + 2 + "px"; };
     shortNoteArea.style.overflow = "hidden";
-    shortNoteArea.oninput = () => { quickSave.hidden = false; fitNote(); };
+    const noteCount = el("div", { className: "meta note-count" });
+    const showCount = () => (noteCount.textContent = `${shortNoteArea.value.length}/${SHORT_MAX}`);
+    shortNoteArea.oninput = () => { quickSave.hidden = false; fitNote(); showCount(); };
+    showCount();
     shortNoteArea.addEventListener("fitnote", fitNote);
     for (const t of [0, 60, 250, 600]) setTimeout(fitNote, t);
     window.addEventListener("resize", fitNote);
-    const shortNoteField = el("label", { className: "field" }, "Die Geschichte in einem Satz:", shortNoteArea);
+    const shortNoteField = el("label", { className: "field" }, "Die Geschichte in einem Satz:", shortNoteArea, noteCount);
     // Bei Sachbuch, Reiseführer, Ratgeber, Biografie, Kochbuch gibt es keinen Ein-Satz-Text
     onGenres = () => { shortNoteField.hidden = [...selGenres].some((g) => /sachbuch|reiseführer|ratgeber|biografie|koch/i.test(g)); };
     onGenres();
@@ -2683,7 +2687,7 @@ function showDetail(book, readOnly = false, preset = null) {
           seriesBonus: curSeries() ? seriesExtrasOf(curSeries()).bonus : null,
           thea: theaOn,
           customDescription: readDesc(),
-          shortNote: shortNoteArea.value.trim().slice(0, 280) || null,
+          shortNote: shortNoteArea.value.trim().slice(0, SHORT_MAX) || null,
           startedAt,
           finishedAt,
           customCover,
@@ -4028,6 +4032,8 @@ try {
 let journalFriendLib = null; // wird beim Öffnen des Journals frisch geladen
 let journalSeq = 0;
 
+const journalFlipped = new Set(); // umgedrehte Kacheln bleiben beim Verlassen des Journals erhalten
+
 async function renderYearOverview() {
   const box = $("year-overview");
   box.hidden = false; // Jahreslisten bleiben immer sichtbar
@@ -4104,12 +4110,14 @@ async function renderYearOverview() {
     if (!sentence) return row;
     // Tipp auf die Kachel: dreht zur "Geschichte in einem Satz", nächster Tipp dreht zurück
     const back = el("div", { className: "row-info row-back" }, el("div", { className: "title" }, book.title), el("p", { className: "row-sentence" }, sentence));
-    let flipped = false;
+    const fkey = (readOnly ? "f:" : "m:") + book.id;
+    if (journalFlipped.has(fkey)) row.replaceChildren(cover, back);
     row.onclick = () => {
       row.classList.add("flipping");
       setTimeout(() => {
-        flipped = !flipped;
-        row.replaceChildren(...(flipped ? [cover, back] : [cover, info, audioBadge(book)]));
+        if (journalFlipped.has(fkey)) journalFlipped.delete(fkey);
+        else journalFlipped.add(fkey);
+        row.replaceChildren(...(journalFlipped.has(fkey) ? [cover, back] : [cover, info, audioBadge(book)]));
         row.classList.remove("flipping");
       }, 160);
     };
