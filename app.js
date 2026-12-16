@@ -1547,6 +1547,43 @@ function seriesTotalOf(name) {
 }
 
 // Neue Reihe anlegen: Name und Anzahl, dann das erste Buch aus der Bibliothek wählen oder neu suchen/scannen
+// Reihe bearbeiten (Name, Bände, Prequels, Bonus) direkt auf der Reihen-Seite
+function editSeriesDialog(name) {
+  const dlg = el("dialog", { className: "sheet series-pick series-edit" });
+  const close = () => { dlg.close(); dlg.remove(); };
+  const ex = seriesExtrasOf(name);
+  const nameIn = el("input", { type: "text", maxLength: 80, value: name });
+  nameIn.setAttribute("aria-label", "Name der Reihe");
+  const num = (label, value) => {
+    const i = el("input", { type: "number", min: "0", max: "99", inputMode: "numeric", value: value || "", placeholder: "0" });
+    i.setAttribute("aria-label", label);
+    return { i, row: el("label", { className: "field" }, label, i) };
+  };
+  const total = num("Anzahl Bände", seriesTotalOf(name));
+  const pre = num("Prequels", ex.prequels);
+  const bon = num("Bonus", ex.bonus);
+  const msg = el("p", { className: "meta", role: "status" });
+  const val = (f) => (f.i.value !== "" && Number(f.i.value) > 0 ? Math.min(99, Math.round(Number(f.i.value))) : null);
+  const save = el("button", { className: "btn", type: "button" }, "Speichern");
+  save.onclick = async () => {
+    const newName = nameIn.value.trim();
+    if (!newName) { msg.textContent = "Der Name darf nicht leer sein."; return; }
+    save.disabled = true;
+    const { error } = await sb.from("library_entries").update({ series: newName, series_total: val(total), series_prequels: val(pre), series_bonus: val(bon) }).eq("user_id", me.id).eq("series", name);
+    if (error) { msg.textContent = /series_prequels|series_bonus/.test(error.message || "") ? "Migration 040 fehlt noch." : "Konnte nicht gespeichert werden."; save.disabled = false; return; }
+    close();
+    await reloadMyLibrary();
+    renderLibrary();
+    renderHome();
+  };
+  const cancel = el("button", { className: "btn secondary", type: "button" }, "Abbrechen");
+  cancel.onclick = close;
+  dlg.addEventListener("cancel", () => dlg.remove());
+  dlg.append(el("h3", {}, "Reihe bearbeiten"), el("label", { className: "field" }, "Name", nameIn), total.row, pre.row, bon.row, save, msg, cancel);
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
 function newSeriesDialog() {
   const dlg = el("dialog", { className: "sheet series-pick" });
   const close = () => { dlg.close(); dlg.remove(); };
@@ -1898,6 +1935,10 @@ function renderSeriesPage() {
       plus.onclick = () => {
         pickForSeries(name, nextVol, null, null);
       };
+      const editBtn = el("button", { className: "shelf-add series-edit-btn", type: "button", title: "Reihe bearbeiten" });
+      editBtn.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17z"/><path d="M14 7l3 3"/></svg>';
+      editBtn.setAttribute("aria-label", `Reihe „${name}“ bearbeiten`);
+      editBtn.onclick = () => editSeriesDialog(name);
       const COPY_ICON = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>';
       const copyBtn = el("button", { className: "shelf-add series-copy", type: "button", title: "Reihe zu mir kopieren" });
       copyBtn.innerHTML = COPY_ICON;
@@ -1911,7 +1952,7 @@ function renderSeriesPage() {
       const block = el(
         "div",
         { className: "series-block" },
-        el("div", { className: "series-head" }, el("div", { className: "series-title" }, nameEl, el("div", { className: "meta" }, allCount ? `${read} von ${Math.max(allCount, books.length)} gelesen` : `${read} von ${books.length} gelesen`)), ...(bilingual ? [langChips(name, selLang)] : []), ...(ro ? [copyBtn] : [plus, grip])),
+        el("div", { className: "series-head" }, el("div", { className: "series-title" }, nameEl, el("div", { className: "meta" }, allCount ? `${read} von ${Math.max(allCount, books.length)} gelesen` : `${read} von ${books.length} gelesen`)), ...(bilingual ? [langChips(name, selLang)] : []), ...(ro ? [copyBtn] : [editBtn, plus, grip])),
         el("div", { className: "genre-covers" }, ...covers)
       );
       block.dataset.name = name;
