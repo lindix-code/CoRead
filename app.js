@@ -2547,6 +2547,7 @@ function showDetail(book, readOnly = false, preset = null) {
     const genreBox = el("div", { className: "chips genre-chips" });
     // Kompakt: nur gewählte, vorgeschlagene und häufig genutzte Genres; der Rest hinter "+ mehr"
     let allGenres = false;
+    let onGenres = () => {};
     const genreNew = el("div", { className: "genre-new" });
     const drawGenres = () => {
       const counts = genreCounts(myLibrary);
@@ -2571,6 +2572,7 @@ function showDetail(book, readOnly = false, preset = null) {
       }
       genreBox.replaceChildren(...chips);
       genreNew.hidden = !allGenres;
+      onGenres();
     };
     const newGenre = el("input", { type: "text", maxLength: 40, placeholder: "Neues Genre" });
     const addGenre = el("button", { className: "btn secondary small", type: "button" }, "Hinzufügen");
@@ -2614,6 +2616,9 @@ function showDetail(book, readOnly = false, preset = null) {
     shortNoteArea.value = (entry && entry.shortNote) || "";
     shortNoteArea.oninput = () => (quickSave.hidden = false);
     const shortNoteField = el("label", { className: "field" }, "Die Geschichte in einem Satz:", shortNoteArea);
+    // Bei Sachbuch, Reiseführer, Ratgeber, Biografie, Kochbuch gibt es keinen Ein-Satz-Text
+    onGenres = () => { shortNoteField.hidden = [...selGenres].some((g) => /sachbuch|reiseführer|ratgeber|biografie|koch/i.test(g)); };
+    onGenres();
     const notesField = entry ? notesSection(book) : null;
     const saveBtn = el("button", { className: "btn", type: "button" }, entry ? "Speichern" : theaOn ? "Zu Theas Bücherregal" : "Zur Bibliothek");
     const msg = el("p", { role: "status", className: "meta" });
@@ -4528,7 +4533,6 @@ function makeRatingSwipe(initial, mark, onChange) {
   row.setAttribute("aria-valuemin", "0");
   row.setAttribute("aria-valuemax", "5");
   row.tabIndex = 0;
-  const clear = el("button", { className: "btn secondary small", type: "button" }, "Zurücksetzen");
   // Sterne einmal anlegen und nur umfärben: Neuaufbau ließ die Seite beim Wischen nach oben springen
   const spans = [1, 2, 3, 4, 5].map(() => el("span", { className: "star" }));
   row.append(...spans);
@@ -4541,7 +4545,6 @@ function makeRatingSwipe(initial, mark, onChange) {
       sp.className = "star" + (full ? " on" : half ? " half" : "");
       sp.textContent = full || half ? current : current === "♥" ? "♡" : "☆";
     });
-    clear.style.visibility = value ? "visible" : "hidden"; // Platz bleibt reserviert, nichts rutscht
   };
   const fromX = (clientX) => {
     const r = row.getBoundingClientRect();
@@ -4568,9 +4571,8 @@ function makeRatingSwipe(initial, mark, onChange) {
     else return;
     ev.preventDefault();
   };
-  clear.onclick = () => set(0);
   draw();
-  const root = el("div", {}, row, clear);
+  const root = el("div", {}, row); // Zurücksetzen: ganz nach links wischen
   return {
     root,
     value: () => value,
