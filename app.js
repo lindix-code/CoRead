@@ -4097,27 +4097,21 @@ async function renderYearOverview() {
       book.entry.rating ? el("div", { className: "meta" }, starNode(Number(book.entry.rating))) : ""
     );
     row.append(cover, info, audioBadge(book));
+    // Steckbrief öffnet nur über das Cover
+    cover.style.cursor = "pointer";
+    cover.onclick = (ev) => { ev.stopPropagation(); showDetail(book, readOnly); };
     const sentence = book.entry && book.entry.shortNote;
-    if (!sentence) {
-      row.onclick = () => showDetail(book, readOnly);
-      return row;
-    }
-    // Erster Tipp: Kachel dreht kurz zur "Geschichte in einem Satz"; zweiter Tipp öffnet den Steckbrief
-    const back = el("div", { className: "row-info row-back" }, el("div", { className: "title" }, book.title), el("p", { className: "row-sentence" }, sentence), el("div", { className: "meta" }, "Tippe für Details ›"));
+    if (!sentence) return row;
+    // Tipp auf die Kachel: dreht zur "Geschichte in einem Satz", nächster Tipp dreht zurück
+    const back = el("div", { className: "row-info row-back" }, el("div", { className: "title" }, book.title), el("p", { className: "row-sentence" }, sentence));
     let flipped = false;
-    let timer = null;
-    const flipTo = (toBack) => {
+    row.onclick = () => {
       row.classList.add("flipping");
       setTimeout(() => {
-        flipped = toBack;
-        row.replaceChildren(...(toBack ? [cover, back] : [cover, info, audioBadge(book)]));
+        flipped = !flipped;
+        row.replaceChildren(...(flipped ? [cover, back] : [cover, info, audioBadge(book)]));
         row.classList.remove("flipping");
       }, 160);
-    };
-    row.onclick = () => {
-      if (flipped) { clearTimeout(timer); showDetail(book, readOnly); return; }
-      flipTo(true);
-      timer = setTimeout(() => { if (flipped) flipTo(false); }, 7000);
     };
     return row;
   });
