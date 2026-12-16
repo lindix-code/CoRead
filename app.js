@@ -2446,7 +2446,6 @@ function showDetail(book, readOnly = false, preset = null) {
     resetBtn.addEventListener("click", closeMenu);
     coverSlot.classList.add("has-pen");
     coverSlot.append(penBtn, menu, fileInput);
-    top.lastElementChild.append(editionBtn); // unter den Angaben des Steckbriefs
     document.addEventListener("click", (ev) => { if (!menu.hidden && !menu.contains(ev.target)) menu.hidden = true; });
     coverTools.append(coverMsg, choices);
 
@@ -2733,10 +2732,11 @@ function showDetail(book, readOnly = false, preset = null) {
         tabInfo.classList.toggle("on", !notes);
         tabNotes.classList.toggle("on", notes);
         content.classList.toggle("notes-mode", notes);
+        if (typeof editionBtn !== "undefined" && entry) editionBtn.hidden = notes;
       };
       tabInfo.onclick = () => showTab(false);
       tabNotes.onclick = () => showTab(true);
-      content.append(el("div", { className: "chips detail-tabs" }, tabInfo, tabNotes), paneInfo, paneNotes, quickSave);
+      content.append(el("div", { className: "chips detail-tabs" }, tabInfo, tabNotes, ...(typeof editionBtn !== "undefined" && !editionBtn.hidden ? [editionBtn] : [])), paneInfo, paneNotes, quickSave);
     } else content.append(paneInfo, quickSave);
   }
 

@@ -1504,3 +1504,5 @@ dialog.edition-dlg { height: 85vh; height: 85dvh; }
 .cover-swap { left: auto; right: 8px; } .cover-swap[hidden] { display: none; }
 .facts-swap { display: flex; align-items: center; justify-content: center; margin: 8px 0 0 auto; width: 38px; height: 34px; padding: 0; background: transparent; color: var(--text2, inherit); border: 1.5px solid var(--line); border-radius: 17px; cursor: pointer; }
 .facts-swap[hidden] { display: none; }
+.detail-tabs { align-items: center; }
+.detail-tabs .facts-swap { margin: 0 0 0 auto; flex-shrink: 0; }
