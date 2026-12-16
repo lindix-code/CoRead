@@ -696,7 +696,9 @@ async function looksBlank(url, trusted, bookId) {
   const ratio = size.w / size.h;
   if (ratio > 1.6 || ratio < 0.35) return "soft"; // Kinderbücher sind oft quadratisch oder quer: nur Extremformate (Logos, Banner) aussortieren
   // Gleiche Größe bei mehreren verschiedenen Büchern vom selben Anbieter = Ersatzbild ("leider kein aktuelles Bild vorhanden")
-  if (bookId && !/(openlibrary\.org|mzstatic\.com|google\.)/.test(url)) {
+  // Nicht für DNB, ekz, AbeBooks und Amazon: dort prüft der Vergleich mit dem Ersatzbild weiter unten genauer. Bände einer Reihe
+  // haben oft dieselbe Bildgröße; ab dem vierten Band galten sonst echte Cover als Ersatzbild (und bekamen das Reihen-Cover).
+  if (bookId && !/(openlibrary\.org|mzstatic\.com|google\.|portal\.dnb\.de|cover\.ekz\.de|pictures\.abebooks\.com|ssl-images-amazon\.com)/.test(url)) {
     try {
       const host = new URL(url).hostname;
       const key = host + "|" + size.w + "x" + size.h;
@@ -705,7 +707,9 @@ async function looksBlank(url, trusted, bookId) {
       if (!ids.includes(bookId)) ids.push(bookId);
       all[key] = ids.slice(0, 8);
       localStorage.setItem("coread-psizes", JSON.stringify(all));
-      if (ids.length >= 4) return "soft";
+      // Nur wenn die Bücher von verschiedenen Autor:innen stammen (Bände einer Reihe teilen sich Format und Autorin)
+      const authorOf = (id) => { const b = [...myLibrary, ...myKids].find((x) => x.id === id); return b ? ((b.authors || [])[0] || id).toLowerCase() : id; };
+      if (ids.length >= 4 && new Set(ids.map(authorOf)).size >= 3) return "soft";
     } catch (e) {}
   }
   // Deutsche und weitere Anbieter liefern bei unbekannter ISBN ebenfalls immer dasselbe Ersatzbild ("leider kein Bild vorhanden")
