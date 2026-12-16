@@ -1501,3 +1501,4 @@ textarea, input, select { -webkit-tap-highlight-color: transparent; }
 .edition-row img { width: 44px; height: 66px; object-fit: cover; border-radius: 4px; flex-shrink: 0; }
 .edition-row span { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 dialog.edition-dlg { height: 85vh; height: 85dvh; }
+.cover-swap { left: auto; right: 8px; } .cover-swap[hidden] { display: none; }

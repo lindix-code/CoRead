@@ -2425,14 +2425,18 @@ function showDetail(book, readOnly = false, preset = null) {
     // Stift unten rechts am Cover öffnet ein kleines Menü
     uploadBtn.className = findBtn.className = resetBtn.className = "cover-menu-item";
     uploadBtn.textContent = "Cover hochladen";
-    const editionBtn = el("button", { className: "cover-menu-item", type: "button" }, "Ausgabe wechseln");
+    // Ausgabe wechseln: Pfeil-Symbol unten rechts am Cover
+    const editionBtn = el("button", { className: "cover-pen cover-swap", type: "button", "aria-label": "Ausgabe wechseln", title: "Ausgabe wechseln" });
+    editionBtn.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h14M14 4l4 4-4 4"/><path d="M20 16H6M10 12l-4 4 4 4"/></svg>';
     editionBtn.hidden = !entry;
-    editionBtn.onclick = () => switchEditionDialog(book, (id) => {
-      const nb = myLibrary.find((b) => b.id === id) || myKids.find((b) => b.id === id);
-      if (nb) showDetail(nb);
-    });
-    editionBtn.addEventListener("click", () => (menu.hidden = true));
-    const menu = el("div", { className: "cover-menu", hidden: true }, uploadBtn, findBtn, editionBtn, resetBtn);
+    editionBtn.onclick = (ev) => {
+      ev.stopPropagation();
+      switchEditionDialog(book, (id) => {
+        const nb = myLibrary.find((b) => b.id === id) || myKids.find((b) => b.id === id);
+        if (nb) showDetail(nb);
+      });
+    };
+    const menu = el("div", { className: "cover-menu", hidden: true }, uploadBtn, findBtn, resetBtn);
     const penBtn = el("button", { className: "cover-pen", type: "button", "aria-label": "Cover bearbeiten" });
     penBtn.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17z"/><path d="M14 7l3 3"/></svg>';
     penBtn.onclick = (ev) => { ev.stopPropagation(); menu.hidden = !menu.hidden; };
@@ -2441,7 +2445,7 @@ function showDetail(book, readOnly = false, preset = null) {
     findBtn.addEventListener("click", closeMenu);
     resetBtn.addEventListener("click", closeMenu);
     coverSlot.classList.add("has-pen");
-    coverSlot.append(penBtn, menu, fileInput);
+    coverSlot.append(penBtn, editionBtn, menu, fileInput);
     document.addEventListener("click", (ev) => { if (!menu.hidden && !menu.contains(ev.target)) menu.hidden = true; });
     coverTools.append(coverMsg, choices);
 
