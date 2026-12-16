@@ -7043,3 +7043,8 @@ document.addEventListener("focusin", (ev) => {
     for (const n of [d, $("detail-content"), document.scrollingElement]) if (n && n.scrollLeft) n.scrollLeft = 0;
   }, 50);
 });
+// Falls doch etwas seitlich verrutscht: sofort zurück
+document.addEventListener("scroll", (ev) => {
+  const t = ev.target;
+  if (t && t.nodeType === 1 && t.closest && t.closest("#detail") && t.scrollLeft) t.scrollLeft = 0;
+}, true);
