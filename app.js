@@ -2545,20 +2545,32 @@ function showDetail(book, readOnly = false, preset = null) {
     // Genres: Vorschläge aus der Buchsuche, eigene Genres und neue; bei neuen Büchern sofort übernommen
     const selGenres = new Set(entry ? entry.genres || [] : suggestGenres(book));
     const genreBox = el("div", { className: "chips genre-chips" });
+    // Kompakt: nur gewählte, vorgeschlagene und häufig genutzte Genres; der Rest hinter "+ mehr"
+    let allGenres = false;
+    const genreNew = el("div", { className: "genre-new" });
     const drawGenres = () => {
-      const names = [...new Set([...selGenres, ...suggestGenres(book), ...genreCounts(myLibrary).map(([g]) => g), ...DEFAULT_GENRES])];
-      genreBox.replaceChildren(
-        ...names.map((g) => {
-          const c = el("button", { className: "chip toggle" + (selGenres.has(g) ? " on" : ""), type: "button" }, g);
-          c.onclick = () => {
-            if (selGenres.has(g)) selGenres.delete(g);
-            else selGenres.add(g);
-            quickSave.hidden = false;
-            drawGenres();
-          };
-          return c;
-        })
-      );
+      const counts = genreCounts(myLibrary);
+      const often = counts.filter(([, n]) => n >= 3).map(([g]) => g);
+      const everything = [...new Set([...selGenres, ...suggestGenres(book), ...counts.map(([g]) => g), ...DEFAULT_GENRES])];
+      const names = allGenres ? everything : [...new Set([...selGenres, ...suggestGenres(book), ...often])];
+      const chips = names.map((g) => {
+        const c = el("button", { className: "chip toggle" + (selGenres.has(g) ? " on" : ""), type: "button" }, g);
+        c.onclick = () => {
+          if (selGenres.has(g)) selGenres.delete(g);
+          else selGenres.add(g);
+          quickSave.hidden = false;
+          drawGenres();
+        };
+        return c;
+      });
+      const hiddenCount = everything.length - names.length;
+      if (allGenres || hiddenCount > 0) {
+        const more = el("button", { className: "chip", type: "button" }, allGenres ? "weniger" : `+ ${hiddenCount} mehr`);
+        more.onclick = () => { allGenres = !allGenres; drawGenres(); };
+        chips.push(more);
+      }
+      genreBox.replaceChildren(...chips);
+      genreNew.hidden = !allGenres;
     };
     const newGenre = el("input", { type: "text", maxLength: 40, placeholder: "Neues Genre" });
     const addGenre = el("button", { className: "btn secondary small", type: "button" }, "Hinzufügen");
@@ -2573,7 +2585,8 @@ function showDetail(book, readOnly = false, preset = null) {
     addGenre.onclick = submitGenre;
     newGenre.onkeydown = (ev) => { if (ev.key === "Enter") { ev.preventDefault(); submitGenre(); } };
     drawGenres();
-    const genreField = el("div", { className: "field" }, "Genres", genreBox, el("div", { className: "genre-new" }, newGenre, addGenre));
+    genreNew.append(newGenre, addGenre);
+    const genreField = el("div", { className: "field" }, "Genres", genreBox, genreNew);
 
     // Sprache: automatisch erkannt, bei Fehlern von Hand korrigierbar
     const autoLang = bookLang({ ...book, entry: null });
@@ -2600,7 +2613,7 @@ function showDetail(book, readOnly = false, preset = null) {
     const shortNoteArea = el("textarea", { rows: 2, maxLength: 280, placeholder: "Das Buch in einem Satz, ohne Spoiler (optional)" });
     shortNoteArea.value = (entry && entry.shortNote) || "";
     shortNoteArea.oninput = () => (quickSave.hidden = false);
-    const shortNoteField = el("label", { className: "field" }, `Ein Satz für ${friendNick}`, shortNoteArea);
+    const shortNoteField = el("label", { className: "field" }, "Die Geschichte in einem Satz:", shortNoteArea);
     const notesField = entry ? notesSection(book) : null;
     const saveBtn = el("button", { className: "btn", type: "button" }, entry ? "Speichern" : theaOn ? "Zu Theas Bücherregal" : "Zur Bibliothek");
     const msg = el("p", { role: "status", className: "meta" });
@@ -2720,7 +2733,7 @@ function showDetail(book, readOnly = false, preset = null) {
       };
       pinRow.append(pinBtn);
     } else pinRow.hidden = true;
-    const paneInfo = el("div", { className: "detail-pane" }, coverTools, descBox, titleField, volumeField, seriesSuggest, seriesField, seriesTotalField, statusField, startedField, finishedField, ownedField, theaField, audioField, ebookField, genreField, langField, progressField, pagesField, chaptersField, ratingField, shortNoteField, pinRow, actions, msg);
+    const paneInfo = el("div", { className: "detail-pane" }, coverTools, descBox, shortNoteField, titleField, volumeField, seriesSuggest, seriesField, seriesTotalField, statusField, ratingField, pinRow, startedField, finishedField, ownedField, theaField, audioField, ebookField, genreField, langField, progressField, pagesField, chaptersField, actions, msg);
     if (notesField) {
       // Chips: zwischen Steckbrief und Notizen wechseln
       const paneNotes = el("div", { className: "detail-pane", hidden: true }, notesField);
