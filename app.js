@@ -255,7 +255,8 @@ async function fetchLibrary(userId, kidsMode = "exclude") {
   const columns = "status, owned, audiobook, ebook, started_at, finished_at, custom_cover, custom_title, progress_page, progress_mode, progress_chapter, chapters_total, progress_percent, pages_total, rating, books(*)";
   const query = (cols) => sb.from("library_entries").select(cols).eq("user_id", userId).order("added_at", { ascending: false });
   // Neue Spalten (z. B. genres) sind erst nach der Migration da; bis dahin ohne sie laden, damit die Bibliothek nie leer bleibt
-  let { data, error } = await query(columns + ", genres, language, custom_description, volume, thea, series, series_total, series_prequels, series_bonus, short_note, edition");
+  let { data, error } = await query(columns + ", genres, language, custom_description, volume, thea, series, series_total, series_prequels, series_bonus, short_note, edition, opinion");
+  if (error) ({ data, error } = await query(columns + ", genres, language, custom_description, volume, thea, series, series_total, series_prequels, series_bonus, short_note, edition"));
   if (error) ({ data, error } = await query(columns + ", genres, language, custom_description, volume, thea, series, series_total, series_prequels, series_bonus, short_note"));
   if (error) ({ data, error } = await query(columns + ", genres, language, custom_description, volume, thea, series, series_total, series_prequels, series_bonus"));
   if (error) ({ data, error } = await query(columns + ", genres, language, custom_description, volume, thea, series, series_total"));
@@ -281,6 +282,7 @@ async function fetchLibrary(userId, kidsMode = "exclude") {
     entry: {
       customDescription: r.custom_description || null,
       shortNote: r.short_note || null,
+      opinion: r.opinion || null,
       volume: r.volume || null,
       thea: !!r.thea,
       series: r.series || null,
@@ -331,6 +333,7 @@ async function saveEntry(book, entry) {
   if (entry.customDescription !== undefined) extra.custom_description = entry.customDescription || null;
   if (entry.volume !== undefined) extra.volume = entry.volume || null;
   if (entry.shortNote !== undefined) extra.short_note = entry.shortNote || null;
+  if (entry.opinion !== undefined) extra.opinion = entry.opinion || null;
   if (entry.thea !== undefined) extra.thea = !!entry.thea;
   if (entry.series !== undefined) extra.series = entry.series || null;
   if (entry.seriesTotal !== undefined) extra.series_total = entry.seriesTotal || null;
@@ -351,9 +354,10 @@ async function saveEntry(book, entry) {
       rating: entry.rating,
   };
   let { error } = await sb.from("library_entries").upsert(row, { onConflict: "user_id,book_id" });
-  if (error && /genres|language|custom_description|volume|thea|series|short_note/.test(error.message || "")) {
+  if (error && /genres|language|custom_description|volume|thea|series|short_note|opinion/.test(error.message || "")) {
     // Migration für Genres oder Sprache noch nicht gelaufen: ohne diese Felder speichern
     delete row.short_note;
+    delete row.opinion;
     delete row.genres;
     delete row.language;
     delete row.custom_description;
@@ -2256,6 +2260,13 @@ function showDetail(book, readOnly = false, preset = null) {
   const content = el("div", { className: "detail" }, top, coverTools, descBox);
 
   if (readOnly) {
+    // Meinung der anderen: Spoiler erst nach Tipp
+    if (book.entry && book.entry.opinion) {
+      const txt = el("p", { hidden: true }, `„${book.entry.opinion}“`);
+      const reveal = el("button", { className: "btn secondary small", type: "button" }, "⚠ Achtung Spoiler – Meinung anzeigen");
+      reveal.onclick = () => { txt.hidden = !txt.hidden; reveal.textContent = txt.hidden ? "⚠ Achtung Spoiler – Meinung anzeigen" : "Meinung ausblenden"; };
+      descBox.after(el("div", { className: "short-note opinion-note" }, el("strong", {}, `Meinung von ${friend ? friend.display_name : ""}`), reveal, txt));
+    }
     // Satz der anderen direkt unter der Beschreibung
     if (book.entry && book.entry.shortNote) {
       descBox.after(el("div", { className: "short-note" }, el("strong", {}, "Die Geschichte in einem Satz:"), el("p", {}, book.entry.shortNote)));
@@ -2627,6 +2638,17 @@ function showDetail(book, readOnly = false, preset = null) {
     for (const t of [0, 60, 250, 600]) setTimeout(fitNote, t);
     window.addEventListener("resize", fitNote);
     const shortNoteField = el("label", { className: "field" }, "Die Geschichte in einem Satz:", shortNoteArea, noteCount);
+    // Meine Meinung zum Buch (Kurztext), mit Spoiler-Hinweis; die andere sieht sie im Journal und im Steckbrief
+    const OPINION_MAX = 300;
+    const opinionArea = el("textarea", { rows: 3, maxLength: OPINION_MAX, placeholder: "Meine Meinung, Bewertung oder Zusammenfassung (optional)" });
+    opinionArea.value = (entry && entry.opinion) || "";
+    opinionArea.style.overflow = "hidden";
+    const opinionCount = el("div", { className: "meta note-count" });
+    const fitOpinion = () => { opinionArea.style.height = "auto"; if (opinionArea.scrollHeight) opinionArea.style.height = opinionArea.scrollHeight + 2 + "px"; opinionCount.textContent = `${opinionArea.value.length}/${OPINION_MAX}`; };
+    opinionArea.oninput = () => { quickSave.hidden = false; fitOpinion(); };
+    opinionArea.addEventListener("fitnote", fitOpinion);
+    for (const t of [0, 60, 250, 600]) setTimeout(fitOpinion, t);
+    const opinionField = el("label", { className: "field" }, el("span", {}, "Meine Meinung ", el("span", { className: "spoiler-tag" }, "⚠ Achtung Spoiler")), opinionArea, opinionCount);
     // Bei Sachbuch, Reiseführer, Ratgeber, Biografie, Kochbuch gibt es keinen Ein-Satz-Text
     onGenres = () => { shortNoteField.hidden = [...selGenres].some((g) => /sachbuch|reiseführer|ratgeber|biografie|koch/i.test(g)); };
     onGenres();
@@ -2688,6 +2710,7 @@ function showDetail(book, readOnly = false, preset = null) {
           thea: theaOn,
           customDescription: readDesc(),
           shortNote: shortNoteArea.value.trim().slice(0, SHORT_MAX) || null,
+          opinion: opinionArea.value.trim().slice(0, OPINION_MAX) || null,
           startedAt,
           finishedAt,
           customCover,
@@ -2749,7 +2772,7 @@ function showDetail(book, readOnly = false, preset = null) {
       };
       pinRow.append(pinBtn);
     } else pinRow.hidden = true;
-    const paneInfo = el("div", { className: "detail-pane" }, coverTools, descBox, shortNoteField, titleField, volumeField, seriesSuggest, seriesField, seriesTotalField, statusField, ratingField, pinRow, startedField, finishedField, ownedField, theaField, audioField, ebookField, genreField, langField, progressField, pagesField, chaptersField, actions, msg);
+    const paneInfo = el("div", { className: "detail-pane" }, coverTools, descBox, shortNoteField, opinionField, titleField, volumeField, seriesSuggest, seriesField, seriesTotalField, statusField, ratingField, pinRow, startedField, finishedField, ownedField, theaField, audioField, ebookField, genreField, langField, progressField, pagesField, chaptersField, actions, msg);
     if (notesField) {
       // Chips: zwischen Steckbrief und Notizen wechseln
       const paneNotes = el("div", { className: "detail-pane", hidden: true }, notesField);
@@ -2761,7 +2784,7 @@ function showDetail(book, readOnly = false, preset = null) {
         tabInfo.classList.toggle("on", !notes);
         tabNotes.classList.toggle("on", notes);
         content.classList.toggle("notes-mode", notes);
-        if (!notes) setTimeout(() => shortNoteArea.dispatchEvent(new Event("fitnote")), 0);
+        if (!notes) setTimeout(() => { shortNoteArea.dispatchEvent(new Event("fitnote")); opinionArea.dispatchEvent(new Event("fitnote")); }, 0);
         if (typeof editionBtn !== "undefined" && entry) editionBtn.hidden = notes;
       };
       tabInfo.onclick = () => showTab(false);
@@ -4032,7 +4055,7 @@ try {
 let journalFriendLib = null; // wird beim Öffnen des Journals frisch geladen
 let journalSeq = 0;
 
-const journalFlipped = new Set(); // umgedrehte Kacheln bleiben beim Verlassen des Journals erhalten
+const journalFlipped = new Map(); // Kachel-Seite je Buch (0 Start, 1 Satz, 2 Meinung); // umgedrehte Kacheln bleiben beim Verlassen des Journals erhalten
 
 async function renderYearOverview() {
   const box = $("year-overview");
@@ -4107,17 +4130,21 @@ async function renderYearOverview() {
     cover.style.cursor = "pointer";
     cover.onclick = (ev) => { ev.stopPropagation(); showDetail(book, readOnly); };
     const sentence = book.entry && book.entry.shortNote;
-    if (!sentence) return row;
+    if (!sentence && !(book.entry && book.entry.opinion)) return row;
     // Tipp auf die Kachel: dreht zur "Geschichte in einem Satz", nächster Tipp dreht zurück
-    const back = el("div", { className: "row-info row-back" }, el("div", { className: "title" }, book.title), el("p", { className: "row-sentence" }, sentence));
+    const back = el("div", { className: "row-info row-back" }, el("div", { className: "title" }, book.title), el("p", { className: "row-sentence" }, sentence || ""));
+    const opinion = book.entry && book.entry.opinion;
+    const back2 = opinion ? el("div", { className: "row-info row-back" }, el("div", { className: "title" }, book.title), el("p", { className: "row-sentence" }, `„${opinion}“`), el("div", { className: "meta" }, "⚠ Achtung Spoiler")) : null;
     const fkey = (readOnly ? "f:" : "m:") + book.id;
-    if (journalFlipped.has(fkey)) row.replaceChildren(cover, back);
+    const faces = () => [[cover, info, audioBadge(book)], ...(sentence ? [[cover, back]] : []), ...(back2 ? [[cover, back2]] : [])];
+    row.replaceChildren(...faces()[journalFlipped.get(fkey) || 0]);
     row.onclick = () => {
       row.classList.add("flipping");
       setTimeout(() => {
-        if (journalFlipped.has(fkey)) journalFlipped.delete(fkey);
-        else journalFlipped.add(fkey);
-        row.replaceChildren(...(journalFlipped.has(fkey) ? [cover, back] : [cover, info, audioBadge(book)]));
+        const f = faces();
+        const next = ((journalFlipped.get(fkey) || 0) + 1) % f.length;
+        journalFlipped.set(fkey, next);
+        row.replaceChildren(...f[next]);
         row.classList.remove("flipping");
       }, 160);
     };
