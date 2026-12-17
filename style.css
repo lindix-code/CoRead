@@ -1519,3 +1519,4 @@ dialog.edition-dlg { height: 85vh; height: 85dvh; }
 .row-backhead { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
 .row-backhead .title { min-width: 0; }
 .row-next { flex-shrink: 0; font-size: .72rem; line-height: 1.2; color: var(--text2, #aaa); text-align: right; max-width: 45%; }
+.row-next { white-space: nowrap; max-width: none; }
