@@ -255,7 +255,8 @@ async function fetchLibrary(userId, kidsMode = "exclude") {
   const columns = "status, owned, audiobook, ebook, started_at, finished_at, custom_cover, custom_title, progress_page, progress_mode, progress_chapter, chapters_total, progress_percent, pages_total, rating, books(*)";
   const query = (cols) => sb.from("library_entries").select(cols).eq("user_id", userId).order("added_at", { ascending: false });
   // Neue Spalten (z. B. genres) sind erst nach der Migration da; bis dahin ohne sie laden, damit die Bibliothek nie leer bleibt
-  let { data, error } = await query(columns + ", genres, language, custom_description, volume, thea, series, series_total, series_prequels, series_bonus, short_note, edition, opinion");
+  let { data, error } = await query(columns + ", genres, language, custom_description, volume, thea, series, series_total, series_prequels, series_bonus, short_note, edition, opinion, opinion_spoiler");
+  if (error) ({ data, error } = await query(columns + ", genres, language, custom_description, volume, thea, series, series_total, series_prequels, series_bonus, short_note, edition, opinion"));
   if (error) ({ data, error } = await query(columns + ", genres, language, custom_description, volume, thea, series, series_total, series_prequels, series_bonus, short_note, edition"));
   if (error) ({ data, error } = await query(columns + ", genres, language, custom_description, volume, thea, series, series_total, series_prequels, series_bonus, short_note"));
   if (error) ({ data, error } = await query(columns + ", genres, language, custom_description, volume, thea, series, series_total, series_prequels, series_bonus"));
@@ -283,6 +284,7 @@ async function fetchLibrary(userId, kidsMode = "exclude") {
       customDescription: r.custom_description || null,
       shortNote: r.short_note || null,
       opinion: r.opinion || null,
+      opinionSpoiler: r.opinion_spoiler !== false,
       volume: r.volume || null,
       thea: !!r.thea,
       series: r.series || null,
@@ -334,6 +336,7 @@ async function saveEntry(book, entry) {
   if (entry.volume !== undefined) extra.volume = entry.volume || null;
   if (entry.shortNote !== undefined) extra.short_note = entry.shortNote || null;
   if (entry.opinion !== undefined) extra.opinion = entry.opinion || null;
+  if (entry.opinionSpoiler !== undefined) extra.opinion_spoiler = !!entry.opinionSpoiler;
   if (entry.thea !== undefined) extra.thea = !!entry.thea;
   if (entry.series !== undefined) extra.series = entry.series || null;
   if (entry.seriesTotal !== undefined) extra.series_total = entry.seriesTotal || null;
@@ -354,10 +357,11 @@ async function saveEntry(book, entry) {
       rating: entry.rating,
   };
   let { error } = await sb.from("library_entries").upsert(row, { onConflict: "user_id,book_id" });
-  if (error && /genres|language|custom_description|volume|thea|series|short_note|opinion/.test(error.message || "")) {
+  if (error && /genres|language|custom_description|volume|thea|series|short_note|opinion|opinion_spoiler/.test(error.message || "")) {
     // Migration für Genres oder Sprache noch nicht gelaufen: ohne diese Felder speichern
     delete row.short_note;
     delete row.opinion;
+    delete row.opinion_spoiler;
     delete row.genres;
     delete row.language;
     delete row.custom_description;
@@ -2262,10 +2266,16 @@ function showDetail(book, readOnly = false, preset = null) {
   if (readOnly) {
     // Meinung der anderen: Spoiler erst nach Tipp
     if (book.entry && book.entry.opinion) {
-      const txt = el("p", { hidden: true }, `„${book.entry.opinion}“`);
-      const reveal = el("button", { className: "btn secondary small", type: "button" }, "⚠ Achtung Spoiler – Meinung anzeigen");
-      reveal.onclick = () => { txt.hidden = !txt.hidden; reveal.textContent = txt.hidden ? "⚠ Achtung Spoiler – Meinung anzeigen" : "Meinung ausblenden"; };
-      descBox.after(el("div", { className: "short-note opinion-note" }, el("strong", {}, `Meinung von ${friend ? friend.display_name : ""}`), reveal, txt));
+      const spoil = book.entry.opinionSpoiler !== false;
+      const txt = el("p", { hidden: spoil }, `„${book.entry.opinion}“`);
+      const box = el("div", { className: "short-note opinion-note" }, el("strong", {}, `Meinung von ${friend ? friend.display_name : ""}`));
+      if (spoil) {
+        const reveal = el("button", { className: "btn secondary small", type: "button" }, "⚠ Achtung Spoiler – Meinung anzeigen");
+        reveal.onclick = () => { txt.hidden = !txt.hidden; reveal.textContent = txt.hidden ? "⚠ Achtung Spoiler – Meinung anzeigen" : "Meinung ausblenden"; };
+        box.append(reveal);
+      }
+      box.append(txt);
+      descBox.after(box);
     }
     // Satz der anderen direkt unter der Beschreibung
     if (book.entry && book.entry.shortNote) {
@@ -2648,7 +2658,11 @@ function showDetail(book, readOnly = false, preset = null) {
     opinionArea.oninput = () => { quickSave.hidden = false; fitOpinion(); };
     opinionArea.addEventListener("fitnote", fitOpinion);
     for (const t of [0, 60, 250, 600]) setTimeout(fitOpinion, t);
-    const opinionField = el("label", { className: "field" }, el("span", {}, "Meine Meinung ", el("span", { className: "spoiler-tag" }, "⚠ Achtung Spoiler")), opinionArea, opinionCount);
+    const spoilerBox = el("input", { type: "checkbox" });
+    spoilerBox.checked = entry ? entry.opinionSpoiler !== false : true;
+    spoilerBox.onchange = () => (quickSave.hidden = false);
+    const spoilerRow = el("label", { className: "check" }, spoilerBox, " ⚠ Enthält Spoiler");
+    const opinionField = el("div", { className: "field" }, el("label", {}, "Meine Meinung", opinionArea), opinionCount, spoilerRow);
     // Bei Sachbuch, Reiseführer, Ratgeber, Biografie, Kochbuch gibt es keinen Ein-Satz-Text
     onGenres = () => { shortNoteField.hidden = [...selGenres].some((g) => /sachbuch|reiseführer|ratgeber|biografie|koch/i.test(g)); };
     onGenres();
@@ -2711,6 +2725,7 @@ function showDetail(book, readOnly = false, preset = null) {
           customDescription: readDesc(),
           shortNote: shortNoteArea.value.trim().slice(0, SHORT_MAX) || null,
           opinion: opinionArea.value.trim().slice(0, OPINION_MAX) || null,
+          opinionSpoiler: spoilerBox.checked,
           startedAt,
           finishedAt,
           customCover,
@@ -4132,9 +4147,11 @@ async function renderYearOverview() {
     const sentence = book.entry && book.entry.shortNote;
     if (!sentence && !(book.entry && book.entry.opinion)) return row;
     // Tipp auf die Kachel: dreht zur "Geschichte in einem Satz", nächster Tipp dreht zurück
-    const back = el("div", { className: "row-info row-back" }, el("div", { className: "title" }, book.title), el("p", { className: "row-sentence" }, sentence || ""));
     const opinion = book.entry && book.entry.opinion;
-    const back2 = opinion ? el("div", { className: "row-info row-back" }, el("div", { className: "title" }, book.title), el("p", { className: "row-sentence" }, `„${opinion}“`), el("div", { className: "meta" }, "⚠ Achtung Spoiler")) : null;
+    const spoil = !book.entry || book.entry.opinionSpoiler !== false;
+    const head = (hint) => el("div", { className: "row-backhead" }, el("div", { className: "title" }, book.title), hint ? el("span", { className: "row-next" }, hint) : "");
+    const back = el("div", { className: "row-info row-back" }, head(opinion ? (spoil ? "Weiter zur Bewertung ⚠ Spoiler ›" : "Weiter zur Bewertung ›") : ""), el("p", { className: "row-sentence" }, sentence || ""));
+    const back2 = opinion ? el("div", { className: "row-info row-back" }, head(spoil ? "⚠ Achtung Spoiler" : ""), el("p", { className: "row-sentence" }, `„${opinion}“`)) : null;
     const fkey = (readOnly ? "f:" : "m:") + book.id;
     const faces = () => [[cover, info, audioBadge(book)], ...(sentence ? [[cover, back]] : []), ...(back2 ? [[cover, back2]] : [])];
     row.replaceChildren(...faces()[journalFlipped.get(fkey) || 0]);

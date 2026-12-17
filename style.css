@@ -1516,3 +1516,6 @@ dialog.edition-dlg { height: 85vh; height: 85dvh; }
 .row-sentence { font-size: .88rem; line-height: 1.3; margin: 2px 0 0; }
 .note-count { text-align: right; margin-top: 2px; }
 .spoiler-tag { color: #e0a24a; font-size: .8rem; font-weight: 600; } .opinion-note button { margin: 6px 0; }
+.row-backhead { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.row-backhead .title { min-width: 0; }
+.row-next { flex-shrink: 0; font-size: .72rem; line-height: 1.2; color: var(--text2, #aaa); text-align: right; max-width: 45%; }
