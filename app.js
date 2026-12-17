@@ -4150,7 +4150,7 @@ async function renderYearOverview() {
     const opinion = book.entry && book.entry.opinion;
     const spoil = !book.entry || book.entry.opinionSpoiler !== false;
     const head = (hint) => el("div", { className: "row-backhead" }, el("div", { className: "title" }, book.title), hint ? el("span", { className: "row-next" }, hint) : "");
-    const back = el("div", { className: "row-info row-back" }, head(opinion ? (spoil ? "Zur Bewertung ⚠ ›" : "Zur Bewertung ›") : ""), el("p", { className: "row-sentence" }, sentence || ""));
+    const back = el("div", { className: "row-info row-back" }, head(opinion ? `${readOnly ? friendNick : friendNick === "Lindi" ? "Zaza" : "Lindi"}s Meinung${spoil ? " ⚠" : ""} ›` : ""), el("p", { className: "row-sentence" }, sentence || ""));
     const back2 = opinion ? el("div", { className: "row-info row-back" }, head(spoil ? "⚠ Achtung Spoiler" : ""), el("p", { className: "row-sentence" }, `„${opinion}“`)) : null;
     const fkey = (readOnly ? "f:" : "m:") + book.id;
     const faces = () => [[cover, info, audioBadge(book)], ...(sentence ? [[cover, back]] : []), ...(back2 ? [[cover, back2]] : [])];
