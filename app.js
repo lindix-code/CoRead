@@ -154,25 +154,28 @@ async function searchOpenLibrary(input, lang) {
   });
 }
 
-// Gescannte oder eingetippte ISBN: ohne Sprachfilter suchen (die ISBN ist eindeutig),
-// und wenn Google nichts kennt, noch bei Open Library nachsehen
+// Gescannte oder eingetippte ISBN: ohne Sprachfilter suchen (die ISBN ist eindeutig). Google Books hat manchmal falsche
+// ISBNs an Büchern (dann kommt ein ganz anderer Titel), deshalb wird zusätzlich Open Library gefragt. Passen die Titel
+// nicht zusammen, kommen beide Treffer zur Auswahl.
 async function searchIsbn(input) {
   const isbn = input.replace(/[-\s]/g, "");
-  let books = [];
-  let googleError = null;
-  try {
-    books = await searchGoogle(isbn, "");
-  } catch (err) {
-    googleError = err;
+  const [g, o] = await Promise.allSettled([searchGoogle(isbn, ""), searchOpenLibrary(isbn, "")]);
+  if (g.status === "rejected" && o.status === "rejected") {
+    throw new Error(`Die Suche ist gerade nicht erreichbar (${g.reason.message}; ${o.reason.message}).`);
   }
-  if (!books.length) {
-    try {
-      books = await searchOpenLibrary(isbn, "");
-    } catch (err) {
-      if (googleError) throw new Error(`Die Suche ist gerade nicht erreichbar (${googleError.message}; ${err.message}).`);
-    }
-  }
-  return books.map((b) => (b.isbn ? b : { ...b, isbn, cover: b.cover || openLibraryCover(isbn), fallbackCover: openLibraryCover(isbn) }));
+  const google = g.status === "fulfilled" ? g.value : [];
+  // Open Library: gefundene Ausgabe trägt die gesuchte ISBN (die Liste im Datensatz gehört zum ganzen Werk)
+  const ol = o.status === "fulfilled" ? o.value.map((b) => ({ ...b, isbn, cover: b.cover || openLibraryCover(isbn), fallbackCover: openLibraryCover(isbn) })) : [];
+  const fix = (b) => (b.isbn ? b : { ...b, isbn, cover: b.cover || openLibraryCover(isbn), fallbackCover: openLibraryCover(isbn) });
+  if (!google.length) return ol.map(fix);
+  if (!ol.length) return google.map(fix);
+  // Stimmt ein Open-Library-Treffer mit dem Titel eines Google-Treffers überein, ist alles klar: nur Google zeigen
+  // (englische Originaltitel bei Open Library: dann zählt auch dieselbe Autorin / derselbe Autor)
+  const last = (b) => (b.authors || []).map((n) => normName(String(n).split(/\s+/).pop()));
+  const same = (a, b) => nameScore(a.title, b.title) >= 0.6 || last(a).some((n) => n && last(b).includes(n));
+  if (google.some((gb) => ol.some((ob) => same(gb, ob)))) return google.map(fix);
+  // Uneinig: Open Library zuerst (dort hängt die ISBN meist an der richtigen Ausgabe), dann Google
+  return [...ol.slice(0, 2), ...google.slice(0, 2)].map(fix);
 }
 
 // Gewählte Sprache zuerst, sonst alles in der Reihenfolge der Quelle (stabil sortiert)
