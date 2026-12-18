@@ -5843,6 +5843,30 @@ function unreadRepoNews() {
     .sort((a, b) => String(b.at || "").localeCompare(String(a.at || "")));
 }
 
+// Meldungen bleiben im Glöckchen, bis sie zweimal gelesen (Glöckchen geöffnet) wurden; pro Gerät gemerkt
+const BELL_READS_KEY = "coread-bell-reads";
+function bellReads() {
+  try { return JSON.parse(localStorage.getItem(BELL_READS_KEY) || "{}") || {}; } catch (e) { return {}; }
+}
+function bellRead(key) { return bellReads()[key] || 0; }
+function bumpBellReads(keys) {
+  try {
+    const r = bellReads();
+    for (const k of keys) r[k] = (r[k] || 0) + 1;
+    // Aufräumen: nur die letzten 300 Einträge behalten
+    const ks = Object.keys(r);
+    if (ks.length > 300) for (const k of ks.slice(0, ks.length - 300)) delete r[k];
+    localStorage.setItem(BELL_READS_KEY, JSON.stringify(r));
+  } catch (e) {}
+}
+function visibleRepoNews() {
+  if (!me) return [];
+  const name = String(me.display_name || "").toLowerCase();
+  return repoNews
+    .filter((n) => n && n.id && n.text && bellRead("news:" + n.id) < 2 && (!n.for || n.for === "all" || name.includes(String(n.for).toLowerCase())))
+    .sort((a, b) => String(b.at || "").localeCompare(String(a.at || "")));
+}
+
 function markRepoNewsSeen(list) {
   try {
     const seen = newsSeen();
@@ -5929,7 +5953,9 @@ $("bell").onclick = async () => {
     rows.push({ text: "Update verfügbar: " + (updateInfo.notes || "Neue Version der App.") + " Tippe hier zum Neuladen.", action: reloadApp, fresh: true });
   }
   const repoUnread = unreadRepoNews();
-  for (const n of repoUnread) rows.push({ text: n.text, go: null, fresh: true });
+  const repoShown = visibleRepoNews();
+  const unreadIds = new Set(repoUnread.map((n) => n.id));
+  for (const n of repoShown) rows.push({ text: n.text, go: null, fresh: unreadIds.has(n.id), key: "news:" + n.id });
   if (bellPosts > 0) {
     rows.push({ text: `${nick} hat ${bellPosts === 1 ? "einen neuen Beitrag" : bellPosts + " neue Beiträge"} auf der Pinnwand gepostet.`, go: "feed", fresh: true });
   }
@@ -5937,14 +5963,15 @@ $("bell").onclick = async () => {
   const events = [];
   if (me.events_seen_at) {
     // Alle ungelesenen Neuigkeiten zeigen, sie summieren sich; erst nach dem Öffnen des Glöckchens verschwinden sie
-    const { data: news, error: newsError } = await sb.from("app_news").select("created_at, text").gt("created_at", me.events_seen_at).order("created_at", { ascending: false }).limit(30);
+    const since = new Date(Date.now() - 30 * 864e5).toISOString();
+    const { data: news, error: newsError } = await sb.from("app_news").select("created_at, text").gt("created_at", since).order("created_at", { ascending: false }).limit(30);
     if (!newsError && news) for (const n of news) events.push({ at: n.created_at, text: n.text, go: null });
   }
   if (friend && me.events_seen_at) {
     const [fav, cls, rec, prop] = await Promise.all([
-      sb.from("profile_books").select("created_at, books(title)").eq("user_id", friend.id).eq("kind", "favorite").order("created_at", { ascending: false }).limit(8),
+      sb.from("profile_books").select("created_at, books(title)").eq("user_id", friend.id).eq("kind", "favorite").gt("created_at", new Date(Date.now() - 30 * 864e5).toISOString()).order("created_at", { ascending: false }).limit(8),
       sb.from("classic_reads").select("created_at, classic_id").eq("user_id", friend.id).order("created_at", { ascending: false }).limit(8),
-      sb.from("profile_books").select("created_at, books(title)").eq("user_id", friend.id).eq("kind", "recommendation").order("created_at", { ascending: false }).limit(8),
+      sb.from("profile_books").select("created_at, books(title)").eq("user_id", friend.id).eq("kind", "recommendation").gt("created_at", new Date(Date.now() - 30 * 864e5).toISOString()).order("created_at", { ascending: false }).limit(8),
       sb.from("buddy_reads").select("created_at, books(title)").eq("proposed_by", friend.id).eq("status", "proposed").order("created_at", { ascending: false }).limit(8),
     ]);
     for (const r of rec.data || []) events.push({ at: r.created_at, text: `${nick} hat dir eine Buchempfehlung eingetragen: ${r.books ? r.books.title : ""}`, go: "friend" });
@@ -5953,7 +5980,8 @@ $("bell").onclick = async () => {
   }
   if (me.events_seen_at) {
     events.sort((a, b) => (a.at < b.at ? 1 : -1));
-    for (const e of events) rows.push({ ...e, fresh: e.at > me.events_seen_at });
+    // erst nach zweimaligem Lesen verschwinden die Meldungen
+    for (const e of events) { e.key = "ev:" + e.at + ":" + e.text; if (bellRead(e.key) < 2) rows.push({ ...e, fresh: e.at > me.events_seen_at }); }
     if (events.length) newest = events[0].at;
   }
   $("bell-list").replaceChildren(
@@ -5967,9 +5995,10 @@ $("bell").onclick = async () => {
           };
           return b;
         })
-      : [el("p", { className: "meta" }, "Noch keine Neuigkeiten.")])
+      : [el("p", { className: "meta" }, "Aktuell keine Neuigkeiten oder Änderungen.")])
   );
   $("bell-dialog").showModal();
+  bumpBellReads(rows.filter((r) => r.key).map((r) => r.key));
   markRepoNewsSeen(repoUnread);
   if (newest && newest > me.events_seen_at) {
     me.events_seen_at = newest;
