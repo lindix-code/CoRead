@@ -52,5 +52,11 @@
     "at": "2026-12-17T14:52:00Z",
     "for": "zaza",
     "text": "NEU: Du kannst jetzt zu jedem Buch deine Meinung hinterlegen, auf Wunsch mit Spoiler-Hinweis. Lindi sieht sie im Journal und im Steckbrief!"
+  },
+  {
+    "id": "2026-12-18-bugfix-isbn",
+    "at": "2026-12-18T19:12:00Z",
+    "for": "zaza",
+    "text": "BUGFIX: Lösche Nora Roberts - Spuren der Hoffnung und scanne es neu ein. Danach müsste der Titel stimmen!"
   }
 ]
