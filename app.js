@@ -2663,8 +2663,8 @@ function showDetail(book, readOnly = false, preset = null) {
     spoilerBox.onchange = () => (quickSave.hidden = false);
     const spoilerRow = el("label", { className: "check" }, spoilerBox, " ⚠ Enthält Spoiler");
     const opinionField = el("div", { className: "field" }, el("label", {}, "Meine Meinung", opinionArea), opinionCount, spoilerRow);
-    // Bei Sachbuch, Reiseführer, Ratgeber, Biografie, Kochbuch gibt es keinen Ein-Satz-Text
-    onGenres = () => { shortNoteField.hidden = [...selGenres].some((g) => /sachbuch|reiseführer|ratgeber|biografie|koch/i.test(g)); };
+    // Bei Sachbuch, Reiseführer, Ratgeber, Kochbuch entfallen Ein-Satz-Text und Meinung
+    onGenres = () => { const hide = [...selGenres].some((g) => /sachbuch|reiseführer|ratgeber|koch/i.test(g)); shortNoteField.hidden = hide; opinionField.hidden = hide; };
     onGenres();
     const notesField = entry ? notesSection(book) : null;
     const saveBtn = el("button", { className: "btn", type: "button" }, entry ? "Speichern" : theaOn ? "Zu Theas Bücherregal" : "Zur Bibliothek");
