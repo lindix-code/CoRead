@@ -1520,3 +1520,7 @@ dialog.edition-dlg { height: 85vh; height: 85dvh; }
 .row-backhead .title { min-width: 0; }
 .row-next { flex-shrink: 0; font-size: .72rem; line-height: 1.2; color: var(--text2, #aaa); text-align: right; max-width: 45%; }
 .row-next { white-space: nowrap; max-width: none; }
+.note-body.note-quote { font-style: italic; border-left: 3px solid var(--accent); background: rgba(212, 168, 83, .10); border-radius: 0 10px 10px 0; padding: 8px 12px; margin-top: 6px; }
+.notes-quote-btn { white-space: nowrap; padding-left: 10px; padding-right: 10px; }
+.notes-row { gap: 8px; }
+.notes-row .notes-page { width: 28%; min-width: 0; }

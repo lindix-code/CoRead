@@ -2106,6 +2106,15 @@ function notesSection(book) {
   const area = el("textarea", { rows: 3, maxLength: 5000, placeholder: "Gedanken, Zitate, Figuren, Stimmung …" });
   const add = el("button", { className: "btn secondary", type: "button" }, "Notiz speichern");
   const msg = el("p", { role: "status", className: "meta" });
+  // Zitate: Notizen in Anführungszeichen werden gesondert hervorgehoben
+  const isQuote = (t) => /^\s*[„"“»«‚‘][\s\S]+[“”"«»’]\s*$/.test(t || "");
+  const quoteBtn = el("button", { className: "btn secondary notes-quote-btn", type: "button", title: "Als Zitat markieren" }, "„ “ Zitat");
+  quoteBtn.onclick = () => {
+    const t = area.value.trim();
+    area.value = !t ? "„“" : isQuote(t) ? t.slice(1, -1).trim() : `„${t}“`;
+    area.focus();
+    if (!t) area.setSelectionRange(1, 1);
+  };
   // Kein Überziehen (Gummiband): am oberen und unteren Rand der Liste bleibt alles stehen
   let touchY = 0;
   list.addEventListener("touchstart", (ev) => (touchY = ev.touches[0].clientY), { passive: true });
@@ -2122,7 +2131,7 @@ function notesSection(book) {
   let notes = [];
   const fmt = (iso) => new Date(iso).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
   const newBtn = el("button", { className: "btn secondary notes-new", type: "button", hidden: true }, "Neue Notiz");
-  const composer = el("div", { className: "notes-composer", hidden: true }, area, el("div", { className: "notes-row" }, page, add));
+  const composer = el("div", { className: "notes-composer", hidden: true }, area, el("div", { className: "notes-row" }, page, quoteBtn, add));
   // Mit Notizen: Liste zuerst, Schreibfeld erst nach "Neue Notiz". Ohne Notizen: Schreibfeld gleich offen.
   const layout = (open) => {
     composer.hidden = notes.length > 0 && !open;
@@ -2143,8 +2152,9 @@ function notesSection(book) {
     }
     list.replaceChildren(
       ...notes.map((n) => {
-        const body = el("p", { className: "note-body" }, n.body);
-        const head = el("div", { className: "note-head meta" }, fmt(n.created_at) + (n.page ? ` · S. ${n.page}` : ""));
+        const quote = isQuote(n.body);
+        const body = el("p", { className: "note-body" + (quote ? " note-quote" : "") }, n.body);
+        const head = el("div", { className: "note-head meta" }, (quote ? "❝ Zitat · " : "") + fmt(n.created_at) + (n.page ? ` · S. ${n.page}` : ""));
         const iconBtn = (label, svg) => {
           const b = el("button", { className: "note-icon", type: "button" });
           b.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${svg}</svg>`;
