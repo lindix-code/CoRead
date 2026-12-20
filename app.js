@@ -2104,7 +2104,7 @@ function notesSection(book) {
   const list = el("div", { className: "notes-list" });
   const page = el("input", { type: "number", min: "1", inputMode: "numeric", placeholder: "Seite", className: "notes-page" });
   const area = el("textarea", { rows: 3, maxLength: 5000, placeholder: "Gedanken, Zitate, Figuren, Stimmung …" });
-  const add = el("button", { className: "btn secondary", type: "button" }, "Notiz speichern");
+  const add = el("button", { className: "btn secondary", type: "button" }, "Speichern");
   const msg = el("p", { role: "status", className: "meta" });
   // Zitate: Notizen in Anführungszeichen werden gesondert hervorgehoben
   const isQuote = (t) => /^\s*[„"“»«‚‘][\s\S]+[“”"«»’]\s*$/.test(t || "");
