@@ -1454,7 +1454,11 @@ function renderVolumeTool() {
     };
     sBox.append(...rows.map((r) => r.row), apply);
   };
-  box.replaceChildren(el("p", { className: "meta" }, "Bände: erkennt „Band“ oder „Bd.“ im Untertitel oder Titel deiner Bücher und trägt sie ein."), btn, msg, el("p", { className: "meta" }, "Reihen: schlägt Reihe und Band aus Titel und Untertitel vor. Du entscheidest, was übernommen wird."), sBtn, sMsg, sBox);
+  const intro = (title, text) => el("p", { className: "meta" }, el("strong", {}, title + " "), text);
+  box.replaceChildren(
+    el("div", { className: "tool-sec" }, intro("Bände:", "Erkennt „Band“ oder „Bd.“ im Untertitel oder Titel deiner Bücher und trägt die Bandnummer bei allen ein, die noch keine haben."), btn, msg),
+    el("div", { className: "tool-sec" }, intro("Reihen:", "Schlägt Reihe und Band aus Titel und Untertitel vor. Du entscheidest, was übernommen wird."), sBtn, sMsg, sBox)
+  );
 }
 
 function renderGenreManage() {

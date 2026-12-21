@@ -1545,3 +1545,12 @@ img.sq { aspect-ratio: 1 / 1 !important; object-fit: contain !important; backgro
 .stats-years .stats-months { margin-left: 0; gap: 8px; }
 .check-row { display: flex; gap: 10px; align-items: center; cursor: pointer; }
 .check-row input { width: auto; flex: none; }
+
+/* Einstellungen „Daten nachladen“: Abschnitte mit gleichmäßigen Abständen */
+#volume-tool { display: flex; flex-direction: column; gap: 16px; width: 100%; }
+.tool-sec { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; width: 100%; }
+.settings-body > .tool-sec + .tool-sec, #volume-tool > .tool-sec { border-top: 1px solid var(--line); padding-top: 16px; }
+#volume-tool { margin-top: 6px; }
+.tool-sec p, .tool-sec .series-tool { margin: 0; }
+.tool-sec p:empty { display: none; }
+.tool-sec .series-tool { width: 100%; }
