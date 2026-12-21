@@ -1596,3 +1596,8 @@ input.slider:focus, input.slider:focus-visible { outline: none; }
 .hero.compact.hero-friend .hero-cover img, .hero.compact.hero-friend .hero-cover .cover-placeholder { height: auto; aspect-ratio: 2 / 3; align-self: auto; object-fit: cover; }
 .hero.compact.hero-friend .hero-info { justify-content: center; }
 .hero.compact.hero-friend .hero-none-ph { font-size: 1.3rem; }
+
+/* Chip: eigene Startseite / Startseite der anderen Person */
+.who-chip { display: flex; justify-content: flex-end; gap: 2px; margin: 10px 0 0 auto; width: fit-content; background: var(--surface2, #ebe8ee); border-radius: 16px; padding: 2px; }
+.who-opt { border: 0; background: none; color: var(--text2, var(--muted)); font: inherit; font-size: 0.8rem; padding: 4px 12px; border-radius: 14px; cursor: pointer; }
+.who-opt.on { background: var(--primary); color: #fff; font-weight: 600; }

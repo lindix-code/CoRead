@@ -4165,7 +4165,7 @@ function renderDeals() {
 const HOME_BLOCKS = [
   ["hero", "home-hero", "Ich lese gerade"],
   ["tiles", "home-tiles", "Zahlen-Kacheln"],
-  ["duo", "home-duo", "Statistik und Buddy Read"],
+  ["duo", "home-duo", "Statistik"],
   ["want", "home-genres", "Merkliste"],
   ["series", "home-series", "Reihen"],
   ["recs", "home-recs", "Empfehlungen"],
@@ -4183,7 +4183,7 @@ function applyHomeLayout() {
   const view = $("view-home");
   if (!view) return;
   const { order, hidden } = homeLayout();
-  let anchor = $("home-hero").previousElementSibling; // Hinweis-Banner bleibt immer oben
+  let anchor = $("deal-banner"); // Hinweis-Banner bleibt immer oben
   for (const key of order) {
     const node = $(HOME_BLOCKS.find((b) => b[0] === key)[1]);
     if (!node) continue;
@@ -5477,7 +5477,7 @@ $("buddy-composer").onsubmit = async (event) => {
   area.value = "";
   renderBuddyThread();
 };
-$("buddy-back").onclick = () => showTab("home");
+$("buddy-back").onclick = () => showTab("buddyhub");
 $("series-back").onclick = () => showTab(seriesFriendView ? "friend" : "home");
 
 // Nach einem Fortschritts-Update: sind Kommentare der anderen Person freigeschaltet worden?
@@ -5514,24 +5514,13 @@ function libLabel(lib) {
   return `${info.pct} % · S. ${Number.isFinite(page) && page > 0 ? page : 0}`;
 }
 
-const BUDDY_FULL = false; // Next Read und Tracker sind seit 14.12. aus der Anzeige genommen, kommen später an neuem Platz zurück
+const BUDDY_FULL = true; // Next Read und Tracker sind seit 14.12. aus der Anzeige genommen, kommen später an neuem Platz zurück
 
 // Statistik und Buddy Read teilen sich eine Kachel; Chips wechseln, die Wahl wird gemerkt
 function paintDuo() {
-  if (!$("home-duo")) return;
-  let pick = null;
-  try { pick = localStorage.getItem("coread-duo"); } catch (e) {}
-  const hasActive = buddy.reads.some((r) => r.status === "active");
-  if (pick !== "stats" && pick !== "buddy") pick = hasActive ? "buddy" : "stats";
-  const showBuddy = pick === "buddy";
-  $("home-stats").classList.toggle("duo-off", showBuddy);
-  $("buddy").classList.toggle("duo-off", !showBuddy);
-  $("duo-empty").hidden = !(showBuddy && !$("buddy").children.length);
-  $("duo-stats").className = showBuddy ? "btn secondary" : "btn";
-  $("duo-buddy").className = showBuddy ? "btn" : "btn secondary";
+  const e = $("duo-empty");
+  if (e) e.hidden = !!$("buddy").children.length;
 }
-$("duo-stats").onclick = () => { try { localStorage.setItem("coread-duo", "stats"); } catch (e) {} paintDuo(); };
-$("duo-buddy").onclick = () => { try { localStorage.setItem("coread-duo", "buddy"); } catch (e) {} paintDuo(); };
 
 async function renderBuddy() {
   const box = $("buddy");
@@ -6129,7 +6118,7 @@ async function onSession(session) {
     $("bell").hidden = true;
     $("tab-profile").hidden = true;
     $("open-settings").hidden = true;
-    for (const id of ["view-home", "view-library", "view-journal", "view-feed", "view-kids", "view-profile", "view-series", "view-want", "view-friend"]) $(id).hidden = true;
+    for (const id of ["view-home", "view-library", "view-journal", "view-feed", "view-kids", "view-profile", "view-series", "view-want", "view-friend", "view-buddyhub"]) $(id).hidden = true;
     return;
   }
 
@@ -6142,8 +6131,6 @@ async function onSession(session) {
     // Reiter der Freundin: Zaza sieht "Lindi", alle anderen sehen "Zaza"
     const friendName = /zaza/i.test(me.display_name || "") ? "Lindi" : "Zaza";
     friendNick = friendName;
-    $("tab-friend").setAttribute("aria-label", friendName);
-    $("tab-friend").title = friendName;
     $("tab-profile").hidden = false;
     $("open-settings").hidden = false;
     await reloadMyLibrary();
@@ -6421,7 +6408,7 @@ document.addEventListener("visibilitychange", () => {
 
 // Letzte Ansicht merken: nach höchstens einer Stunde Pause öffnet die App dort wieder
 const RESUME_MS = 60 * 60 * 1000;
-const RESUMABLE = ["home", "library", "journal", "feed", "kids", "profile", "settings", "buddy", "series", "friend"];
+const RESUMABLE = ["home", "library", "journal", "feed", "kids", "profile", "settings", "buddy", "buddyhub", "series", "friend"];
 function rememberView(name) {
   try {
     if (name) localStorage.setItem("coread-view", name);
@@ -6442,16 +6429,34 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("pagehide", () => rememberView());
 
+// Chip oben rechts: zwischen meiner und der Startseite der anderen Person wechseln
+function paintWhoChips(name) {
+  const mine = name === "home";
+  const other = friendNick || "Partnerin";
+  const own = friendNick === "Lindi" ? "Zaza" : "Lindi";
+  document.querySelectorAll(".who-chip").forEach((chip) => {
+    const a = el("button", { className: "who-opt" + (mine ? " on" : ""), type: "button" }, own);
+    const b = el("button", { className: "who-opt" + (mine ? "" : " on"), type: "button" }, other);
+    a.setAttribute("aria-pressed", String(mine));
+    b.setAttribute("aria-pressed", String(!mine));
+    a.onclick = () => { if (!mine) showTab("home"); };
+    b.onclick = () => { if (mine) showTab("friend"); };
+    chip.replaceChildren(a, b);
+  });
+}
+
 function showTab(name) {
   if (name === "kids" && !kidsEnabled()) name = "home";
   if (name === "bookclub") name = "home"; // BookClub-Reiter ist weg: der offene CoRead steht auf der Startseite
   rememberView(name);
   if (name !== "library" && libSelectMode) setSelectMode(false);
-  const navName = name === "settings" ? "profile" : name === "series" ? (seriesFriendView ? "friend" : "home") : name === "buddy" ? "home" : name === "want" ? (wantFriendView ? "friend" : "home") : name;
-  for (const n of ["home", "library", "journal", "feed", "kids", "profile", "settings", "buddy", "series", "want", "friend"]) {
+  const navName = name === "settings" ? "profile" : name === "series" ? (seriesFriendView ? "home" : "home") : name === "buddy" ? "buddyhub" : name === "want" ? "home" : name === "friend" ? "home" : name;
+  for (const n of ["home", "library", "journal", "feed", "kids", "profile", "settings", "buddy", "buddyhub", "series", "want", "friend"]) {
     $("view-" + n).hidden = n !== name;
-    if (n !== "settings" && n !== "buddy" && n !== "series" && n !== "want") $("tab-" + n).classList.toggle("active", n === navName);
+    const t = $("tab-" + n);
+    if (t && n !== "settings" && n !== "buddy" && n !== "series" && n !== "want" && n !== "friend") t.classList.toggle("active", n === navName);
   }
+  paintWhoChips(name);
   window.scrollTo(0, 0);
   if (name === "library") renderLibrary();
   if (name === "journal") {
@@ -6460,13 +6465,12 @@ function showTab(name) {
   }
   if (name === "home") {
     renderHome();
-    paintDuo();
-    renderBuddy();
   }
   if (name === "kids") renderKids();
   if (name === "profile") renderProfile();
   if (name === "settings") renderSettings();
   if (name === "buddy") renderBuddyThread();
+  if (name === "buddyhub") renderBuddy();
   if (name === "series") renderSeriesPage();
   if (name === "want") renderWantPage();
   if (name === "friend") renderFriendShelves();
@@ -7628,7 +7632,7 @@ $("mail-form").onsubmit = async (event) => {
 };
 $("tab-library").onclick = () => showTab("library");
 $("tab-journal").onclick = () => showTab("journal");
-$("tab-friend").onclick = () => showTab("friend");
+$("tab-buddyhub").onclick = () => showTab("buddyhub");
 $("lib-mine").onclick = () => {
   libView = "mine";
   renderLibrary();
