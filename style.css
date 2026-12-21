@@ -1589,3 +1589,10 @@ input.slider:focus, input.slider:focus-visible { outline: none; }
 .hero-none-btns { display: flex; gap: 8px; margin-top: auto; padding-top: 10px; }
 .hero-none-btns .btn { flex: 1; padding: 8px 10px; font-size: 0.9rem; }
 .hero-none-ph { font-size: 2rem; font-weight: 300; }
+
+/* Karte "liest gerade" beim anderen: Cover so hoch wie der Text, ohne Buttons */
+.hero.compact.hero-friend { align-items: center; padding: 10px 12px; gap: 12px; }
+.hero.compact.hero-friend .hero-cover { width: 68px; align-self: center; flex: none; }
+.hero.compact.hero-friend .hero-cover img, .hero.compact.hero-friend .hero-cover .cover-placeholder { height: auto; aspect-ratio: 2 / 3; align-self: auto; object-fit: cover; }
+.hero.compact.hero-friend .hero-info { justify-content: center; }
+.hero.compact.hero-friend .hero-none-ph { font-size: 1.3rem; }

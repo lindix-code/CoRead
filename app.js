@@ -7312,7 +7312,7 @@ function friendHeroCard(book, nick) {
   const authors = el("div", { className: "author" }, book.authors.join(", "));
   const title = compact ? el("div", { className: "hero-title-btn" }, book.title) : el("h2", {}, book.title);
   const body = el("div", { className: "hero-info" }, labelRow, title, authors, bar, el("div", { className: "progress-text" }, info.text));
-  return el("div", { className: compact ? "hero compact" : "hero" }, cover, body);
+  return el("div", { className: "hero compact hero-friend" }, cover, body);
 }
 
 async function renderFriendShelves() {
@@ -7346,7 +7346,7 @@ async function renderFriendShelves() {
     hero.replaceChildren(
       el(
         "div",
-        { className: "hero compact hero-none" },
+        { className: "hero compact hero-none hero-friend" },
         el("div", { className: "hero-cover" }, el("div", { className: "hero-none-ph" }, "📖")),
         el("div", { className: "hero-info" }, el("div", { className: "hero-label" }, `${nick} liest gerade`), el("div", { className: "hero-none-title" }, "Gerade kein Buch"), el("p", { className: "meta hero-none-sub" }, `Sobald ${nick} ein Buch anfängt, siehst du es hier.`))
       )
