@@ -3943,7 +3943,7 @@ function renderPagesChart(box = $("home-stats"), lib = myLibrary, yr = null) {
   next.onclick = () => { setYear(getYear() + 1); redraw(); };
   next.disabled = getYear() >= now.getFullYear();
   const head = el("div", { className: "stats-head" }, el("strong", {}, "Gelesene Seiten"), el("span", { className: "stats-year" }, prev, String(getYear()), next));
-  const missingBooks = lib.filter((b) => b.entry && b.entry.status === "read" && b.entry.finishedAt && b.entry.finishedAt.startsWith(String(getYear())) && !pagesOf(b));
+  const missingBooks = lib.filter((b) => b.entry && b.entry.status === "read" && b.entry.finishedAt && b.entry.finishedAt.startsWith(String(getYear())) && !pagesOf(b) && needsPages(b));
   const caption = el("p", { className: "meta stats-sub", role: "status" }, `${fmt(total)} Seiten ${isCurrentYear ? "in diesem Jahr" : "im Jahr " + getYear()} · Ø ${fmt(avg)} pro Monat`);
   // Bücher ohne Seitenzahl: Hinweis antippen zeigt, welche es sind (Tippen auf ein Buch öffnet es)
   const missingBox = el("div", { className: "stats-missing" });
@@ -6370,11 +6370,19 @@ function applyKidsSetting() {
   if (!on && !$("view-kids").hidden) showTab("home");
 }
 // Einstellungen: fehlende Seitenzahlen für alle eigenen Bücher nachschlagen und in der Datenbank eintragen
+// Bücher, für die keine Seitenzahl gesucht wird: nur über die Reihe angelegte (ohne Status, nicht im Regal) und Reiseführer
+const needsPages = (b) => {
+  const e = b.entry || {};
+  if (!e.status && !e.owned) return false;
+  if ((e.genres || b.genres || []).some((g) => /reiseführer/i.test(g))) return false;
+  return true;
+};
+
 // Liste aller Bücher ohne Seitenzahl (antippen öffnet das Buch zum Eintragen)
 function renderPagesMissing() {
   const box = $("pages-missing");
   if (!box) return;
-  const list = myLibrary.filter((b) => !b.pages && !(b.entry && b.entry.pagesTotal));
+  const list = myLibrary.filter((b) => !b.pages && !(b.entry && b.entry.pagesTotal) && needsPages(b));
   if (!list.length) { box.replaceChildren(el("p", { className: "meta" }, "Alle Bücher haben eine Seitenzahl.")); return; }
   const rows = list.map((b) => {
     const r = el("button", { className: "stats-missing-row", type: "button" }, `${b.title}${(b.authors || [])[0] ? " – " + b.authors[0] : ""}`);
@@ -6389,7 +6397,7 @@ function renderPagesMissing() {
 
 $("pages-fill").onclick = async () => {
   const btn = $("pages-fill"), status = $("pages-fill-status");
-  const todo = myLibrary.filter((b) => !b.pages && (b.isbn || b.title));
+  const todo = myLibrary.filter((b) => !b.pages && (b.isbn || b.title) && needsPages(b));
   if (!todo.length) { status.textContent = "Alle Bücher haben schon eine Seitenzahl."; renderPagesMissing(); return; }
   btn.disabled = true;
   let done = 0, found = 0, failed = 0, next = 0;
