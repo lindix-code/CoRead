@@ -3899,8 +3899,21 @@ function renderPagesChart(box = $("home-stats"), lib = myLibrary, yr = null) {
   next.onclick = () => { setYear(getYear() + 1); redraw(); };
   next.disabled = getYear() >= now.getFullYear();
   const head = el("div", { className: "stats-head" }, el("strong", {}, "Gelesene Seiten"), el("span", { className: "stats-year" }, prev, String(getYear()), next));
-  const missing = lib.filter((b) => b.entry && b.entry.status === "read" && b.entry.finishedAt && b.entry.finishedAt.startsWith(String(getYear())) && !pagesOf(b)).length;
-  const caption = el("p", { className: "meta stats-sub", role: "status" }, `${fmt(total)} Seiten ${isCurrentYear ? "in diesem Jahr" : "im Jahr " + getYear()} · Ø ${fmt(avg)} pro Monat${missing ? ` · ${missing} ${missing === 1 ? "Buch" : "Bücher"} ohne Seitenzahl nicht mitgezählt` : ""}`);
+  const missingBooks = lib.filter((b) => b.entry && b.entry.status === "read" && b.entry.finishedAt && b.entry.finishedAt.startsWith(String(getYear())) && !pagesOf(b));
+  const caption = el("p", { className: "meta stats-sub", role: "status" }, `${fmt(total)} Seiten ${isCurrentYear ? "in diesem Jahr" : "im Jahr " + getYear()} · Ø ${fmt(avg)} pro Monat`);
+  // Bücher ohne Seitenzahl: Hinweis antippen zeigt, welche es sind (Tippen auf ein Buch öffnet es)
+  const missingBox = el("div", { className: "stats-missing" });
+  if (missingBooks.length) {
+    const note = el("button", { className: "stats-missing-btn", type: "button" }, `${missingBooks.length} ${missingBooks.length === 1 ? "Buch" : "Bücher"} ohne Seitenzahl nicht mitgezählt ▾`);
+    const list = el("div", { className: "stats-missing-list", hidden: true },
+      ...missingBooks.map((b) => {
+        const row = el("button", { className: "stats-missing-row", type: "button" }, `${b.title}${(b.authors || [])[0] ? " – " + b.authors[0] : ""}`);
+        row.onclick = () => showDetail(b, lib !== myLibrary);
+        return row;
+      }));
+    note.onclick = () => { list.hidden = !list.hidden; note.textContent = note.textContent.replace(/[▾▴]$/, list.hidden ? "▾" : "▴"); };
+    missingBox.append(note, list);
+  }
 
   const grid = [0, 0.25, 0.5, 0.75, 1].map((f) => {
     const line = el("div", { className: "stats-grid" }, el("span", {}, fmt(Math.round(top * f))));
@@ -3917,7 +3930,7 @@ function renderPagesChart(box = $("home-stats"), lib = myLibrary, yr = null) {
   });
   const plot = el("div", { className: "stats-plot" }, ...grid, bars);
   const labels = el("div", { className: "stats-months" }, ...MONTH_SHORT.map((m) => el("span", {}, m)));
-  box.replaceChildren(head, caption, plot, labels);
+  box.replaceChildren(head, caption, plot, labels, missingBox);
 }
 
 function renderYearTile() {
