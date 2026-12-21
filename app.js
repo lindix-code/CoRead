@@ -3782,9 +3782,9 @@ const MONTH_LONG = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli"
 
 // Gelesene Bücher zählen mit allen Seiten in ihrem Abschlussmonat; Bücher unter "Ich lese gerade" mit dem aktuellen Seitenstand im laufenden Monat
 const pagesOf = (b) => b.pages || (b.entry && b.entry.pagesTotal) || 0; // Seitenzahl aus dem Katalog, sonst die selbst eingetragene
-function pagesPerMonth(year) {
+function pagesPerMonth(year, lib = myLibrary) {
   const months = new Array(12).fill(0);
-  for (const b of myLibrary) {
+  for (const b of lib) {
     const e = b.entry;
     if (e.status === "read" && e.finishedAt && e.finishedAt.startsWith(String(year)) && pagesOf(b)) {
       months[Number(e.finishedAt.slice(5, 7)) - 1] += pagesOf(b);
@@ -3792,21 +3792,26 @@ function pagesPerMonth(year) {
   }
   const now = new Date();
   if (year === now.getFullYear()) {
-    for (const b of myLibrary) {
+    for (const b of lib) {
       if (b.entry.status === "reading") months[now.getMonth()] += Math.max(0, currentPage(b) || 0);
     }
   }
   return months;
 }
 
-function renderPagesChart() {
-  const box = $("home-stats");
+// Zeichnet die Seiten-Statistik in eine Kachel. Eigene Statistik: Startseite; die der anderen: Reiter der Freundin.
+// yr merkt sich je Kachel das gezeigte Jahr.
+const friendStats = { year: new Date().getFullYear(), lib: [] };
+function renderPagesChart(box = $("home-stats"), lib = myLibrary, yr = null) {
   if (!box) return;
+  const redraw = () => renderPagesChart(box, lib, yr);
+  const getYear = () => (yr ? yr.year : statsYear);
+  const setYear = (v) => { if (yr) yr.year = v; else statsYear = v; };
   const now = new Date();
-  const months = pagesPerMonth(statsYear);
+  const months = pagesPerMonth(getYear(), lib);
   const total = months.reduce((a, b) => a + b, 0);
   const fmt = (n) => n.toLocaleString("de-DE");
-  const isCurrentYear = statsYear === now.getFullYear();
+  const isCurrentYear = getYear() === now.getFullYear();
   const monthsDone = isCurrentYear ? now.getMonth() + 1 : 12;
   const avg = Math.round(total / monthsDone);
   const peak = Math.max(...months, 0);
@@ -3817,11 +3822,11 @@ function renderPagesChart() {
   const next = el("button", { className: "stats-nav", type: "button" }, "›");
   prev.setAttribute("aria-label", "Vorheriges Jahr");
   next.setAttribute("aria-label", "Nächstes Jahr");
-  prev.onclick = () => { statsYear--; renderPagesChart(); };
-  next.onclick = () => { statsYear++; renderPagesChart(); };
-  next.disabled = statsYear >= now.getFullYear();
-  const head = el("div", { className: "stats-head" }, el("strong", {}, "Gelesene Seiten"), el("span", { className: "stats-year" }, prev, String(statsYear), next));
-  const caption = el("p", { className: "meta stats-sub", role: "status" }, `${fmt(total)} Seiten ${isCurrentYear ? "in diesem Jahr" : "im Jahr " + statsYear} · Ø ${fmt(avg)} pro Monat`);
+  prev.onclick = () => { setYear(getYear() - 1); redraw(); };
+  next.onclick = () => { setYear(getYear() + 1); redraw(); };
+  next.disabled = getYear() >= now.getFullYear();
+  const head = el("div", { className: "stats-head" }, el("strong", {}, "Gelesene Seiten"), el("span", { className: "stats-year" }, prev, String(getYear()), next));
+  const caption = el("p", { className: "meta stats-sub", role: "status" }, `${fmt(total)} Seiten ${isCurrentYear ? "in diesem Jahr" : "im Jahr " + getYear()} · Ø ${fmt(avg)} pro Monat`);
 
   const grid = [0, 0.25, 0.5, 0.75, 1].map((f) => {
     const line = el("div", { className: "stats-grid" }, el("span", {}, fmt(Math.round(top * f))));
@@ -3833,7 +3838,7 @@ function renderPagesChart() {
     const bar = el("button", { className: "stats-bar" + (isCurrentYear && i === now.getMonth() ? " cur" : ""), type: "button" });
     bar.style.height = (v ? Math.max(1, (v / top) * 100) : 0) + "%";
     bar.setAttribute("aria-label", `${MONTH_LONG[i]}: ${fmt(v)} Seiten`);
-    bar.onclick = () => { caption.textContent = `${MONTH_LONG[i]} ${statsYear}: ${fmt(v)} Seiten`; };
+    bar.onclick = () => { caption.textContent = `${MONTH_LONG[i]} ${getYear()}: ${fmt(v)} Seiten`; };
     bars.append(bar);
   });
   const plot = el("div", { className: "stats-plot" }, ...grid, bars);
@@ -6946,6 +6951,10 @@ async function renderFriendShelves() {
     hero.replaceChildren(track, ...(reading.length > 1 ? [el("div", { className: "dots" }, ...dots)] : []));
   }
 
+  // Seiten-Statistik der Freundin (ohne Kinderbücher, wie bei der eigenen)
+  friendStats.lib = lib.filter((b) => !isKidBook(b));
+  renderPagesChart($("friend-stats"), friendStats.lib, friendStats);
+
   // Kacheln
   $("friend-shelf-count").textContent = lib.filter((b) => b.entry.owned).length;
   $("friend-stack-count").textContent = lib.filter(isUnread).length;
@@ -7321,5 +7330,5 @@ document.addEventListener("focusin", (ev) => {
 // Falls doch etwas seitlich verrutscht: sofort zurück
 document.addEventListener("scroll", (ev) => {
   const t = ev.target;
-  if (t && t.nodeType === 1 && t.closest && t.closest("#detail") && t.scrollLeft) t.scrollLeft = 0;
+  if (t && t.nodeType === 1 && t.closest && t.closest("#detail") && t.scrollLeft && !t.closest(".cover-choices")) t.scrollLeft = 0;
 }, true);
