@@ -6943,7 +6943,7 @@ $("pref-interest-form").onsubmit = (e) => {
 
 const RECS_KEY = "coread-recs-v2";
 const RECS_DISMISS_KEY = "coread-recs-dismissed";
-const RECS_MAX_AGE = 12 * 60 * 60 * 1000;
+const RECS_MAX_AGE = 4 * 60 * 60 * 1000;
 const GENRE_SUBJECT = {
   Fantasy: "fantasy", Romantasy: "fantasy romance", Krimi: "mystery", Thriller: "thriller", Liebesroman: "romance",
   "Historischer Roman": "historical fiction", "Science-Fiction": "science fiction", Klassiker: "classics", "Young Adult": "young adult fiction",
@@ -7209,12 +7209,13 @@ async function buildRecs() {
     try {
       flib = await fetchLibrary(friend.id);
     } catch (e) {}
-    const liked = flib.filter((b) => b.entry.status === "read" && (b.entry.rating || 0) >= 4).sort((x, y) => y.entry.rating - x.entry.rating);
+    const likedAll = flib.filter((b) => b.entry.status === "read" && (b.entry.rating || 0) >= 4);
+    const liked = [...shuffled(likedAll.filter((b) => b.entry.rating >= 4.5)), ...shuffled(likedAll.filter((b) => b.entry.rating < 4.5))]; // gleiche Gewichtung, aber jedes Mal andere Reihenfolge
     for (const b of liked) {
       const book = { ...b, id: b.id };
       delete book.entry;
       groups.friend.push(...take([book], 1, `Gefällt ${friendNick} (${starText(b.entry.rating)}) und könnte dir auch gefallen!`, "friend"));
-      if (groups.friend.length >= 3) break;
+      if (groups.friend.length >= 4) break;
     }
   }
 
@@ -7249,9 +7250,9 @@ async function buildRecs() {
   }
 
   // abwechselnd mischen
-  const order = ["friend", "rated", "fav", "genre"];
+  const order = shuffled(["friend", "rated", "fav", "genre"]);
   const out = [];
-  for (let i = 0; out.length < 10 && i < 10; i++) for (const g of order) if (groups[g][i] && out.length < 10) out.push(groups[g][i]);
+  for (let i = 0; out.length < 16 && i < 16; i++) for (const g of order) if (groups[g][i] && out.length < 16) out.push(groups[g][i]);
   return out;
 }
 
@@ -7281,6 +7282,7 @@ async function refreshRecs(force) {
   }
 }
 
+const recSessionSeed = Math.floor(Math.random() * 2147483647);
 function renderRecs() {
   const box = $("home-recs");
   if (!box) return;
@@ -7294,7 +7296,10 @@ function renderRecs() {
     return;
   }
   box.hidden = false;
-  const cards = items.map((it) => {
+  // Pro App-Start andere Auswahl und Reihenfolge aus dem Vorrat (innerhalb einer Sitzung stabil)
+  const hash = (str) => { let h = recSessionSeed; for (let i = 0; i < str.length; i++) h = (Math.imul(h, 31) + str.charCodeAt(i)) | 0; return h; };
+  const shown = [...items].sort((x, y) => hash(recBookKey(x.book)) - hash(recBookKey(y.book))).slice(0, 10);
+  const cards = shown.map((it) => {
     const b = it.book;
     const card = el("div", { className: "rec" });
     const cover = el("button", { className: "rec-cover", type: "button" }, coverElement(b));
