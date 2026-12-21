@@ -6967,7 +6967,7 @@ function readJson(key, fallback) {
 let recFeedback = []; // Rückmeldungen aus der Datenbank
 let recFeedbackLoaded = false;
 async function loadRecFeedback() {
-  const { data, error } = await sb.from("rec_feedback").select("book_key, authors, block_author").eq("user_id", me.id);
+  const { data, error } = await sb.from("rec_feedback").select("book_key, authors, block_author, category, source, created_at").eq("user_id", me.id);
   if (!error) {
     recFeedback = data || [];
     recFeedbackLoaded = true;
@@ -6977,14 +6977,40 @@ const recDismissed = () => new Set([...readJson(RECS_DISMISS_KEY, []), ...recFee
 const recBlockedAuthors = () => new Set(recFeedback.filter((f) => f.block_author).flatMap((f) => (f.authors || []).map(normName)));
 const authorBlocked = (b, blocked) => (b.authors || []).some((x) => blocked.has(normName(x)));
 
-const RECS_REASONS = ["Falsche Sprache", "Habe ich schon gelesen", "Kein passendes Buch (z. B. wissenschaftlich)", "Interessiert mich nicht", "Anderes"];
+const RECS_REASONS = ["Habe ich schon gelesen", "Falsche Sprache", "Sachbuch oder Fachbuch", "Falsches Genre", "Autor:in gefällt mir nicht", "Interessiert mich nicht"];
+// Schnell ausblenden: zählt als "Interessiert mich nicht"; Rückgängig oder Grund angeben im Hinweis darunter
+let recToastTimer = 0;
+async function quickDismissRec(item) {
+  const b = item.book;
+  const key = recBookKey(b);
+  const row = { book_key: key, title: b.title, authors: b.authors || [], source: item.src || null, category: "Interessiert mich nicht", note: null, block_author: false };
+  const { error } = await sb.from("rec_feedback").insert(row);
+  if (error) { alert("Konnte nicht ausgeblendet werden: " + error.message); return; }
+  recFeedback.push({ ...row, created_at: new Date().toISOString() });
+  renderRecs();
+  document.querySelectorAll(".rec-toast").forEach((t) => t.remove());
+  clearTimeout(recToastTimer);
+  const undo = el("button", { className: "link-btn", type: "button" }, "Rückgängig");
+  const why = el("button", { className: "link-btn", type: "button" }, "Grund angeben");
+  const remove = async () => {
+    await sb.from("rec_feedback").delete().eq("user_id", me.id).eq("book_key", key);
+    recFeedback = recFeedback.filter((f) => f.book_key !== key);
+  };
+  const toast = el("div", { className: "rec-toast", role: "status" }, el("span", {}, "Ausgeblendet."), undo, why);
+  const close = () => toast.remove();
+  undo.onclick = async () => { close(); await remove(); renderRecs(); };
+  why.onclick = async () => { close(); await remove(); renderRecs(); openRecFeedback(item); };
+  document.body.append(toast);
+  recToastTimer = setTimeout(close, 7000);
+}
+
 function openRecFeedback(item) {
   const b = item.book;
   let reason = null;
   const msg = el("p", { className: "meta", role: "status" });
   const chips = el("div", { className: "chips" });
   const blockBox = el("input", { type: "checkbox" });
-  const blockRow = el("label", { className: "check" }, blockBox, " Auch keine weiteren Bücher dieser Autorin/dieses Autors vorschlagen");
+  const blockRow = el("span", {});
   blockRow.hidden = true;
   const note = el("textarea", { rows: 3, maxLength: 500, placeholder: "Weil … (optional)" });
   note.setAttribute("aria-label", "Anmerkung");
@@ -6996,7 +7022,6 @@ function openRecFeedback(item) {
         c.setAttribute("aria-pressed", reason === r ? "true" : "false");
         c.onclick = () => {
           reason = r;
-          blockRow.hidden = r !== "Interessiert mich nicht";
           msg.textContent = "";
           draw();
         };
@@ -7032,14 +7057,14 @@ function openRecFeedback(item) {
       source: item.src || null,
       category: reason,
       note: [userNote, extra].filter(Boolean).join(" | ").slice(0, 500) || null,
-      block_author: reason === "Interessiert mich nicht" && blockBox.checked,
+      block_author: reason === "Autor:in gefällt mir nicht",
     };
     const { error } = await sb.from("rec_feedback").insert(row);
     if (error) {
       msg.textContent = "Konnte nicht gespeichert werden: " + error.message;
       return false;
     }
-    recFeedback.push(row);
+    recFeedback.push({ ...row, created_at: new Date().toISOString() });
     return true;
   };
   send.onclick = async () => {
@@ -7181,7 +7206,28 @@ async function subjectBooksForRecs(term, start = 0) {
   }
 }
 
+// Aus dem Feedback lernen: Genres pausieren, Sprache und Sachbücher strenger prüfen
+const REC_PAUSE_MS = 45 * 86400000;
+function recPenalties() {
+  const now = Date.now();
+  const genreHits = new Map();
+  let strictLang = 0, strictNonfic = 0;
+  for (const f of recFeedback) {
+    const age = f.created_at ? now - new Date(f.created_at).getTime() : 0;
+    if (age > REC_PAUSE_MS) continue;
+    const src = String(f.source || "");
+    const m = src.match(/^(?:discover|genre):(.+)$/);
+    if (m && (f.category === "Falsches Genre" || f.category === "Interessiert mich nicht")) genreHits.set(m[1], (genreHits.get(m[1]) || 0) + (f.category === "Falsches Genre" ? 2 : 1));
+    if (f.category === "Falsche Sprache") strictLang++;
+    if (f.category === "Sachbuch oder Fachbuch" || f.category === "Kein passendes Buch (z. B. wissenschaftlich)") strictNonfic++;
+  }
+  const pausedGenres = new Set([...genreHits.entries()].filter(([, n]) => n >= 2).map(([g]) => g));
+  return { pausedGenres, strictLang: strictLang >= 1, strictNonfic: strictNonfic >= 1 };
+}
+const NONFICTION_CAT = /nonfiction|non-fiction|sachbuch|biograph|ratgeber|self-help|science|wissenschaft|history|geschichte|cooking|travel|reference|business|health|psychology/i;
+
 async function buildRecs() {
+  const pen = recPenalties();
   const own = ownedBooks();
   const dismissed = recDismissed();
   const blocked = recBlockedAuthors();
@@ -7189,6 +7235,8 @@ async function buildRecs() {
   const ok = (b, src) => {
     if (!b || !b.cover || !b.title || RECS_JUNK.test(b.title)) return false;
     if (src !== "friend" && (!germanOk(b) || scienceLike(b))) return false;
+    if (src === "friend" && pen.strictLang && !germanOk(b)) return false;
+    if (pen.strictNonfic && (b.categories || []).some((c) => NONFICTION_CAT.test(String(c)))) return false;
     if (isOwned(b, own) || dismissed.has(recBookKey(b)) || authorBlocked(b, blocked)) return false;
     return !chosen.some((c) => sameBook(c, b));
   };
@@ -7239,7 +7287,7 @@ async function buildRecs() {
     seeds.push({ kind: "fav", author: name, reason: `Kennst du schon? ${name} gehört zu deinen Lieblingsautoren.` });
     if (seeds.filter((s) => s.kind === "fav").length >= 3) break;
   }
-  const topics = shuffled(me.interests || []).slice(0, 3);
+  const topics = shuffled((me.interests || []).filter((t) => !pen.pausedGenres.has(t))).slice(0, 3);
 
   const results = await Promise.all([
     ...seeds.map((s) => authorBooksForRecs(s.author).then((list) => ({ s, list }))),
@@ -7247,7 +7295,7 @@ async function buildRecs() {
   ]);
   for (const r of results) {
     if (r.s) groups[r.s.kind].push(...take(r.list, 2, r.s.reason, r.s.kind));
-    else groups.genre.push(...take(shuffled(r.list).slice(0, 12), 2, `Passt zu deinem Interesse „${r.t}“.`, "genre"));
+    else groups.genre.push(...take(shuffled(r.list).slice(0, 12), 2, `Passt zu deinem Interesse „${r.t}“.`, "genre:" + r.t));
   }
 
   // 5. Neue Autor:innen in den Genres, die ich oft lese oder hoch bewertet habe (nur Autor:innen, die ich noch nicht kenne)
@@ -7266,14 +7314,14 @@ async function buildRecs() {
         score.set(g, o);
       }
     }
-    const ranked = [...score.entries()].sort((a, b) => b[1].n + b[1].top * 2 - (a[1].n + a[1].top * 2)).slice(0, 6);
+    const ranked = [...score.entries()].filter(([g]) => !pen.pausedGenres.has(g)).sort((a, b) => b[1].n + b[1].top * 2 - (a[1].n + a[1].top * 2)).slice(0, 6);
     const picks = shuffled(ranked).slice(0, 3);
     const found = await Promise.all(picks.map(([g]) => subjectBooksForRecs(g, Math.floor(Math.random() * 4) * 20).then((list) => ({ g, list }))));
     for (const [i, r] of found.entries()) {
       const info = picks[i][1];
       const why = info.top >= info.n ? `Neue Autorin oder neuer Autor im Genre „${r.g}“, das du top bewertet hast.` : `Neue Autorin oder neuer Autor im Genre „${r.g}“, das du oft liest.`;
       const fresh = shuffled(r.list).filter((b) => (b.authors || []).length && !(b.authors || []).some((a) => knownAuthors.has(prefKey(a))));
-      const got = take(fresh, 3, why, "genre");
+      const got = take(fresh, 3, why, "discover:" + r.g);
       groups.discover.push(...got);
       got.forEach((g2) => (g2.book.authors || []).forEach((a) => knownAuthors.add(prefKey(a)))); // pro Autor:in nur ein Buch
     }
@@ -7347,8 +7395,18 @@ function renderRecs() {
         add.textContent = "Fehler, nochmal";
       }
     };
-    const no = el("button", { className: "btn secondary small", type: "button" }, "Feedback");
-    no.onclick = () => openRecFeedback(it);
+    // ✕: ein Tipp blendet das Buch aus (mit Rückgängig); gedrückt halten öffnet die Gründe
+    const x = el("button", { className: "rec-x", type: "button", title: "Nicht interessiert, ausblenden" }, "✕");
+    x.setAttribute("aria-label", `${b.title} ausblenden`);
+    let pressTimer = 0, longPress = false;
+    x.addEventListener("pointerdown", () => {
+      longPress = false;
+      clearTimeout(pressTimer);
+      pressTimer = setTimeout(() => { longPress = true; if (navigator.vibrate) navigator.vibrate(10); openRecFeedback(it); }, 500);
+    });
+    for (const ev of ["pointerup", "pointerleave", "pointercancel"]) x.addEventListener(ev, () => clearTimeout(pressTimer));
+    x.onclick = () => { if (!longPress) quickDismissRec(it); };
+    card.append(x);
     card.append(
       cover,
       el(
@@ -7357,7 +7415,7 @@ function renderRecs() {
         el("div", { className: "title" }, b.title),
         el("div", { className: "author" }, (b.authors || []).join(", ")),
         el("div", { className: "rec-reason" }, it.reason),
-        el("div", { className: "rec-actions" }, add, no)
+        el("div", { className: "rec-actions" }, add)
       )
     );
     return card;
