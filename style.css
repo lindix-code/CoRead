@@ -210,7 +210,7 @@ header { flex-wrap: wrap; gap: 4px; }
 .progress-text { font-size: 0.9rem; color: var(--text2); margin-top: 6px; }
 .hero-info .actions input { width: 90px; padding: 8px; font-size: 1rem; border: 1px solid var(--line); border-radius: 8px; }
 .hero-info .actions .btn { padding: 8px 12px; font-size: 0.9rem; }
-.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin: 16px 0 12px; }
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin: 16px 0; }
 .tile {
   display: flex;
   flex-direction: column;
@@ -1285,7 +1285,7 @@ header { padding-top: calc(8px + env(safe-area-inset-top)); min-height: calc(52p
 .genre-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
 .genre-new { display: flex; gap: 6px; margin-top: 6px; }
 .genre-new input { flex: 1; min-width: 0; }
-.genre-home { margin-top: 18px; }
+.genre-home { margin: 16px 0; }
 .genre-home h3 { margin: 0; }
 .genre-chips-row { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; -webkit-overflow-scrolling: touch; }
 .genre-chips-row .chip { flex: 0 0 auto; white-space: nowrap; }
@@ -1576,3 +1576,7 @@ input.slider:focus, input.slider:focus-visible { outline: none; }
 .home-arrange-row { display: flex; align-items: center; gap: 12px; padding: 10px 6px; border-bottom: 1px solid var(--line); background: var(--surface, transparent); }
 .home-arrange-row > span { flex: 1; font-size: 0.95rem; }
 .home-arrange-row.dragging { position: relative; z-index: 3; background: var(--card, #fff); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); border-radius: 10px; }
+
+/* Startseite: gleiche Außenabstände für alle Blöcke */
+#home-hero { margin: 12px 0 16px; }
+#home-recs { margin: 16px 0; }
