@@ -210,7 +210,7 @@ header { flex-wrap: wrap; gap: 4px; }
 .progress-text { font-size: 0.9rem; color: var(--text2); margin-top: 6px; }
 .hero-info .actions input { width: 90px; padding: 8px; font-size: 1rem; border: 1px solid var(--line); border-radius: 8px; }
 .hero-info .actions .btn { padding: 8px 12px; font-size: 0.9rem; }
-.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 16px; }
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin: 16px 0 12px; }
 .tile {
   display: flex;
   flex-direction: column;
@@ -265,6 +265,7 @@ header { flex-wrap: wrap; gap: 4px; }
 
 /* Karussell (Swipe) auf der Startseite */
 .carousel {
+  margin: 0 -4px;
   display: flex;
   overflow-x: auto;
   scroll-snap-type: x mandatory;
