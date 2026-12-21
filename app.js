@@ -2106,14 +2106,16 @@ function renderSeriesPage() {
 // Merkliste als eigene Unterseite (Suchleiste, keine Listen-Chips)
 let wantFriendView = false;
 let wantQuery = "";
+let wantSort = "added";
 let wantFriendBooks = [];
 function renderWantPage() {
   const ro = wantFriendView;
   $("want-title").textContent = ro ? `${friendNick}s Merkliste` : "Merkliste";
   $("want-add").hidden = ro;
   if ($("want-search").value !== wantQuery) $("want-search").value = wantQuery;
+  if ($("want-sort").value !== wantSort) $("want-sort").value = wantSort;
   const all = ro ? wantFriendBooks : myLibrary.filter(wantTest());
-  const shown = sortBooks(all.filter((b) => matchesQuery(b, wantQuery)));
+  const shown = sortBooks(all.filter((b) => matchesQuery(b, wantQuery)), wantSort);
   const searching = normalize(wantQuery).trim() !== "";
   $("want-status").textContent = shown.length
     ? searching ? `${shown.length} Treffer` : `${all.length} ${all.length === 1 ? "Buch" : "Bücher"}`
@@ -2121,6 +2123,10 @@ function renderWantPage() {
   renderGrid($("want-grid"), shown, ro, "want");
 }
 $("want-back").onclick = () => showTab(wantFriendView ? "friend" : "home");
+$("want-sort").onchange = () => {
+  wantSort = $("want-sort").value;
+  renderWantPage();
+};
 $("want-search").oninput = () => {
   wantQuery = $("want-search").value;
   renderWantPage();
