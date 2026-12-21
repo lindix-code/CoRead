@@ -3948,6 +3948,10 @@ function renderPagesChart(box = $("home-stats"), lib = myLibrary, yr = null) {
   prev.onclick = () => { setYear(getYear() - 1); redraw(); };
   next.onclick = () => { setYear(getYear() + 1); redraw(); };
   next.disabled = getYear() >= now.getFullYear();
+  // Zurück nur bis zum ersten Jahr mit gelesenen Büchern
+  const years = lib.filter((b) => b.entry && b.entry.status === "read" && b.entry.finishedAt).map((b) => Number(b.entry.finishedAt.slice(0, 4))).filter((y) => y > 1900);
+  const minYear = Math.min(now.getFullYear(), ...years);
+  prev.disabled = getYear() <= minYear;
   const head = el("div", { className: "stats-head" }, el("strong", {}, "Gelesene Seiten"), el("span", { className: "stats-year" }, prev, String(getYear()), next));
   const missingBooks = lib.filter((b) => b.entry && b.entry.status === "read" && b.entry.finishedAt && b.entry.finishedAt.startsWith(String(getYear())) && !pagesOf(b) && needsPages(b));
   const caption = el("p", { className: "meta stats-sub", role: "status" }, `${fmt(total)} Seiten ${isCurrentYear ? "in diesem Jahr" : "im Jahr " + getYear()} · Ø ${fmt(avg)} pro Monat`);
