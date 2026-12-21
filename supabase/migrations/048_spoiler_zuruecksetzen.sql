@@ -1,4 +1,3 @@
--- Einmalig: Spoiler-Haken bei allen Meinungen von Lindi zurücksetzen
+-- Einmalig: Spoiler-Haken bei allen Meinungen (Lindi und Zaza) zurücksetzen
 update public.library_entries
-set opinion_spoiler = false
-where user_id = (select id from public.profiles where display_name = 'Lindi' limit 1);
+set opinion_spoiler = false;
