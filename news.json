@@ -82,5 +82,11 @@
     "at": "2026-12-21T16:39:00Z",
     "for": "zaza",
     "text": "NEU: Seitenzahlen nachladen unter Einstellungen. Sucht und ergänzt die Seitenzahlen nachträglich, die beim Import keine Seitenzahl enthielten."
+  },
+  {
+    "id": "2026-12-21-quadratisch",
+    "at": "2026-12-21",
+    "for": "zaza",
+    "text": "NEU: Kinderbücher sind jetzt auch Quadratisch."
   }
 ]
