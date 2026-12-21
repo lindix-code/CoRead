@@ -1704,8 +1704,19 @@ function editSeriesDialog(name) {
   };
   const cancel = el("button", { className: "btn secondary", type: "button" }, "Abbrechen");
   cancel.onclick = close;
+  const dissolve = el("button", { className: "link-btn", type: "button" }, "Reihe auflösen");
+  dissolve.onclick = async () => {
+    if (!(await askConfirm(`Reihe „${name}“ auflösen? Die Bücher bleiben in deiner Bibliothek, nur die Zuordnung zur Reihe entfällt.`))) return;
+    const { error } = await sb.from("library_entries").update({ series: null, series_total: null, series_prequels: null, series_bonus: null }).eq("user_id", me.id).eq("series", name);
+    if (error) { msg.textContent = "Konnte nicht aufgelöst werden."; return; }
+    close();
+    await reloadMyLibrary();
+    renderLibrary();
+    renderHome();
+    if (typeof renderSeriesPage === "function") renderSeriesPage();
+  };
   dlg.addEventListener("cancel", () => dlg.remove());
-  dlg.append(el("h3", {}, "Reihe bearbeiten"), el("label", { className: "field" }, "Name", nameIn), total.row, pre.row, bon.row, save, msg, cancel);
+  dlg.append(el("h3", {}, "Reihe bearbeiten"), el("label", { className: "field" }, "Name", nameIn), total.row, pre.row, bon.row, save, msg, cancel, dissolve);
   document.body.append(dlg);
   dlg.showModal();
 }
