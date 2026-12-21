@@ -6177,18 +6177,42 @@ $("bell").onclick = async () => {
     for (const e of events) { e.key = "ev:" + e.at + ":" + e.text; if (bellRead(e.key) < 2) rows.push({ ...e, fresh: e.at > me.events_seen_at }); }
     if (events.length) newest = events[0].at;
   }
+  // Übersichtlich halten: ungelesene (neue) Meldungen und die letzten zwei schon gesehenen sofort zeigen,
+  // der Rest steckt hinter „Ältere anzeigen“. „Alle ausblenden“ räumt die Liste auf.
+  const mkRow = (r) => {
+    const b = el("button", { className: "bell-row" + (r.fresh ? " fresh" : ""), type: "button" }, r.text);
+    b.onclick = () => {
+      if (r.action) return r.action();
+      $("bell-dialog").close();
+      if (r.go) showTab(r.go);
+    };
+    return b;
+  };
+  let seenShown = 0;
+  const head = [], older = [];
+  for (const r of rows.filter((x) => !x.hidden)) {
+    if (r.fresh || r.action || r.go === "feed") head.push(r);
+    else if (seenShown++ < 2) head.push(r);
+    else older.push(r);
+  }
+  const olderBox = el("div", { className: "bell-list", hidden: true }, ...older.map(mkRow));
+  const extras = [];
+  if (older.length) {
+    const more = el("button", { className: "btn secondary small", type: "button" }, `Ältere anzeigen (${older.length})`);
+    more.onclick = () => { olderBox.hidden = !olderBox.hidden; more.textContent = olderBox.hidden ? `Ältere anzeigen (${older.length})` : "Ältere ausblenden"; };
+    extras.push(more, olderBox);
+  }
+  const clearable = rows.filter((r) => r.key);
+  if (clearable.length) {
+    const clear = el("button", { className: "btn secondary small", type: "button" }, "Alle ausblenden");
+    clear.onclick = () => {
+      try { const r = bellReads(); for (const x of clearable) r[x.key] = 2; localStorage.setItem(BELL_READS_KEY, JSON.stringify(r)); } catch (e) {}
+      $("bell-list").replaceChildren(el("p", { className: "meta" }, "Aktuell keine Neuigkeiten oder Änderungen."));
+    };
+    extras.push(clear);
+  }
   $("bell-list").replaceChildren(
-    ...(rows.length
-      ? rows.filter((r) => !r.hidden).map((r) => {
-          const b = el("button", { className: "bell-row" + (r.fresh ? " fresh" : ""), type: "button" }, r.text);
-          b.onclick = () => {
-            if (r.action) return r.action();
-            $("bell-dialog").close();
-            if (r.go) showTab(r.go);
-          };
-          return b;
-        })
-      : [el("p", { className: "meta" }, "Aktuell keine Neuigkeiten oder Änderungen.")])
+    ...(rows.length ? [...head.map(mkRow), ...extras] : [el("p", { className: "meta" }, "Aktuell keine Neuigkeiten oder Änderungen.")])
   );
   $("bell-dialog").showModal();
   bumpBellReads(rows.filter((r) => r.key).map((r) => r.key));
