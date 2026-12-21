@@ -76,5 +76,11 @@
     "at": "2026-12-21T16:21:00Z",
     "for": "zaza",
     "text": "Bugfix: Bitte das fehlerhafte Aladdin Buch einmal löschen und neu eispielen. Danach sollte es funktionieren"
+  },
+  {
+    "id": "2026-12-21-seitenzahlen",
+    "at": "2026-12-21T16:39:00Z",
+    "for": "zaza",
+    "text": "NEU: Seitenzahlen nachladen unter Einstellungen. Sucht und ergänzt die Seitenzahlen nachträglich, die beim Import keine Seitenzahl enthielten."
   }
 ]
