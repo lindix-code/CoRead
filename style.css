@@ -1618,3 +1618,12 @@ input.slider:focus, input.slider:focus-visible { outline: none; }
 .rec-toast { position: fixed; left: 12px; right: 12px; bottom: calc(86px + env(safe-area-inset-bottom)); z-index: 60; display: flex; align-items: center; gap: 14px; background: var(--primary); color: #fff; border-radius: 12px; padding: 10px 14px; font-size: 0.9rem; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25); }
 .rec-toast .link-btn { color: var(--accent); }
 .rec-body { padding-right: 20px; }
+
+/* Empfehlungen kompakter: Karte so hoch wie das Cover, Button auf Coverhöhe */
+.rec { align-items: flex-start; }
+.rec-cover { flex: 0 0 84px; }
+.rec-body { align-self: stretch; max-height: 126px; overflow: hidden; gap: 2px; }
+.rec-body .title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.25; font-size: 0.92rem; }
+.rec-reason { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; margin-top: 0; font-size: 0.78rem; }
+.rec-actions { padding-top: 4px; }
+.rec-actions .btn.small { padding: 5px 12px; }

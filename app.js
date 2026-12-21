@@ -7319,7 +7319,7 @@ async function buildRecs() {
     const found = await Promise.all(picks.map(([g]) => subjectBooksForRecs(g, Math.floor(Math.random() * 4) * 20).then((list) => ({ g, list }))));
     for (const [i, r] of found.entries()) {
       const info = picks[i][1];
-      const why = info.top >= info.n ? `Neue Autorin oder neuer Autor im Genre „${r.g}“, das du top bewertet hast.` : `Neue Autorin oder neuer Autor im Genre „${r.g}“, das du oft liest.`;
+      const why = info.top >= info.n ? `Weil du „${r.g}“ top bewertet hast.` : `Weil du „${r.g}“ gerne liest.`;
       const fresh = shuffled(r.list).filter((b) => (b.authors || []).length && !(b.authors || []).some((a) => knownAuthors.has(prefKey(a))));
       const got = take(fresh, 3, why, "discover:" + r.g);
       groups.discover.push(...got);
