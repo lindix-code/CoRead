@@ -3959,10 +3959,14 @@ function renderPagesChart(box = $("home-stats"), lib = myLibrary, yr = null) {
 
 // Gelesene Bücher pro Jahr (ab 2021)
 function booksPerYearChart(lib) {
-  const first = 2021, last = Math.max(new Date().getFullYear(), first);
+  const last = Math.max(new Date().getFullYear(), 2021);
+  const countIn = (y) => lib.filter((b) => b.entry && b.entry.status === "read" && b.entry.finishedAt && b.entry.finishedAt.startsWith(String(y))).length;
+  // Start im ersten Jahr mit gelesenen Büchern (frühestens 2021), leere Anfangsjahre entfallen
+  let first = 2021;
+  while (first < last && !countIn(first)) first++;
   const years = [];
   for (let y = first; y <= last; y++) years.push(y);
-  const counts = years.map((y) => lib.filter((b) => b.entry && b.entry.status === "read" && b.entry.finishedAt && b.entry.finishedAt.startsWith(String(y))).length);
+  const counts = years.map(countIn);
   const top = Math.max(1, ...counts);
   const bars = el("div", { className: "stats-bars yearbars" },
     ...counts.map((n, i) => {
