@@ -889,8 +889,29 @@ async function coverChoices(book) {
   return good.slice(0, 16);
 }
 
+// Gemerktes, geprüftes Cover je Buch: spart beim nächsten Mal alle Umwege und Prüfungen
+const COVER_OK_KEY = "coread-cover-ok-v1";
+function coverOkGet(book) {
+  try {
+    const hit = (JSON.parse(localStorage.getItem(COVER_OK_KEY)) || {})[book.id];
+    if (hit && hit.u && hit.c === (book.cover || "")) return hit.u;
+  } catch (e) {}
+  return null;
+}
+function coverOkSet(book, url) {
+  if (!book.id || !url) return;
+  try {
+    const all = JSON.parse(localStorage.getItem(COVER_OK_KEY)) || {};
+    if (all[book.id] && all[book.id].u === url && all[book.id].c === (book.cover || "")) return;
+    all[book.id] = { u: url, c: book.cover || "" };
+    localStorage.setItem(COVER_OK_KEY, JSON.stringify(all));
+  } catch (e) {}
+}
+
 function coverElement(book) {
   const list = coverCandidates(book);
+  const okUrl = coverOkGet(book);
+  if (okUrl) { const i = list.indexOf(okUrl); if (i >= 0) list.splice(i, 1); list.unshift(okUrl); }
   if (!list.length && !((book.authors || []).length && book.title)) return el("div", { className: "cover-placeholder" }, "Kein Cover");
   const img = el("img", { alt: "Cover: " + book.title, loading: "lazy", decoding: "async" });
   let next = 0;
@@ -926,8 +947,8 @@ function coverElement(book) {
   img.onload = async () => {
     const src = img.currentSrc || img.src;
     if (forceShow) return;
-    const trusted = !!(book.entry && book.entry.customCover && src === book.entry.customCover);
-    const bad = await looksBlank(src, trusted, book.id);
+    const trusted = !!(book.entry && book.entry.customCover && src === book.entry.customCover) || (okUrl && src === okUrl);
+    const bad = trusted ? false : await looksBlank(src, trusted, book.id);
     if (bad) {
       if (bad === "soft" && !softUrl) softUrl = src; // unsicher: nur zeigen, wenn sonst nichts gefunden wird
       return advance();
@@ -947,8 +968,9 @@ function coverElement(book) {
         const sz = await imgSize(u);
         if (sz && sz.w > best.w * 1.3 && !(await looksBlank(u, false, book.id))) best = { w: sz.w, url: u };
       }
-      if (best.url && img.isConnected !== false) img.src = best.url;
+      if (best.url && img.isConnected !== false) { img.src = best.url; return; }
     }
+    coverOkSet(book, src);
   };
   advance();
   return img;
