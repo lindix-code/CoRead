@@ -6063,6 +6063,7 @@ function setBell(count) {
 }
 
 let bellPosts = 0;
+let bellPostRows = [];
 let bellEvents = 0;
 
 async function countEvents(table, extra) {
@@ -6081,12 +6082,22 @@ async function refreshBell() {
   }
   bell.hidden = false;
   await Promise.all([checkUpdate(), checkNews()]);
-  const { count, error } = await sb
-    .from("posts")
-    .select("id", { count: "exact", head: true })
-    .neq("user_id", me.id)
-    .gt("created_at", me.feed_seen_at);
-  if (!error) bellPosts = count || 0;
+  // Neue Beiträge der anderen Person seit dem letzten Besuch der Pinnwand (einzeln, mit Titel)
+  try {
+    const { data: np, error: npErr } = await sb
+      .from("posts")
+      .select("id, title, created_at, auto, books(title)")
+      .neq("user_id", me.id)
+      .gt("created_at", me.feed_seen_at)
+      .order("created_at", { ascending: false })
+      .limit(20);
+    if (npErr) throw npErr;
+    bellPostRows = np || [];
+    // Rote Zahl: nur Beiträge, die noch nie im Glöckchen gezeigt wurden
+    bellPosts = bellPostRows.filter((r) => bellRead("post:" + r.id) < 1).length;
+  } catch (e) {
+    console.warn("Pinnwand-Meldungen konnten nicht geladen werden", e);
+  }
   // Neue Lieblingsbücher und abgehakte Klassiker der anderen Person (ab Migration 016)
   bellEvents = 0;
   if (friend && me.events_seen_at) {
@@ -6115,6 +6126,7 @@ async function markFeedSeen(newestIso) {
   if (!me || !me.feed_seen_at || !newestIso || newestIso <= me.feed_seen_at) return;
   me.feed_seen_at = newestIso;
   bellPosts = 0;
+  bellPostRows = [];
   setBell(bellEvents);
   await sb.from("profiles").update({ feed_seen_at: newestIso }).eq("id", me.id);
 }
@@ -6130,8 +6142,15 @@ $("bell").onclick = async () => {
   const repoShown = visibleRepoNews();
   const unreadIds = new Set(repoUnread.map((n) => n.id));
   for (const n of repoShown) rows.push({ text: n.text, go: null, fresh: unreadIds.has(n.id), key: "news:" + n.id });
-  if (bellPosts > 0) {
-    rows.push({ text: `${nick} hat ${bellPosts === 1 ? "einen neuen Beitrag" : bellPosts + " neue Beiträge"} auf der Pinnwand gepostet.`, go: "feed", fresh: true });
+  // Pinnwand: jeder neue Beitrag einzeln, bis zweimal gelesen oder die Pinnwand geöffnet wurde
+  const postShown = bellPostRows.filter((r) => bellRead("post:" + r.id) < 2);
+  postShown.slice(0, 3).forEach((r) => {
+    const what = r.auto ? (r.books && r.books.title ? `„${r.books.title}“` : "ein Buch") : r.title ? `„${r.title}“` : r.books && r.books.title ? `„${r.books.title}“` : "etwas Neues";
+    rows.push({ text: `${nick} hat auf der Pinnwand gepostet: ${what}`, go: "feed", fresh: bellRead("post:" + r.id) < 1, key: "post:" + r.id });
+  });
+  if (postShown.length > 3) {
+    rows.push({ text: `… und ${postShown.length - 3} weitere neue Beiträge auf der Pinnwand`, go: "feed", fresh: true });
+    for (const r of postShown.slice(3)) rows.push({ hidden: true, key: "post:" + r.id });
   }
   let newest = null;
   const events = [];
@@ -6160,7 +6179,7 @@ $("bell").onclick = async () => {
   }
   $("bell-list").replaceChildren(
     ...(rows.length
-      ? rows.map((r) => {
+      ? rows.filter((r) => !r.hidden).map((r) => {
           const b = el("button", { className: "bell-row" + (r.fresh ? " fresh" : ""), type: "button" }, r.text);
           b.onclick = () => {
             if (r.action) return r.action();
@@ -6179,6 +6198,7 @@ $("bell").onclick = async () => {
     bellEvents = 0;
     await sb.from("profiles").update({ events_seen_at: newest }).eq("id", me.id);
   }
+  bellPosts = 0;
   setBell(bellPosts + bellEvents);
 };
 $("bell-close").onclick = () => $("bell-dialog").close();
