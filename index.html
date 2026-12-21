@@ -262,6 +262,15 @@
         </details>
 
         <details class="settings-item">
+          <summary><span class="sum-left"><svg class="sum-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14M5 9h14M5 14h9M5 19h6"/></svg>Seitenzahlen nachladen</span></summary>
+          <div class="settings-body">
+            <p class="meta">Sucht für alle deine Bücher ohne Seitenzahl die Seiten über die ISBN und trägt sie ein. Die Zahlen sind dann auch bei der anderen Person sichtbar und fließen in die Statistik ein. Eigene Eingaben bleiben unverändert.</p>
+            <button id="pages-fill" class="btn" type="button">Jetzt nachladen</button>
+            <p id="pages-fill-status" class="meta" role="status"></p>
+          </div>
+        </details>
+
+        <details class="settings-item">
           <summary><span class="sum-left"><svg class="sum-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1"/></svg>Genres verwalten</span></summary>
           <div class="settings-body">
             <p class="meta">Genres umbenennen, zusammenlegen (gleichen Namen eingeben) oder löschen.</p>
@@ -561,7 +570,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=244"></script>
+  <script src="app.js?v=245"></script>
   <script src="import.js?v=3"></script>
 </body>
 </html>

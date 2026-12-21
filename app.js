@@ -6224,6 +6224,32 @@ function applyKidsSetting() {
   $("kids-toggle").checked = on;
   if (!on && !$("view-kids").hidden) showTab("home");
 }
+// Einstellungen: fehlende Seitenzahlen für alle eigenen Bücher nachschlagen und in der Datenbank eintragen
+$("pages-fill").onclick = async () => {
+  const btn = $("pages-fill"), status = $("pages-fill-status");
+  const todo = myLibrary.filter((b) => !b.pages && b.isbn);
+  const noIsbn = myLibrary.filter((b) => !b.pages && !b.isbn).length;
+  if (!todo.length) { status.textContent = noIsbn ? `Alle Bücher mit ISBN haben schon eine Seitenzahl. ${noIsbn} Bücher haben keine ISBN.` : "Alle Bücher haben schon eine Seitenzahl."; return; }
+  btn.disabled = true;
+  let done = 0, found = 0, failed = 0, next = 0;
+  const worker = async () => {
+    while (next < todo.length) {
+      const b = todo[next++];
+      const n = await lookupPages(b);
+      if (n) {
+        const { error } = await sb.from("library_entries").update({ pages_total: n }).eq("user_id", me.id).eq("book_id", b.id);
+        if (error) failed++; else found++;
+      }
+      done++;
+      status.textContent = `Suche läuft … ${done} von ${todo.length}`;
+    }
+  };
+  try { await Promise.all([worker(), worker(), worker()]); } catch (err) { status.textContent = err.message; }
+  try { await reloadMyLibrary(); } catch (err) {}
+  btn.disabled = false;
+  status.textContent = `Fertig: ${found} von ${todo.length} Büchern haben jetzt eine Seitenzahl.${failed ? ` ${failed} konnten nicht gespeichert werden.` : ""}${todo.length - found - failed ? ` ${todo.length - found - failed} wurden nirgends gefunden (Seitenzahl von Hand eintragen).` : ""}${noIsbn ? ` ${noIsbn} Bücher haben keine ISBN.` : ""}`;
+};
+
 $("kids-toggle").onchange = async () => {
   const on = $("kids-toggle").checked;
   if (me) {
