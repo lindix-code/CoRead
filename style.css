@@ -1580,3 +1580,9 @@ input.slider:focus, input.slider:focus-visible { outline: none; }
 /* Startseite: gleiche Außenabstände für alle Blöcke */
 #home-hero { margin: 12px 0 16px; }
 #home-recs { margin: 16px 0; }
+
+/* Freundin liest gerade kein Buch */
+.hero-none-ph { width: 100%; aspect-ratio: 2 / 3; border: 2px dashed var(--muted); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 1.6rem; opacity: 0.6; box-sizing: border-box; }
+.hero.compact.hero-none .hero-cover { align-items: flex-start; }
+.hero-none-title { font-size: 1.15rem; font-weight: 700; margin: 4px 0 2px; }
+.hero-none-sub { margin: 0; }

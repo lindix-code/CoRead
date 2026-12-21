@@ -7283,7 +7283,7 @@ async function renderProfile() {
 // Karte "liest gerade" für die Freundin: wie auf der Startseite, nur zum Ansehen
 function friendHeroCard(book, nick) {
   const info = progressInfo(book);
-  const compact = heroCompact;
+  const compact = true; // beim anderen immer die kompakte Karte
   const fill = el("div", { className: "bar-fill" });
   fill.style.width = info.pct + "%";
   const bar = el("div", { className: "bar" }, fill);
@@ -7326,7 +7326,14 @@ async function renderFriendShelves() {
     .map((x) => x.b);
   const hero = $("friend-hero");
   if (!reading.length) {
-    hero.replaceChildren(el("div", { className: "hero empty" }, el("p", {}, `${nick} liest gerade kein Buch.`)));
+    hero.replaceChildren(
+      el(
+        "div",
+        { className: "hero compact hero-none" },
+        el("div", { className: "hero-cover" }, el("div", { className: "hero-none-ph" }, "📖")),
+        el("div", { className: "hero-info" }, el("div", { className: "hero-label" }, `${nick} liest gerade`), el("div", { className: "hero-none-title" }, "Gerade kein Buch"), el("p", { className: "meta hero-none-sub" }, `Sobald ${nick} ein Buch anfängt, siehst du es hier.`))
+      )
+    );
   } else {
     const track = el("div", { className: "carousel" }, ...reading.map((b) => el("div", { className: "slide" }, friendHeroCard(b, nick))));
     const dots = reading.map((b, i) => {
