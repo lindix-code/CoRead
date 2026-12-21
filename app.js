@@ -3980,7 +3980,17 @@ function renderPagesChart(box = $("home-stats"), lib = myLibrary, yr = null) {
   });
   const plot = el("div", { className: "stats-plot" }, ...grid, bars);
   const labels = el("div", { className: "stats-months" }, ...MONTH_SHORT.map((m) => el("span", {}, m)));
-  box.replaceChildren(head, caption, plot, labels, missingBox, booksPerYearChart(lib));
+  // Chips: Seitenzahl (Monate) oder Bücher (pro Jahr)
+  let tab = "pages";
+  try { tab = localStorage.getItem("coread-stats-tab") === "books" ? "books" : "pages"; } catch (e) {}
+  const chipBtn = (key, label) => {
+    const b = el("button", { className: "btn" + (tab === key ? "" : " secondary"), type: "button" }, label);
+    b.onclick = () => { try { localStorage.setItem("coread-stats-tab", key); } catch (e) {} redraw(); };
+    return b;
+  };
+  const chips = el("div", { className: "actions subtabs stats-chips" }, chipBtn("books", "Bücher"), chipBtn("pages", "Seitenzahl"));
+  if (tab === "books") box.replaceChildren(chips, booksPerYearChart(lib));
+  else box.replaceChildren(chips, head, caption, plot, labels, missingBox);
 }
 
 // Gelesene Bücher pro Jahr (ab 2021)
@@ -4004,7 +4014,7 @@ function booksPerYearChart(lib) {
     })
   );
   const labels = el("div", { className: "stats-months" }, ...years.map((y) => el("span", {}, String(y))));
-  return el("div", { className: "stats-years" }, el("div", { className: "stats-head" }, el("strong", {}, "Bücher pro Jahr")), el("div", { className: "stats-plot year-plot" }, bars), labels);
+  return el("div", { className: "stats-years" }, el("div", { className: "stats-head" }, el("strong", {}, "Gelesene Bücher pro Jahr")), el("div", { className: "stats-plot year-plot" }, bars), labels);
 }
 
 function renderYearTile() {
