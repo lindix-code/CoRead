@@ -64,5 +64,17 @@
     "at": "2026-12-20T22:05:00Z",
     "for": "zaza",
     "text": "Neu: Zitate in den Notizen hinterlegen und highlighten."
+  },
+  {
+    "id": "2026-12-21-bugfix-cover",
+    "at": "2026-12-21T16:20:00Z",
+    "for": "zaza",
+    "text": "Bugfix: Die Cover suche müsste jetzt wieder funktionieren ohne zu springen."
+  },
+  {
+    "id": "2026-12-21-bugfix-aladdin",
+    "at": "2026-12-21T16:21:00Z",
+    "for": "zaza",
+    "text": "Bugfix: Bitte das fehlerhafte Aladdin Buch einmal löschen und neu eispielen. Danach sollte es funktionieren"
   }
 ]
