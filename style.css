@@ -1605,3 +1605,9 @@ input.slider:focus, input.slider:focus-visible { outline: none; }
 .stats-chips { margin: 0 0 12px; }
 .stats-chips .btn { flex: 1; font-size: 0.9rem; padding: 8px 6px; }
 .stats-years { margin-top: 0; }
+
+/* Kommentare: Stift und Mülleimer klein rechts in der Kopfzeile */
+.comment-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mini-icons { display: inline-flex; gap: 2px; }
+.mini-icon { border: 0; background: none; padding: 4px; color: var(--muted); line-height: 0; cursor: pointer; }
+.mini-icon:disabled { opacity: 0.4; }

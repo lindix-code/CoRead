@@ -4760,6 +4760,25 @@ function editCommentInline(bodyEl, c, table, max, done) {
   ta.focus();
 }
 
+// Kleine Icons (Stift, Mülleimer) rechts in der Kopfzeile eines eigenen Kommentars
+const MINI_PEN = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17z"/><path d="M14 7l3 3"/></svg>';
+const MINI_TRASH = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12"/><path d="M9 7V4h6v3"/></svg>';
+function commentHead(text, own, onEdit, onDelete) {
+  const head = el("div", { className: "comment-head" }, el("span", { className: "meta" }, text));
+  if (own) {
+    const edit = el("button", { className: "mini-icon", type: "button", title: "Bearbeiten" });
+    edit.innerHTML = MINI_PEN;
+    edit.setAttribute("aria-label", "Kommentar bearbeiten");
+    edit.onclick = () => onEdit(edit);
+    const del = el("button", { className: "mini-icon", type: "button", title: "Löschen" });
+    del.innerHTML = MINI_TRASH;
+    del.setAttribute("aria-label", "Kommentar löschen");
+    del.onclick = onDelete;
+    head.append(el("span", { className: "mini-icons" }, edit, del));
+  }
+  return head;
+}
+
 const openPostComments = new Set();
 function postCommentsBlock(post, list, lead) {
   const wrap = el("div", { className: "pc" });
@@ -4770,19 +4789,13 @@ function postCommentsBlock(post, list, lead) {
     const own = c.user_id === me.id;
     const nm = own ? "Du" : (c.profiles && c.profiles.display_name) || friendNick || "Freundin";
     const pcBody = el("div", { className: "pc-body" }, c.body);
-    const item = el("div", { className: "pc-item" }, el("div", { className: "meta" }, `${nm} · ${formatDateTime(c.created_at)}`), pcBody);
-    if (own) {
-      const edit = el("button", { className: "link-btn", type: "button" }, "Bearbeiten");
-      edit.onclick = () => { edit.remove(); editCommentInline(pcBody, c, "post_comments", 1000, () => loadFeed()); };
-      item.append(edit, " ");
-      const del = el("button", { className: "link-btn", type: "button" }, "Löschen");
-      del.onclick = async () => {
+    const item = el("div", { className: "pc-item" }, commentHead(`${nm} · ${formatDateTime(c.created_at)}`, own,
+      (editBtn) => { editBtn.disabled = true; editCommentInline(pcBody, c, "post_comments", 1000, () => loadFeed()); },
+      async () => {
         if (!(await askConfirm("Kommentar löschen?"))) return;
         await sb.from("post_comments").delete().eq("id", c.id);
         loadFeed();
-      };
-      item.append(del);
-    }
+      }), pcBody);
     panel.append(item);
   }
   const input = el("input", { type: "text", maxLength: 1000, placeholder: "Kommentar schreiben …", autocomplete: "off" });
@@ -5463,19 +5476,13 @@ async function renderBuddyThread() {
       const own = c.user_id === me.id;
       const item = el("div", { className: "buddy-comment" + (own ? " own" : "") });
       const bBody = el("div", { className: "buddy-body" }, c.body);
-      item.append(el("div", { className: "meta" }, `${own ? "Du" : nick} · ${new Date(c.created_at).toLocaleDateString("de-DE")}${!own && c.created_at > seen ? " · neu" : ""}`), bBody);
-      if (own) {
-        const edit = el("button", { className: "link-btn", type: "button" }, "Bearbeiten");
-        edit.onclick = () => { edit.remove(); editCommentInline(bBody, c, "buddy_comments", 1000, () => renderBuddyThread()); };
-        item.append(edit, " ");
-        const del = el("button", { className: "link-btn", type: "button" }, "Löschen");
-        del.onclick = async () => {
+      item.append(commentHead(`${own ? "Du" : nick} · ${new Date(c.created_at).toLocaleDateString("de-DE")}${!own && c.created_at > seen ? " · neu" : ""}`, own,
+        (editBtn) => { editBtn.disabled = true; editCommentInline(bBody, c, "buddy_comments", 1000, () => renderBuddyThread()); },
+        async () => {
           if (!(await askConfirm("Kommentar löschen?"))) return;
           await sb.from("buddy_comments").delete().eq("id", c.id);
           renderBuddyThread();
-        };
-        item.append(del);
-      }
+        }), bBody);
       card.append(item);
     }
     if (lockedN) {
