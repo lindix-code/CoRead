@@ -1567,3 +1567,11 @@ input.slider::after { content: ""; position: absolute; top: 3px; left: 3px; widt
 input.slider:checked { background: var(--accent, #8b789f); }
 input.slider:checked::after { transform: translateX(20px); }
 input.slider:focus, input.slider:focus-visible { outline: none; }
+
+/* Startseite anordnen */
+.home-off { display: none !important; }
+.home-arrange { display: block; margin: 22px auto 8px; color: var(--muted); }
+.home-arrange-list { margin: 10px 0 14px; }
+.home-arrange-row { display: flex; align-items: center; gap: 12px; padding: 10px 6px; border-bottom: 1px solid var(--line); background: var(--surface, transparent); }
+.home-arrange-row > span { flex: 1; font-size: 0.95rem; }
+.home-arrange-row.dragging { position: relative; z-index: 3; background: var(--card, #fff); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); border-radius: 10px; }

@@ -4155,7 +4155,108 @@ function renderDeals() {
   box.hidden = false;
 }
 
+// ---------- Startseite anordnen ----------
+const HOME_BLOCKS = [
+  ["hero", "home-hero", "Ich lese gerade"],
+  ["tiles", "home-tiles", "Zahlen-Kacheln"],
+  ["duo", "home-duo", "Statistik und Buddy Read"],
+  ["want", "home-genres", "Merkliste"],
+  ["series", "home-series", "Reihen"],
+  ["recs", "home-recs", "Empfehlungen"],
+];
+const HOME_LAYOUT_KEY = "coread-home-layout";
+function homeLayout() {
+  let l = me && me.home_layout;
+  if (!l) { try { l = JSON.parse(localStorage.getItem(HOME_LAYOUT_KEY)); } catch (e) {} }
+  const ids = HOME_BLOCKS.map((b) => b[0]);
+  const order = [...new Set([...(l && Array.isArray(l.order) ? l.order : []).filter((k) => ids.includes(k)), ...ids])];
+  const hidden = (l && Array.isArray(l.hidden) ? l.hidden : []).filter((k) => ids.includes(k));
+  return { order, hidden };
+}
+function applyHomeLayout() {
+  const view = $("view-home");
+  if (!view) return;
+  const { order, hidden } = homeLayout();
+  let anchor = $("home-hero").previousElementSibling; // Hinweis-Banner bleibt immer oben
+  for (const key of order) {
+    const node = $(HOME_BLOCKS.find((b) => b[0] === key)[1]);
+    if (!node) continue;
+    if (anchor) anchor.after(node); else view.prepend(node);
+    anchor = node;
+    node.classList.toggle("home-off", hidden.includes(key));
+  }
+}
+async function saveHomeLayout(layout) {
+  try { localStorage.setItem(HOME_LAYOUT_KEY, JSON.stringify(layout)); } catch (e) {}
+  if (me) {
+    me.home_layout = layout;
+    const { error } = await sb.from("profiles").update({ home_layout: layout }).eq("id", me.id);
+    if (error) delete me.home_layout; // Migration 049 fehlt noch: gilt nur auf diesem Gerät
+  }
+}
+function openHomeArrange() {
+  const dlg = el("dialog", { className: "sheet series-pick home-arrange-dlg" });
+  const { order, hidden } = homeLayout();
+  const list = el("div", { className: "home-arrange-list" });
+  const rowOf = (key) => {
+    const label = HOME_BLOCKS.find((b) => b[0] === key)[2];
+    const grip = el("button", { className: "series-grip", type: "button", title: "Gedrückt halten und ziehen" }, "⋮⋮");
+    grip.setAttribute("aria-label", `${label} verschieben`);
+    const sw = el("input", { type: "checkbox", className: "slider", checked: !hidden.includes(key) });
+    sw.setAttribute("aria-label", `${label} anzeigen`);
+    const row = el("div", { className: "home-arrange-row" }, el("span", {}, label), sw, grip);
+    row.dataset.key = key;
+    grip.onpointerdown = (ev) => {
+      ev.preventDefault();
+      const startY = ev.clientY;
+      let y = startY, base = 0;
+      row.classList.add("dragging");
+      const move = (e) => {
+        y = e.clientY;
+        row.style.transform = `translateY(${y - startY - base}px)`;
+        const sibs = [...list.children].filter((r) => r !== row);
+        const target = sibs.find((r) => { const b = r.getBoundingClientRect(); return y < b.top + b.height / 2; });
+        const cur = row.nextElementSibling;
+        if ((target || null) !== cur && (target || null) !== row) {
+          row.style.transform = "";
+          const before = row.getBoundingClientRect().top;
+          list.insertBefore(row, target || null);
+          base += row.getBoundingClientRect().top - before;
+          row.style.transform = `translateY(${y - startY - base}px)`;
+        }
+      };
+      const up = () => {
+        document.removeEventListener("pointermove", move);
+        document.removeEventListener("pointerup", up);
+        document.removeEventListener("pointercancel", up);
+        row.classList.remove("dragging");
+        row.style.transform = "";
+        commit();
+      };
+      document.addEventListener("pointermove", move);
+      document.addEventListener("pointerup", up);
+      document.addEventListener("pointercancel", up);
+    };
+    sw.onchange = commit;
+    return row;
+  };
+  function commit() {
+    const rows = [...list.children];
+    saveHomeLayout({ order: rows.map((r) => r.dataset.key), hidden: rows.filter((r) => !r.querySelector("input").checked).map((r) => r.dataset.key) });
+    applyHomeLayout();
+  }
+  list.append(...order.map(rowOf));
+  const done = el("button", { className: "btn", type: "button" }, "Fertig");
+  done.onclick = () => { dlg.close(); dlg.remove(); };
+  dlg.addEventListener("cancel", () => dlg.remove());
+  dlg.append(el("h3", {}, "Startseite anordnen"), el("p", { className: "meta" }, "Ziehe die Blöcke am Griff in die gewünschte Reihenfolge. Mit dem Regler blendest du einen Block aus."), list, done);
+  document.body.append(dlg);
+  dlg.showModal();
+}
+$("home-arrange").onclick = openHomeArrange;
+
 function renderHome() {
+  applyHomeLayout();
   if (dealsData) renderDeals();
   // Neueste zuerst: nach Beginn-Datum absteigend (ohne Datum = frisch hinzugefügt, ganz vorn); gleiche Werte behalten die Bibliotheks-Reihenfolge
   const reading = myLibrary
