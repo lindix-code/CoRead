@@ -3812,7 +3812,48 @@ const MONTH_SHORT = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"]
 const MONTH_LONG = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 
 // Gelesene Bücher zählen mit allen Seiten in ihrem Abschlussmonat; Bücher unter "Ich lese gerade" mit dem aktuellen Seitenstand im laufenden Monat
-const pagesOf = (b) => b.pages || (b.entry && b.entry.pagesTotal) || 0; // Seitenzahl aus dem Katalog, sonst die selbst eingetragene
+// Seitenzahl: aus dem Katalog, sonst die selbst eingetragene, sonst die nachgeschlagene (siehe ensurePages)
+const PAGES_CACHE_KEY = "coread-pages-v1";
+const pagesCache = (() => { try { return JSON.parse(localStorage.getItem(PAGES_CACHE_KEY)) || {}; } catch (e) { return {}; } })();
+const pagesOf = (b) => b.pages || (b.entry && b.entry.pagesTotal) || (pagesCache[b.id] && pagesCache[b.id].n) || 0;
+const pagesTried = new Set(); // pro Sitzung jedes Buch nur einmal versuchen
+
+// Manche Bücher (z. B. aus dem CSV-Import) haben keine Seitenzahl. Die Statistik schlägt sie dann über die ISBN nach:
+// Nationalbibliothek (lobid), Open Library, zuletzt Google Books. Das Ergebnis wird auf dem Gerät gemerkt.
+async function lookupPages(book) {
+  const isbn = String(book.isbn || "").replace(/[-\s]/g, "");
+  if (!isbn) return 0;
+  const sources = [
+    async () => (await lookupLobid(isbn)).map((r) => r.pages).find(Boolean),
+    async () => (await lookupOlEdition(isbn)).map((r) => r.pages).find(Boolean),
+    async () => (await searchGoogle(isbn, "")).map((r) => r.pages).find(Boolean),
+  ];
+  for (const src of sources) {
+    try { const n = await src(); if (n > 0 && n < 5000) return n; } catch (e) {}
+  }
+  return 0;
+}
+
+async function ensurePages(lib) {
+  const week = 7 * 24 * 3600 * 1000;
+  const todo = lib.filter((b) => b.entry && (b.entry.status === "read" || b.entry.status === "reading") && !pagesOf(b) && b.isbn && !pagesTried.has(b.id)
+    && !(pagesCache[b.id] && pagesCache[b.id].miss && Date.now() - pagesCache[b.id].miss < week)).slice(0, 40);
+  if (!todo.length) return false;
+  todo.forEach((b) => pagesTried.add(b.id));
+  let changed = false;
+  let next = 0;
+  const worker = async () => {
+    while (next < todo.length) {
+      const b = todo[next++];
+      const n = await lookupPages(b);
+      pagesCache[b.id] = n ? { n } : { miss: Date.now() };
+      if (n) changed = true;
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  try { localStorage.setItem(PAGES_CACHE_KEY, JSON.stringify(pagesCache)); } catch (e) {}
+  return changed;
+}
 function pagesPerMonth(year, lib = myLibrary) {
   const months = new Array(12).fill(0);
   for (const b of lib) {
@@ -3836,6 +3877,7 @@ const friendStats = { year: new Date().getFullYear(), lib: [] };
 function renderPagesChart(box = $("home-stats"), lib = myLibrary, yr = null) {
   if (!box) return;
   const redraw = () => renderPagesChart(box, lib, yr);
+  ensurePages(lib).then((changed) => { if (changed) redraw(); });
   const getYear = () => (yr ? yr.year : statsYear);
   const setYear = (v) => { if (yr) yr.year = v; else statsYear = v; };
   const now = new Date();
@@ -3857,7 +3899,8 @@ function renderPagesChart(box = $("home-stats"), lib = myLibrary, yr = null) {
   next.onclick = () => { setYear(getYear() + 1); redraw(); };
   next.disabled = getYear() >= now.getFullYear();
   const head = el("div", { className: "stats-head" }, el("strong", {}, "Gelesene Seiten"), el("span", { className: "stats-year" }, prev, String(getYear()), next));
-  const caption = el("p", { className: "meta stats-sub", role: "status" }, `${fmt(total)} Seiten ${isCurrentYear ? "in diesem Jahr" : "im Jahr " + getYear()} · Ø ${fmt(avg)} pro Monat`);
+  const missing = lib.filter((b) => b.entry && b.entry.status === "read" && b.entry.finishedAt && b.entry.finishedAt.startsWith(String(getYear())) && !pagesOf(b)).length;
+  const caption = el("p", { className: "meta stats-sub", role: "status" }, `${fmt(total)} Seiten ${isCurrentYear ? "in diesem Jahr" : "im Jahr " + getYear()} · Ø ${fmt(avg)} pro Monat${missing ? ` · ${missing} ${missing === 1 ? "Buch" : "Bücher"} ohne Seitenzahl nicht mitgezählt` : ""}`);
 
   const grid = [0, 0.25, 0.5, 0.75, 1].map((f) => {
     const line = el("div", { className: "stats-grid" }, el("span", {}, fmt(Math.round(top * f))));
