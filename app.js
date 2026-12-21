@@ -3840,14 +3840,34 @@ const pagesTried = new Set(); // pro Sitzung jedes Buch nur einmal versuchen
 
 // Manche Bücher (z. B. aus dem CSV-Import) haben keine Seitenzahl. Die Statistik schlägt sie dann über die ISBN nach:
 // Nationalbibliothek (lobid), Open Library, zuletzt Google Books. Das Ergebnis wird auf dem Gerät gemerkt.
+const normTxt = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
 async function lookupPages(book) {
   const isbn = String(book.isbn || "").replace(/[-\s]/g, "");
-  if (!isbn) return 0;
-  const sources = [
-    async () => (await lookupLobid(isbn)).map((r) => r.pages).find(Boolean),
-    async () => (await lookupOlEdition(isbn)).map((r) => r.pages).find(Boolean),
-    async () => (await searchGoogle(isbn, "")).map((r) => r.pages).find(Boolean),
-  ];
+  const sources = [];
+  if (isbn) {
+    sources.push(
+      async () => (await lookupLobid(isbn)).map((r) => r.pages).find(Boolean),
+      async () => (await lookupOlEdition(isbn)).map((r) => r.pages).find(Boolean),
+      async () => (await searchGoogle(isbn, "")).map((r) => r.pages).find(Boolean)
+    );
+  }
+  // Rückfall ohne Treffer über die ISBN: Suche nach Titel und Autor, nur bei eindeutig passendem Titel und Autor
+  const title = normTxt(book.title);
+  const author = normTxt((book.authors || [])[0] || "");
+  const surname = author.split(" ").filter(Boolean).pop() || "";
+  if (title) {
+    const fits = (r) => {
+      const t = normTxt(r.title);
+      const okTitle = t && (t === title || t.startsWith(title + " ") || title.startsWith(t + " "));
+      const okAuthor = !surname || (r.authors || []).some((a) => normTxt(a).includes(surname));
+      return okTitle && okAuthor;
+    };
+    const q = `${book.title} ${(book.authors || [])[0] || ""}`.trim();
+    sources.push(
+      async () => (await searchGoogle(q, "")).filter(fits).map((r) => r.pages).find(Boolean),
+      async () => (await searchOpenLibrary(q, "")).filter(fits).map((r) => r.pages).find(Boolean)
+    );
+  }
   for (const src of sources) {
     try { const n = await src(); if (n > 0 && n < 5000) return n; } catch (e) {}
   }
@@ -3856,7 +3876,7 @@ async function lookupPages(book) {
 
 async function ensurePages(lib) {
   const week = 7 * 24 * 3600 * 1000;
-  const todo = lib.filter((b) => b.entry && (b.entry.status === "read" || b.entry.status === "reading") && !pagesOf(b) && b.isbn && !pagesTried.has(b.id)
+  const todo = lib.filter((b) => b.entry && (b.entry.status === "read" || b.entry.status === "reading") && !pagesOf(b) && (b.isbn || b.title) && !pagesTried.has(b.id)
     && !(pagesCache[b.id] && pagesCache[b.id].miss && Date.now() - pagesCache[b.id].miss < week)).slice(0, 40);
   if (!todo.length) return false;
   todo.forEach((b) => pagesTried.add(b.id));
@@ -6350,11 +6370,27 @@ function applyKidsSetting() {
   if (!on && !$("view-kids").hidden) showTab("home");
 }
 // Einstellungen: fehlende Seitenzahlen für alle eigenen Bücher nachschlagen und in der Datenbank eintragen
+// Liste aller Bücher ohne Seitenzahl (antippen öffnet das Buch zum Eintragen)
+function renderPagesMissing() {
+  const box = $("pages-missing");
+  if (!box) return;
+  const list = myLibrary.filter((b) => !b.pages && !(b.entry && b.entry.pagesTotal));
+  if (!list.length) { box.replaceChildren(el("p", { className: "meta" }, "Alle Bücher haben eine Seitenzahl.")); return; }
+  const rows = list.map((b) => {
+    const r = el("button", { className: "stats-missing-row", type: "button" }, `${b.title}${(b.authors || [])[0] ? " – " + b.authors[0] : ""}`);
+    r.onclick = () => showDetail(b);
+    return r;
+  });
+  const lst = el("div", { className: "stats-missing-list", hidden: true }, ...rows);
+  const btn = el("button", { className: "stats-missing-btn", type: "button" }, `${list.length} ${list.length === 1 ? "Buch" : "Bücher"} ohne Seitenzahl ▾`);
+  btn.onclick = () => { lst.hidden = !lst.hidden; btn.textContent = btn.textContent.replace(/[▾▴]$/, lst.hidden ? "▾" : "▴"); };
+  box.replaceChildren(btn, lst);
+}
+
 $("pages-fill").onclick = async () => {
   const btn = $("pages-fill"), status = $("pages-fill-status");
-  const todo = myLibrary.filter((b) => !b.pages && b.isbn);
-  const noIsbn = myLibrary.filter((b) => !b.pages && !b.isbn).length;
-  if (!todo.length) { status.textContent = noIsbn ? `Alle Bücher mit ISBN haben schon eine Seitenzahl. ${noIsbn} Bücher haben keine ISBN.` : "Alle Bücher haben schon eine Seitenzahl."; return; }
+  const todo = myLibrary.filter((b) => !b.pages && (b.isbn || b.title));
+  if (!todo.length) { status.textContent = "Alle Bücher haben schon eine Seitenzahl."; renderPagesMissing(); return; }
   btn.disabled = true;
   let done = 0, found = 0, failed = 0, next = 0;
   const worker = async () => {
@@ -6372,6 +6408,7 @@ $("pages-fill").onclick = async () => {
   try { await Promise.all([worker(), worker(), worker()]); } catch (err) { status.textContent = err.message; }
   try { await reloadMyLibrary(); } catch (err) {}
   btn.disabled = false;
+  renderPagesMissing();
   status.textContent = `Fertig: ${found} von ${todo.length} Büchern haben jetzt eine Seitenzahl.${failed ? ` ${failed} konnten nicht gespeichert werden.` : ""}${todo.length - found - failed ? ` ${todo.length - found - failed} wurden nirgends gefunden (Seitenzahl von Hand eintragen).` : ""}${noIsbn ? ` ${noIsbn} Bücher haben keine ISBN.` : ""}`;
 };
 
@@ -7404,6 +7441,7 @@ async function renderSettings() {
     webLink.hidden = true;
     $("support-status").textContent = "Der Kontakt ist noch nicht eingerichtet.";
   }
+  renderPagesMissing();
   const audioSet = $("set-audio-pages");
   if (audioSet) {
     audioSet.checked = statsAudio();

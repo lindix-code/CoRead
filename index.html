@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>BookClub</title>
-  <link rel="stylesheet" href="style.css?v=253">
+  <link rel="stylesheet" href="style.css?v=254">
   <link id="fav-link" rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=2">
   <link id="touch-link" rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=2">
   <link rel="manifest" href="manifest.webmanifest?v=3">
@@ -273,9 +273,10 @@
           <summary><span class="sum-left"><svg class="sum-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14M5 9h14M5 14h9M5 19h6"/></svg>Daten nachladen</span></summary>
           <div class="settings-body">
             <div class="tool-sec">
-              <p class="meta"><strong>Seitenzahlen:</strong> Sucht für alle deine Bücher ohne Seitenzahl die Seiten über die ISBN und trägt sie ein. Die Zahlen sind dann auch bei der anderen Person sichtbar und fließen in die Statistik ein. Eigene Eingaben bleiben unverändert.</p>
+              <p class="meta"><strong>Seitenzahlen:</strong> Sucht für alle deine Bücher ohne Seitenzahl die Seiten über die ISBN, sonst über Titel und Autor, und trägt sie ein. Die Zahlen sind dann auch bei der anderen Person sichtbar und fließen in die Statistik ein. Eigene Eingaben bleiben unverändert.</p>
               <button id="pages-fill" class="btn" type="button">Seitenzahlen nachladen</button>
               <p id="pages-fill-status" class="meta" role="status"></p>
+            <div id="pages-missing"></div>
             </div>
             <div id="volume-tool"></div>
           </div>
@@ -573,7 +574,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=256"></script>
+  <script src="app.js?v=257"></script>
   <script src="import.js?v=3"></script>
 </body>
 </html>
