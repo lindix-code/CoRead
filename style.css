@@ -735,7 +735,7 @@ header { flex-wrap: wrap; gap: 4px; }
   bottom: calc(-1 * var(--splash-extra));
   z-index: 9999;
   background: var(--primary);
-  transition: opacity 0.45s ease;
+  transition: opacity 0.18s ease;
 }
 /* body hat min-height 100dvh und ist sonst creme: solange das Startbild da ist, auch petrol */
 html:has(#splash:not([hidden])), html:has(#splash:not([hidden])) body { background: var(--primary); }

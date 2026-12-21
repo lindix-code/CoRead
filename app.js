@@ -7708,13 +7708,13 @@ function hideSplash() {
   splash.dataset.leaving = "1";
   splash.dataset.shown = "1";
   document.body.classList.remove("auth-mode", "auth-up", "auth-instant");
-  const wait = Math.max(0, 1300 - performance.now());
+  const wait = Math.max(0, 500 - performance.now());
   setTimeout(() => {
     splash.classList.add("leave");
     setTimeout(() => {
       splash.hidden = true;
       delete splash.dataset.leaving;
-    }, 500);
+    }, 220);
   }, wait);
 }
 
