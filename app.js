@@ -177,19 +177,50 @@ async function lookupOlEdition(isbn) {
   }];
 }
 
+// lobid.org (Katalog der Deutschen Nationalbibliothek und der Bibliotheken): sehr zuverlässig für deutsche Bücher,
+// auch Kinderbücher. Dort steht pro ISBN der Titel, wie er wirklich auf dem Buch steht.
+async function lookupLobid(isbn) {
+  const res = await fetch(`https://lobid.org/resources/search?${new URLSearchParams({ q: "isbn:" + isbn, format: "json", size: "3" })}`);
+  if (!res.ok) throw new Error(`lobid Fehler ${res.status}`);
+  const data = await res.json();
+  const flip = (name) => (String(name).includes(",") ? String(name).split(",").slice(1).join(",").trim() + " " + String(name).split(",")[0].trim() : String(name)).trim();
+  return (data.member || []).filter((r) => r.title).slice(0, 2).map((r) => {
+    const contribs = (r.contribution || []).filter((c) => c.agent && c.agent.label);
+    const authorsOnly = contribs.filter((c) => (c.role || []).some((x) => /aut|cre/i.test(x.id || "")));
+    const pub = (r.publication || [])[0] || {};
+    const pages = parseInt(String((r.extent || [])[0] || "").match(/\d+/), 10);
+    const lang = String(((r.language || [])[0] || {}).id || "").slice(-3);
+    return {
+      id: "lobid:" + isbn,
+      title: r.title,
+      subtitle: (r.otherTitleInformation || [])[0] || "",
+      authors: (authorsOnly.length ? authorsOnly : contribs).slice(0, 3).map((c) => flip(c.agent.label)),
+      publisher: (pub.publishedBy || [])[0] || "",
+      publishedDate: String(pub.startDate || ""),
+      pages: Number.isFinite(pages) ? pages : null,
+      language: lang === "ger" ? "de" : lang === "eng" ? "en" : "",
+      categories: [],
+      description: "",
+      isbn,
+      cover: null,
+    };
+  });
+}
+
 // Gescannte oder eingetippte ISBN: ohne Sprachfilter suchen (die ISBN ist eindeutig). Google Books hat manchmal falsche
 // Titel oder ISBNs an Büchern (dann kommt ein ganz anderer Titel), deshalb wird zusätzlich Open Library gefragt (genaue
 // Ausgabe und Suche). Passen die Titel nicht zusammen, kommen beide Treffer zur Auswahl.
 async function searchIsbn(input) {
   const isbn = input.replace(/[-\s]/g, "");
-  const [g, o, ed] = await Promise.allSettled([searchGoogle(isbn, ""), searchOpenLibrary(isbn, ""), lookupOlEdition(isbn)]);
-  if (g.status === "rejected" && o.status === "rejected" && ed.status === "rejected") {
+  const [g, o, ed, lb] = await Promise.allSettled([searchGoogle(isbn, ""), searchOpenLibrary(isbn, ""), lookupOlEdition(isbn), lookupLobid(isbn)]);
+  if (g.status === "rejected" && o.status === "rejected" && ed.status === "rejected" && lb.status === "rejected") {
     throw new Error(`Die Suche ist gerade nicht erreichbar (${g.reason.message}; ${o.reason.message}).`);
   }
   const fix = (b) => (b.isbn ? b : { ...b, isbn, cover: b.cover || openLibraryCover(isbn), fallbackCover: openLibraryCover(isbn) });
   const google = g.status === "fulfilled" ? g.value : [];
   // Open Library: gefundene Ausgabe trägt die gesuchte ISBN (die Liste im Datensatz gehört zum ganzen Werk)
   const others = [
+    ...(lb.status === "fulfilled" ? lb.value : []), // Nationalbibliothek zuerst
     ...(ed.status === "fulfilled" ? ed.value : []),
     ...(o.status === "fulfilled" ? o.value.map((b) => ({ ...b, isbn })) : []),
   ].map(fix);
