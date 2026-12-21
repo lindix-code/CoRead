@@ -6145,11 +6145,10 @@ $("bell").onclick = async () => {
   // Pinnwand: jeder neue Beitrag einzeln, bis zweimal gelesen oder die Pinnwand geöffnet wurde
   const postShown = bellPostRows.filter((r) => bellRead("post:" + r.id) < 2);
   postShown.slice(0, 3).forEach((r) => {
-    const what = r.auto ? (r.books && r.books.title ? `„${r.books.title}“` : "ein Buch") : r.title ? `„${r.title}“` : r.books && r.books.title ? `„${r.books.title}“` : "etwas Neues";
-    rows.push({ text: `${nick} hat auf der Pinnwand gepostet: ${what}`, go: "feed", fresh: bellRead("post:" + r.id) < 1, key: "post:" + r.id });
+    rows.push({ text: `Neuer Beitrag von ${nick} auf der Pinnwand`, go: "feed", fresh: bellRead("post:" + r.id) < 1, key: "post:" + r.id });
   });
   if (postShown.length > 3) {
-    rows.push({ text: `… und ${postShown.length - 3} weitere neue Beiträge auf der Pinnwand`, go: "feed", fresh: true });
+    rows.push({ text: `… und ${postShown.length - 3} weitere neue Beiträge von ${nick}`, go: "feed", fresh: true });
     for (const r of postShown.slice(3)) rows.push({ hidden: true, key: "post:" + r.id });
   }
   let newest = null;
