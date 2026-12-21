@@ -1534,3 +1534,14 @@ dialog.edition-dlg { height: 85vh; height: 85dvh; }
 img.sq { aspect-ratio: 1 / 1 !important; object-fit: contain !important; background: var(--surface2); }
 .comment-edit textarea { width: 100%; box-sizing: border-box; }
 .comment-edit-row { display: flex; gap: 8px; margin-top: 6px; }
+
+/* Bücher pro Jahr */
+.stats-years { margin-top: 18px; }
+.stats-years .stats-plot { margin-left: 0; height: 120px; margin-top: 8px; }
+.yearbars { gap: 8px; }
+.ybar-col { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; }
+.ybar-n { text-align: center; font-size: 0.75rem; color: var(--muted); margin-bottom: 2px; }
+.ybar-col .stats-bar { flex: 0 0 auto; width: 100%; cursor: default; }
+.stats-years .stats-months { margin-left: 0; gap: 8px; }
+.check-row { display: flex; gap: 10px; align-items: center; cursor: pointer; }
+.check-row input { width: auto; flex: none; }

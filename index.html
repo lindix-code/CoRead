@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>BookClub</title>
-  <link rel="stylesheet" href="style.css?v=246">
+  <link rel="stylesheet" href="style.css?v=247">
   <link id="fav-link" rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=2">
   <link id="touch-link" rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=2">
   <link rel="manifest" href="manifest.webmanifest?v=3">
@@ -220,6 +220,14 @@
       <p id="profile-info" class="meta"></p>
 
       <div class="settings">
+        <details class="settings-item">
+          <summary><span class="sum-left"><svg class="sum-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Statistik</span></summary>
+          <div class="settings-body">
+            <label class="check-row"><input id="set-audio-pages" type="checkbox" checked> Hörbücher in die Seitenstatistik einbeziehen</label>
+            <p class="meta">Gilt für die Statistik „Gelesene Seiten“ auf diesem Gerät. Die Bücherzahl pro Jahr zählt immer alle Bücher.</p>
+          </div>
+        </details>
+
         <details class="settings-item">
           <summary><span class="sum-left"><svg class="sum-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Passwort ändern</span></summary>
           <form id="pw-form" class="settings-body">
@@ -570,7 +578,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=249"></script>
+  <script src="app.js?v=250"></script>
   <script src="import.js?v=3"></script>
 </body>
 </html>

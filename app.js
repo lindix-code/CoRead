@@ -3857,8 +3857,12 @@ async function ensurePages(lib) {
   try { localStorage.setItem(PAGES_CACHE_KEY, JSON.stringify(pagesCache)); } catch (e) {}
   return changed;
 }
+const STATS_AUDIO_KEY = "coread-stats-audio";
+const statsAudio = () => { try { return localStorage.getItem(STATS_AUDIO_KEY) !== "0"; } catch (e) { return true; } };
 function pagesPerMonth(year, lib = myLibrary) {
   const months = new Array(12).fill(0);
+  const withAudio = statsAudio();
+  lib = lib.filter((b) => withAudio || !(b.entry && b.entry.audiobook));
   for (const b of lib) {
     const e = b.entry;
     if (e.status === "read" && e.finishedAt && e.finishedAt.startsWith(String(year)) && pagesOf(b)) {
@@ -3933,7 +3937,27 @@ function renderPagesChart(box = $("home-stats"), lib = myLibrary, yr = null) {
   });
   const plot = el("div", { className: "stats-plot" }, ...grid, bars);
   const labels = el("div", { className: "stats-months" }, ...MONTH_SHORT.map((m) => el("span", {}, m)));
-  box.replaceChildren(head, caption, plot, labels, missingBox);
+  box.replaceChildren(head, caption, plot, labels, missingBox, booksPerYearChart(lib));
+}
+
+// Gelesene Bücher pro Jahr (ab 2021)
+function booksPerYearChart(lib) {
+  const first = 2021, last = Math.max(new Date().getFullYear(), first);
+  const years = [];
+  for (let y = first; y <= last; y++) years.push(y);
+  const counts = years.map((y) => lib.filter((b) => b.entry && b.entry.status === "read" && b.entry.finishedAt && b.entry.finishedAt.startsWith(String(y))).length);
+  const top = Math.max(1, ...counts);
+  const bars = el("div", { className: "stats-bars yearbars" },
+    ...counts.map((n, i) => {
+      const col = el("div", { className: "ybar-col" }, el("span", { className: "ybar-n" }, String(n)));
+      const bar = el("div", { className: "stats-bar" + (years[i] === last ? " cur" : "") });
+      bar.style.height = n ? `max(2px, calc((100% - 20px) * ${n / top}))` : "0";
+      col.append(bar);
+      return col;
+    })
+  );
+  const labels = el("div", { className: "stats-months" }, ...years.map((y) => el("span", {}, String(y))));
+  return el("div", { className: "stats-years" }, el("div", { className: "stats-head" }, el("strong", {}, "Bücher pro Jahr")), el("div", { className: "stats-plot year-plot" }, bars), labels);
 }
 
 function renderYearTile() {
@@ -7358,6 +7382,13 @@ async function renderSettings() {
     link.hidden = true;
     webLink.hidden = true;
     $("support-status").textContent = "Der Kontakt ist noch nicht eingerichtet.";
+  }
+  const audioSet = $("set-audio-pages");
+  if (audioSet) {
+    audioSet.checked = statsAudio();
+    audioSet.onchange = () => {
+      try { localStorage.setItem(STATS_AUDIO_KEY, audioSet.checked ? "1" : "0"); } catch (e) {}
+    };
   }
   $("impressum-address").textContent = appInfo.impressum_address || "Die Angaben sind noch nicht eingetragen.";
   $("impressum-note").textContent = appInfo.impressum_note || "";
