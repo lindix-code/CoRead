@@ -1559,3 +1559,11 @@ img.sq { aspect-ratio: 1 / 1 !important; object-fit: contain !important; backgro
 .opinion-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
 .opinion-head .opinion-spoiler { margin-top: 0; font-size: 0.85rem; white-space: nowrap; }
 .opinion-head .opinion-spoiler input { width: 16px; height: 16px; }
+
+/* Einheitliche Schieberegler in den Einstellungen */
+.toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 4px 0 8px; font-size: 0.95rem; cursor: pointer; }
+input.slider { -webkit-appearance: none; appearance: none; flex: none; width: 50px; height: 30px; margin: 0; padding: 0; border: 0; border-radius: 15px; background: var(--line, #d9d3dc); position: relative; cursor: pointer; transition: background 0.2s; }
+input.slider::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); transition: transform 0.2s; }
+input.slider:checked { background: var(--accent, #8b789f); }
+input.slider:checked::after { transform: translateX(20px); }
+input.slider:focus, input.slider:focus-visible { outline: none; }
