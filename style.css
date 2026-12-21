@@ -1586,3 +1586,6 @@ input.slider:focus, input.slider:focus-visible { outline: none; }
 .hero.compact.hero-none .hero-cover { align-items: flex-start; }
 .hero-none-title { font-size: 1.15rem; font-weight: 700; margin: 4px 0 2px; }
 .hero-none-sub { margin: 0; }
+.hero-none-btns { display: flex; gap: 8px; margin-top: auto; padding-top: 10px; }
+.hero-none-btns .btn { flex: 1; padding: 8px 10px; font-size: 0.9rem; }
+.hero-none-ph { font-size: 2rem; font-weight: 300; }

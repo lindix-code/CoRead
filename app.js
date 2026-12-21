@@ -4274,13 +4274,30 @@ function renderHome() {
 
   if (!reading.length) {
     homeBookId = null;
-    const searchBtn = el("button", { className: "btn", type: "button" }, "Buch suchen");
+    const searchBtn = el("button", { className: "btn secondary", type: "button" }, "Suchen");
     searchBtn.onclick = () => {
       showTab("library");
-      $("lib-add").click(); // Buch hinzufügen über das "+"
+      setTimeout(() => $("lib-search").focus(), 50);
+    };
+    const scanBtn = el("button", { className: "btn", type: "button" }, "Scannen");
+    scanBtn.onclick = () => {
+      showTab("library");
+      $("lib-add").click();
+      $("add-sheet-scan").click();
     };
     hero.replaceChildren(
-      el("div", { className: "hero empty" }, el("p", {}, "Du liest gerade kein Buch."), searchBtn)
+      el(
+        "div",
+        { className: "hero compact hero-none" },
+        el("div", { className: "hero-cover" }, el("div", { className: "hero-none-ph" }, "+")),
+        el(
+          "div",
+          { className: "hero-info" },
+          el("div", { className: "hero-none-title" }, "Was liest du gerade?"),
+          el("p", { className: "meta hero-none-sub" }, "Füge es hinzu und deine Statistik startet mit der ersten Seite."),
+          el("div", { className: "hero-none-btns" }, searchBtn, scanBtn)
+        )
+      )
     );
   } else {
     let index = reading.findIndex((b) => b.id === homeBookId);
