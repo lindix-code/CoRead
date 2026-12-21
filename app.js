@@ -154,28 +154,54 @@ async function searchOpenLibrary(input, lang) {
   });
 }
 
+// Open Library kennt zu einer ISBN die genaue Ausgabe (Titel und Autor:in dieser Ausgabe), nicht nur das Werk
+async function lookupOlEdition(isbn) {
+  const res = await fetch(`https://openlibrary.org/api/books?${new URLSearchParams({ bibkeys: "ISBN:" + isbn, format: "json", jscmd: "data" })}`);
+  if (!res.ok) throw new Error(`Open Library Fehler ${res.status}`);
+  const d = (await res.json())["ISBN:" + isbn];
+  if (!d || !d.title) return [];
+  return [{
+    id: "olisbn:" + isbn,
+    title: d.title,
+    subtitle: d.subtitle || "",
+    authors: (d.authors || []).map((a) => a.name).filter(Boolean),
+    publisher: ((d.publishers || [])[0] || {}).name || "",
+    publishedDate: d.publish_date || "",
+    pages: d.number_of_pages || null,
+    language: "",
+    categories: ((d.subjects || []).slice(0, 3)).map((x) => x.name).filter(Boolean),
+    description: "",
+    isbn,
+    cover: openLibraryCover(isbn),
+    fallbackCover: openLibraryCover(isbn),
+  }];
+}
+
 // Gescannte oder eingetippte ISBN: ohne Sprachfilter suchen (die ISBN ist eindeutig). Google Books hat manchmal falsche
-// ISBNs an Büchern (dann kommt ein ganz anderer Titel), deshalb wird zusätzlich Open Library gefragt. Passen die Titel
-// nicht zusammen, kommen beide Treffer zur Auswahl.
+// Titel oder ISBNs an Büchern (dann kommt ein ganz anderer Titel), deshalb wird zusätzlich Open Library gefragt (genaue
+// Ausgabe und Suche). Passen die Titel nicht zusammen, kommen beide Treffer zur Auswahl.
 async function searchIsbn(input) {
   const isbn = input.replace(/[-\s]/g, "");
-  const [g, o] = await Promise.allSettled([searchGoogle(isbn, ""), searchOpenLibrary(isbn, "")]);
-  if (g.status === "rejected" && o.status === "rejected") {
+  const [g, o, ed] = await Promise.allSettled([searchGoogle(isbn, ""), searchOpenLibrary(isbn, ""), lookupOlEdition(isbn)]);
+  if (g.status === "rejected" && o.status === "rejected" && ed.status === "rejected") {
     throw new Error(`Die Suche ist gerade nicht erreichbar (${g.reason.message}; ${o.reason.message}).`);
   }
+  const fix = (b) => (b.isbn ? b : { ...b, isbn, cover: b.cover || openLibraryCover(isbn), fallbackCover: openLibraryCover(isbn) });
   const google = g.status === "fulfilled" ? g.value : [];
   // Open Library: gefundene Ausgabe trägt die gesuchte ISBN (die Liste im Datensatz gehört zum ganzen Werk)
-  const ol = o.status === "fulfilled" ? o.value.map((b) => ({ ...b, isbn, cover: b.cover || openLibraryCover(isbn), fallbackCover: openLibraryCover(isbn) })) : [];
-  const fix = (b) => (b.isbn ? b : { ...b, isbn, cover: b.cover || openLibraryCover(isbn), fallbackCover: openLibraryCover(isbn) });
-  if (!google.length) return ol.map(fix);
-  if (!ol.length) return google.map(fix);
-  // Stimmt ein Open-Library-Treffer mit dem Titel eines Google-Treffers überein, ist alles klar: nur Google zeigen
-  // (englische Originaltitel bei Open Library: dann zählt auch dieselbe Autorin / derselbe Autor)
+  const others = [
+    ...(ed.status === "fulfilled" ? ed.value : []),
+    ...(o.status === "fulfilled" ? o.value.map((b) => ({ ...b, isbn })) : []),
+  ].map(fix);
+  if (!google.length) return others;
+  if (!others.length) return google.map(fix);
+  // Stimmt ein Open-Library-Treffer mit einem Google-Treffer überein (Titel, oder bei englischen Originaltiteln dieselbe
+  // Autorin / derselbe Autor), ist alles klar: nur Google zeigen
   const last = (b) => (b.authors || []).map((n) => normName(String(n).split(/\s+/).pop()));
   const same = (a, b) => nameScore(a.title, b.title) >= 0.6 || last(a).some((n) => n && last(b).includes(n));
-  if (google.some((gb) => ol.some((ob) => same(gb, ob)))) return google.map(fix);
+  if (google.some((gb) => others.some((ob) => same(gb, ob)))) return google.map(fix);
   // Uneinig: Open Library zuerst (dort hängt die ISBN meist an der richtigen Ausgabe), dann Google
-  return [...ol.slice(0, 2), ...google.slice(0, 2)].map(fix);
+  return [...others.slice(0, 2), ...google.slice(0, 2)].map(fix);
 }
 
 // Gewählte Sprache zuerst, sonst alles in der Reihenfolge der Quelle (stabil sortiert)
@@ -2441,12 +2467,20 @@ function showDetail(book, readOnly = false, preset = null) {
       coverMsg.textContent = "Suche Cover …";
       choices.replaceChildren();
       const urls = await coverChoices(book);
+      // Erst alle Bilder im Hintergrund laden und nur die brauchbaren auf einmal einsetzen. Sonst verschwinden beim Wischen
+      // nachgeladene Bilder wieder, die Leiste wird kürzer und springt an den Anfang zurück.
+      const loaded = await Promise.all(urls.map((url) => new Promise((resolve) => {
+        const probe = new Image();
+        probe.onload = () => resolve(probe.naturalWidth >= 60 ? url : null);
+        probe.onerror = () => resolve(null);
+        probe.src = url;
+        setTimeout(() => resolve(null), 8000);
+      })));
+      const usable = loaded.filter(Boolean);
       findBtn.disabled = false;
-      coverMsg.textContent = urls.length ? "Tippe auf das passende Cover." : "Leider nichts gefunden. Du kannst ein eigenes Cover hochladen.";
-      for (const url of urls) {
-        const img = el("img", { src: url, alt: "Cover-Vorschlag", loading: "lazy" });
-        img.onerror = () => img.remove();
-        img.onload = () => { if (img.naturalWidth < 60) img.remove(); };
+      coverMsg.textContent = usable.length ? "Tippe auf das passende Cover." : "Leider nichts gefunden. Du kannst ein eigenes Cover hochladen.";
+      for (const url of usable) {
+        const img = el("img", { src: url, alt: "Cover-Vorschlag", width: 80, height: 120 });
         img.onclick = () => {
           customCover = url;
           book = { ...book, cover: url, originalCover: book.originalCover !== undefined ? book.originalCover : book.cover };
@@ -3747,12 +3781,13 @@ const MONTH_SHORT = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"]
 const MONTH_LONG = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 
 // Gelesene Bücher zählen mit allen Seiten in ihrem Abschlussmonat; Bücher unter "Ich lese gerade" mit dem aktuellen Seitenstand im laufenden Monat
+const pagesOf = (b) => b.pages || (b.entry && b.entry.pagesTotal) || 0; // Seitenzahl aus dem Katalog, sonst die selbst eingetragene
 function pagesPerMonth(year) {
   const months = new Array(12).fill(0);
   for (const b of myLibrary) {
     const e = b.entry;
-    if (e.status === "read" && e.finishedAt && e.finishedAt.startsWith(String(year)) && b.pages) {
-      months[Number(e.finishedAt.slice(5, 7)) - 1] += b.pages;
+    if (e.status === "read" && e.finishedAt && e.finishedAt.startsWith(String(year)) && pagesOf(b)) {
+      months[Number(e.finishedAt.slice(5, 7)) - 1] += pagesOf(b);
     }
   }
   const now = new Date();
@@ -4899,8 +4934,8 @@ function currentPage(b) {
   if (!b || !b.entry) return 0;
   const e = b.entry;
   if (e.status === "read") return Infinity;
-  if (e.progressMode === "percent" && b.pages) return Math.round(((e.progressPercent || 0) / 100) * b.pages);
-  if (e.progressMode === "chapter" && e.chaptersTotal && b.pages) return Math.round(((e.progressChapter || 0) / e.chaptersTotal) * b.pages);
+  if (e.progressMode === "percent" && pagesOf(b)) return Math.round(((e.progressPercent || 0) / 100) * pagesOf(b));
+  if (e.progressMode === "chapter" && e.chaptersTotal && pagesOf(b)) return Math.round(((e.progressChapter || 0) / e.chaptersTotal) * pagesOf(b));
   return e.progress || 0;
 }
 
