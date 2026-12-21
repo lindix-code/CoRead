@@ -6943,7 +6943,7 @@ $("pref-interest-form").onsubmit = (e) => {
 
 const RECS_KEY = "coread-recs-v2";
 const RECS_DISMISS_KEY = "coread-recs-dismissed";
-const RECS_MAX_AGE = 4 * 60 * 60 * 1000;
+const RECS_MAX_AGE = 12 * 60 * 60 * 1000;
 const GENRE_SUBJECT = {
   Fantasy: "fantasy", Romantasy: "fantasy romance", Krimi: "mystery", Thriller: "thriller", Liebesroman: "romance",
   "Historischer Roman": "historical fiction", "Science-Fiction": "science fiction", Klassiker: "classics", "Young Adult": "young adult fiction",
@@ -7282,7 +7282,7 @@ async function refreshRecs(force) {
   }
 }
 
-const recSessionSeed = Math.floor(Math.random() * 2147483647);
+const recSessionSeed = Math.floor(Date.now() / RECS_MAX_AGE) % 2147483647; // wechselt nur alle 12 Stunden
 function renderRecs() {
   const box = $("home-recs");
   if (!box) return;
@@ -7296,7 +7296,7 @@ function renderRecs() {
     return;
   }
   box.hidden = false;
-  // Pro App-Start andere Auswahl und Reihenfolge aus dem Vorrat (innerhalb einer Sitzung stabil)
+  // Alle 12 Stunden andere Auswahl und Reihenfolge aus dem Vorrat (dazwischen stabil)
   const hash = (str) => { let h = recSessionSeed; for (let i = 0; i < str.length; i++) h = (Math.imul(h, 31) + str.charCodeAt(i)) | 0; return h; };
   const shown = [...items].sort((x, y) => hash(recBookKey(x.book)) - hash(recBookKey(y.book))).slice(0, 10);
   const cards = shown.map((it) => {
