@@ -2403,7 +2403,7 @@ function showDetail(book, readOnly = false, preset = null) {
       progressLabel.textContent = st === "dropped" ? "Abgebrochen bei Seite" : "Aktuelle Seite";
       progressField.hidden = !["reading", "dropped"].includes(st);
       chaptersField.hidden = st !== "reading";
-      pagesField.hidden = st !== "reading";
+      pagesField.hidden = false; // Seitenzahl lässt sich bei jedem Status nachtragen (nicht nur beim Lesen)
       ratingField.hidden = st === "want" || st === "tbr"; // Merkliste und Möchte ich lesen: noch nichts zu bewerten
     };
     const progressField = el("label", { className: "field" }, progressLabel);
@@ -2424,7 +2424,7 @@ function showDetail(book, readOnly = false, preset = null) {
       value: entry && entry.chaptersTotal != null ? entry.chaptersTotal : "",
     });
     chaptersField.append(chaptersInput);
-    const pagesField = el("label", { className: "field" }, "Seitenzahl des Buchs (optional, falls oben keine bekannt ist)");
+    const pagesField = el("label", { className: "field" }, "Seitenzahl des Buchs (optional, z. B. falls oben keine bekannt ist)");
     const pagesInput = el("input", {
       id: "f-pages",
       type: "number",
