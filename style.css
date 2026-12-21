@@ -1554,3 +1554,8 @@ img.sq { aspect-ratio: 1 / 1 !important; object-fit: contain !important; backgro
 .tool-sec p, .tool-sec .series-tool { margin: 0; }
 .tool-sec p:empty { display: none; }
 .tool-sec .series-tool { width: 100%; }
+
+/* Meinung: Überschrift links, Spoiler-Haken rechts darüber */
+.opinion-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.opinion-head .opinion-spoiler { margin-top: 0; font-size: 0.85rem; white-space: nowrap; }
+.opinion-head .opinion-spoiler input { width: 16px; height: 16px; }

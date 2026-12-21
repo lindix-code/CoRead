@@ -2757,8 +2757,10 @@ function showDetail(book, readOnly = false, preset = null) {
     const spoilerBox = el("input", { type: "checkbox" });
     spoilerBox.checked = !!(entry && entry.opinionSpoiler);
     spoilerBox.onchange = () => (quickSave.hidden = false);
-    const spoilerRow = el("label", { className: "check" }, spoilerBox, " ⚠ Enthält Spoiler");
-    const opinionField = el("div", { className: "field" }, el("label", {}, "Meine Meinung", opinionArea), opinionCount, spoilerRow);
+    const spoilerRow = el("label", { className: "check opinion-spoiler" }, spoilerBox, " ⚠ Enthält Spoiler");
+    // Spoiler-Haken rechts über dem Meinungsfeld, in einer Zeile mit der Überschrift
+    const opinionHead = el("div", { className: "opinion-head" }, el("span", {}, "Meine Meinung"), spoilerRow);
+    const opinionField = el("div", { className: "field" }, opinionHead, opinionArea, opinionCount);
     // Bei Sachbuch, Reiseführer, Ratgeber, Kochbuch entfallen Ein-Satz-Text und Meinung
     onGenres = () => { const hide = [...selGenres].some((g) => /sachbuch|reiseführer|ratgeber|koch/i.test(g)); shortNoteField.hidden = hide; opinionField.hidden = hide; };
     onGenres();
