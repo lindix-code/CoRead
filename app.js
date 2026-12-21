@@ -101,13 +101,14 @@ function toBook(item) {
   };
 }
 
-async function searchGoogle(input, lang) {
+async function searchGoogle(input, lang, start = 0) {
   const params = new URLSearchParams({
     q: buildQuery(input),
     maxResults: "20",
     printType: "books",
   });
   if (lang) params.set("langRestrict", lang);
+  if (start > 0) params.set("startIndex", String(start));
   if (typeof GOOGLE_BOOKS_KEY !== "undefined" && GOOGLE_BOOKS_KEY) params.set("key", GOOGLE_BOOKS_KEY);
   const res = await fetch(`${GOOGLE_BOOKS_URL}?${params}`);
   if (!res.ok) throw new Error(`Google Books Fehler ${res.status}`);
@@ -6941,7 +6942,7 @@ $("pref-interest-form").onsubmit = (e) => {
 
 // ---------- Buchempfehlungen "Für dich" (Startseite) ----------
 
-const RECS_KEY = "coread-recs-v2";
+const RECS_KEY = "coread-recs-v3";
 const RECS_DISMISS_KEY = "coread-recs-dismissed";
 const RECS_MAX_AGE = 12 * 60 * 60 * 1000;
 const GENRE_SUBJECT = {
@@ -7167,10 +7168,10 @@ async function authorBooksForRecs(name) {
   }
   return res.filter((b) => (b.authors || []).some((a) => nameScore(name, a) >= 0.8));
 }
-async function subjectBooksForRecs(term) {
+async function subjectBooksForRecs(term, start = 0) {
   const q = GENRE_SUBJECT[term] ? `subject:${GENRE_SUBJECT[term]}` : term;
   try {
-    return await searchGoogle(q, "de");
+    return await searchGoogle(q, "de", start);
   } catch (e) {
     try {
       return await searchOpenLibrary(GENRE_SUBJECT[term] || term, "");
@@ -7203,7 +7204,7 @@ async function buildRecs() {
   };
 
   // 1. Bücher, die der Freundin gefallen haben
-  const groups = { friend: [], rated: [], fav: [], genre: [] };
+  const groups = { friend: [], rated: [], fav: [], genre: [], discover: [] };
   if (friend) {
     let flib = [];
     try {
@@ -7249,8 +7250,37 @@ async function buildRecs() {
     else groups.genre.push(...take(shuffled(r.list).slice(0, 12), 2, `Passt zu deinem Interesse „${r.t}“.`, "genre"));
   }
 
+  // 5. Neue Autor:innen in den Genres, die ich oft lese oder hoch bewertet habe (nur Autor:innen, die ich noch nicht kenne)
+  try {
+    const knownAuthors = new Set([...myLibrary, ...myKids].flatMap((b) => (b.authors || []).map(prefKey)));
+    for (const n of me.favorite_authors || []) knownAuthors.add(prefKey(n));
+    const score = new Map();
+    for (const b of myLibrary) {
+      const gs = (b.entry && b.entry.genres) || [];
+      const w = 1 + (b.entry.rating >= 4.5 ? 2 : b.entry.rating >= 4 ? 1 : 0);
+      for (const g of gs) {
+        if (/sachbuch|reiseführer|ratgeber|koch|kinder/i.test(g)) continue;
+        const o = score.get(g) || { n: 0, top: 0 };
+        o.n += 1;
+        o.top += w - 1;
+        score.set(g, o);
+      }
+    }
+    const ranked = [...score.entries()].sort((a, b) => b[1].n + b[1].top * 2 - (a[1].n + a[1].top * 2)).slice(0, 6);
+    const picks = shuffled(ranked).slice(0, 3);
+    const found = await Promise.all(picks.map(([g]) => subjectBooksForRecs(g, Math.floor(Math.random() * 4) * 20).then((list) => ({ g, list }))));
+    for (const [i, r] of found.entries()) {
+      const info = picks[i][1];
+      const why = info.top >= info.n ? `Neue Autorin oder neuer Autor im Genre „${r.g}“, das du top bewertet hast.` : `Neue Autorin oder neuer Autor im Genre „${r.g}“, das du oft liest.`;
+      const fresh = shuffled(r.list).filter((b) => (b.authors || []).length && !(b.authors || []).some((a) => knownAuthors.has(prefKey(a))));
+      const got = take(fresh, 3, why, "genre");
+      groups.discover.push(...got);
+      got.forEach((g2) => (g2.book.authors || []).forEach((a) => knownAuthors.add(prefKey(a)))); // pro Autor:in nur ein Buch
+    }
+  } catch (e) {}
+
   // abwechselnd mischen
-  const order = shuffled(["friend", "rated", "fav", "genre"]);
+  const order = shuffled(["friend", "rated", "fav", "genre", "discover"]);
   const out = [];
   for (let i = 0; out.length < 16 && i < 16; i++) for (const g of order) if (groups[g][i] && out.length < 16) out.push(groups[g][i]);
   return out;
