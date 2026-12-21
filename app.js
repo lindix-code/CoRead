@@ -344,7 +344,7 @@ async function fetchLibrary(userId, kidsMode = "exclude") {
       customDescription: r.custom_description || null,
       shortNote: r.short_note || null,
       opinion: r.opinion || null,
-      opinionSpoiler: r.opinion_spoiler !== false,
+      opinionSpoiler: r.opinion_spoiler === true,
       volume: r.volume || null,
       thea: !!r.thea,
       series: r.series || null,
@@ -932,6 +932,9 @@ function coverElement(book) {
       if (bad === "soft" && !softUrl) softUrl = src; // unsicher: nur zeigen, wenn sonst nichts gefunden wird
       return advance();
     }
+    // Quadratische (z. B. Kinderbücher) und Querformat-Cover nicht beschneiden: quadratisch zeigen
+    const ar = img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 0;
+    img.classList.toggle("sq", ar >= 0.85);
     // Ist das Bild klein (wirkt pixelig), im Hintergrund nach einer größeren Fassung suchen
     if (!trusted && !upgraded && img.naturalWidth < 260) {
       upgraded = true;
@@ -2336,7 +2339,7 @@ function showDetail(book, readOnly = false, preset = null) {
   if (readOnly) {
     // Meinung der anderen: Spoiler erst nach Tipp
     if (book.entry && book.entry.opinion) {
-      const spoil = book.entry.opinionSpoiler !== false;
+      const spoil = book.entry.opinionSpoiler === true;
       const txt = el("p", { hidden: spoil }, `„${book.entry.opinion}“`);
       const box = el("div", { className: "short-note opinion-note" }, el("strong", {}, `Meinung von ${friend ? friend.display_name : ""}`));
       if (spoil) {
@@ -2737,7 +2740,7 @@ function showDetail(book, readOnly = false, preset = null) {
     opinionArea.addEventListener("fitnote", fitOpinion);
     for (const t of [0, 60, 250, 600]) setTimeout(fitOpinion, t);
     const spoilerBox = el("input", { type: "checkbox" });
-    spoilerBox.checked = entry ? entry.opinionSpoiler !== false : true;
+    spoilerBox.checked = !!(entry && entry.opinionSpoiler);
     spoilerBox.onchange = () => (quickSave.hidden = false);
     const spoilerRow = el("label", { className: "check" }, spoilerBox, " ⚠ Enthält Spoiler");
     const opinionField = el("div", { className: "field" }, el("label", {}, "Meine Meinung", opinionArea), opinionCount, spoilerRow);
@@ -4288,7 +4291,7 @@ async function renderYearOverview() {
     if (!sentence && !(book.entry && book.entry.opinion)) return row;
     // Tipp auf die Kachel: dreht zur "Geschichte in einem Satz", nächster Tipp dreht zurück
     const opinion = book.entry && book.entry.opinion;
-    const spoil = !book.entry || book.entry.opinionSpoiler !== false;
+    const spoil = !!(book.entry && book.entry.opinionSpoiler);
     const head = (hint) => el("div", { className: "row-backhead" }, el("div", { className: "title" }, book.title), hint ? el("span", { className: "row-next" }, hint) : "");
     const back = el("div", { className: "row-info row-back" }, head(opinion ? `${readOnly ? friendNick : friendNick === "Lindi" ? "Zaza" : "Lindi"}s Meinung${spoil ? " ⚠" : ""} ›` : ""), el("p", { className: "row-sentence" }, sentence || ""));
     const back2 = opinion ? el("div", { className: "row-info row-back" }, head(spoil ? "⚠ Achtung Spoiler" : ""), el("p", { className: "row-sentence" }, `„${opinion}“`)) : null;
@@ -4506,6 +4509,32 @@ function reactionsBlock(post, initial) {
   return row;
 }
 
+// Eigenen Kommentar nachträglich bearbeiten (Pinnwand und Buddy Read)
+function editCommentInline(bodyEl, c, table, max, done) {
+  const ta = el("textarea", { rows: 3, maxLength: max });
+  ta.value = c.body;
+  const ok = el("button", { className: "btn small", type: "button" }, "Speichern");
+  const cancel = el("button", { className: "btn secondary small", type: "button" }, "Abbrechen");
+  const err = el("div", { className: "meta pc-err" });
+  const box = el("div", { className: "comment-edit" }, ta, el("div", { className: "comment-edit-row" }, ok, cancel), err);
+  cancel.onclick = () => done();
+  ok.onclick = async () => {
+    const text = ta.value.trim();
+    if (!text) return;
+    ok.disabled = true;
+    const { error } = await sb.from(table).update({ body: text }).eq("id", c.id);
+    if (error) {
+      ok.disabled = false;
+      err.textContent = /policy|permission|row-level/i.test(error.message || "") ? "Bearbeiten ist noch nicht freigeschaltet (Migration 047 fehlt)." : "Speichern hat nicht geklappt: " + error.message;
+      return;
+    }
+    c.body = text;
+    done();
+  };
+  bodyEl.replaceWith(box);
+  ta.focus();
+}
+
 const openPostComments = new Set();
 function postCommentsBlock(post, list, lead) {
   const wrap = el("div", { className: "pc" });
@@ -4515,8 +4544,12 @@ function postCommentsBlock(post, list, lead) {
   for (const c of list) {
     const own = c.user_id === me.id;
     const nm = own ? "Du" : (c.profiles && c.profiles.display_name) || friendNick || "Freundin";
-    const item = el("div", { className: "pc-item" }, el("div", { className: "meta" }, `${nm} · ${formatDateTime(c.created_at)}`), el("div", { className: "pc-body" }, c.body));
+    const pcBody = el("div", { className: "pc-body" }, c.body);
+    const item = el("div", { className: "pc-item" }, el("div", { className: "meta" }, `${nm} · ${formatDateTime(c.created_at)}`), pcBody);
     if (own) {
+      const edit = el("button", { className: "link-btn", type: "button" }, "Bearbeiten");
+      edit.onclick = () => { edit.remove(); editCommentInline(pcBody, c, "post_comments", 1000, () => loadFeed()); };
+      item.append(edit, " ");
       const del = el("button", { className: "link-btn", type: "button" }, "Löschen");
       del.onclick = async () => {
         if (!(await askConfirm("Kommentar löschen?"))) return;
@@ -5204,8 +5237,12 @@ async function renderBuddyThread() {
     for (const c of list) {
       const own = c.user_id === me.id;
       const item = el("div", { className: "buddy-comment" + (own ? " own" : "") });
-      item.append(el("div", { className: "meta" }, `${own ? "Du" : nick} · ${new Date(c.created_at).toLocaleDateString("de-DE")}${!own && c.created_at > seen ? " · neu" : ""}`), el("div", { className: "buddy-body" }, c.body));
+      const bBody = el("div", { className: "buddy-body" }, c.body);
+      item.append(el("div", { className: "meta" }, `${own ? "Du" : nick} · ${new Date(c.created_at).toLocaleDateString("de-DE")}${!own && c.created_at > seen ? " · neu" : ""}`), bBody);
       if (own) {
+        const edit = el("button", { className: "link-btn", type: "button" }, "Bearbeiten");
+        edit.onclick = () => { edit.remove(); editCommentInline(bBody, c, "buddy_comments", 1000, () => renderBuddyThread()); };
+        item.append(edit, " ");
         const del = el("button", { className: "link-btn", type: "button" }, "Löschen");
         del.onclick = async () => {
           if (!(await askConfirm("Kommentar löschen?"))) return;
