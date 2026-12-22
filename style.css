@@ -1658,3 +1658,5 @@ input.slider:focus, input.slider:focus-visible { outline: none; }
 .bd-quote { font-style: italic; }
 #bdone-dialog textarea, #bdone-dialog input[type="text"] { width: 100%; box-sizing: border-box; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
 #bdone-dialog .actions { margin-top: 12px; }
+
+.bcard-back { display: block; margin: 8px auto 0; }

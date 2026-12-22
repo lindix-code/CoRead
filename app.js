@@ -5688,6 +5688,17 @@ async function renderBuddy() {
     open.onclick = () => showTab("buddy");
     actions.append(open);
     card.append(actions);
+    const back = el("button", { className: "bprop-x bcard-back", type: "button" }, "Doch noch nicht starten · zurück zu Next Read");
+    back.onclick = async () => {
+      if (!(await askConfirm(`„${b.title}“ wieder unter Next Read stellen? Bibliothek und Kommentare bleiben unverändert.`))) return;
+      const others = buddy.reads.filter((x) => x.status === "proposed").sort((x, y) => (x.rank ?? 999) - (y.rank ?? 999));
+      await sb.from("buddy_reads").update({ status: "proposed", rank: 1 }).eq("id", active.id);
+      await Promise.all(others.map((x, i) => sb.from("buddy_reads").update({ rank: i + 2 }).eq("id", x.id)));
+      buddyFlowIdx = 0;
+      await renderBuddy();
+      renderHome();
+    };
+    card.append(back);
     box.append(card);
   } else if (BUDDY_FULL) {
     box.append(el("p", { className: "meta" }, "Gerade läuft kein Buddy Read. Schlagt unten eins vor."));
