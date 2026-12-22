@@ -316,7 +316,8 @@ async function fetchLibrary(userId, kidsMode = "exclude") {
   const columns = "status, owned, audiobook, ebook, started_at, finished_at, custom_cover, custom_title, progress_page, progress_mode, progress_chapter, chapters_total, progress_percent, pages_total, rating, books(*)";
   const query = (cols) => sb.from("library_entries").select(cols).eq("user_id", userId).order("added_at", { ascending: false });
   // Neue Spalten (z. B. genres) sind erst nach der Migration da; bis dahin ohne sie laden, damit die Bibliothek nie leer bleibt
-  let { data, error } = await query(columns + ", genres, language, custom_description, volume, thea, series, series_total, series_prequels, series_bonus, short_note, edition, opinion, opinion_spoiler");
+  let { data, error } = await query(columns + ", genres, language, custom_description, volume, thea, series, series_total, series_prequels, series_bonus, short_note, edition, opinion, opinion_spoiler, fav_character, fav_quote");
+  if (error) ({ data, error } = await query(columns + ", genres, language, custom_description, volume, thea, series, series_total, series_prequels, series_bonus, short_note, edition, opinion, opinion_spoiler"));
   if (error) ({ data, error } = await query(columns + ", genres, language, custom_description, volume, thea, series, series_total, series_prequels, series_bonus, short_note, edition, opinion"));
   if (error) ({ data, error } = await query(columns + ", genres, language, custom_description, volume, thea, series, series_total, series_prequels, series_bonus, short_note, edition"));
   if (error) ({ data, error } = await query(columns + ", genres, language, custom_description, volume, thea, series, series_total, series_prequels, series_bonus, short_note"));
@@ -346,6 +347,8 @@ async function fetchLibrary(userId, kidsMode = "exclude") {
       shortNote: r.short_note || null,
       opinion: r.opinion || null,
       opinionSpoiler: r.opinion_spoiler === true,
+      favChar: r.fav_character || null,
+      favQuote: r.fav_quote || null,
       volume: r.volume || null,
       thea: !!r.thea,
       series: r.series || null,
@@ -398,6 +401,8 @@ async function saveEntry(book, entry) {
   if (entry.shortNote !== undefined) extra.short_note = entry.shortNote || null;
   if (entry.opinion !== undefined) extra.opinion = entry.opinion || null;
   if (entry.opinionSpoiler !== undefined) extra.opinion_spoiler = !!entry.opinionSpoiler;
+  if (entry.favChar !== undefined) extra.fav_character = entry.favChar || null;
+  if (entry.favQuote !== undefined) extra.fav_quote = entry.favQuote || null;
   if (entry.thea !== undefined) extra.thea = !!entry.thea;
   if (entry.series !== undefined) extra.series = entry.series || null;
   if (entry.seriesTotal !== undefined) extra.series_total = entry.seriesTotal || null;
@@ -418,11 +423,13 @@ async function saveEntry(book, entry) {
       rating: entry.rating,
   };
   let { error } = await sb.from("library_entries").upsert(row, { onConflict: "user_id,book_id" });
-  if (error && /genres|language|custom_description|volume|thea|series|short_note|opinion|opinion_spoiler/.test(error.message || "")) {
+  if (error && /genres|language|custom_description|volume|thea|series|short_note|opinion|opinion_spoiler|fav_character|fav_quote/.test(error.message || "")) {
     // Migration für Genres oder Sprache noch nicht gelaufen: ohne diese Felder speichern
     delete row.short_note;
     delete row.opinion;
     delete row.opinion_spoiler;
+    delete row.fav_character;
+    delete row.fav_quote;
     delete row.genres;
     delete row.language;
     delete row.custom_description;
@@ -5293,6 +5300,8 @@ const BUDDY_SEED = [
 const LOCK_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 let buddy = { reads: [], votes: [], comments: [], locked: [], friendLib: [] };
 let buddySeeding = false;
+let buddyFlowIdx = 0; // zuletzt gezeigtes Buch im Next-Read-Karussell
+const libOf = (list, book) => (list || []).find((x) => x.id === book.id || sameBook(x, book));
 
 function currentPage(b) {
   if (!b || !b.entry) return 0;
@@ -5706,7 +5715,6 @@ async function renderBuddy() {
   box.append(head);
   if (!ranked.length) box.append(el("p", { className: "meta" }, "Noch keine Vorschläge. Mit + schlägst du ein Buch vor (bis zu drei)."));
   const thumb = thumbSvg;
-  const gal = el("div", { className: "bgal" });
   const voteOf = (p, uid) => buddy.votes.find((v) => v.read_id === p.id && (uid ? v.user_id === uid : v.user_id !== me.id));
   const castVote = async (p, value) => {
     const myVote = buddy.votes.find((v) => v.read_id === p.id && v.user_id === me.id);
@@ -5716,32 +5724,67 @@ async function renderBuddy() {
     if (error) return alert("Das hat nicht geklappt: " + error.message);
     await renderBuddy();
   };
-  ranked.forEach((p, i) => {
-    const myVote = voteOf(p, me.id);
-    const theirVote = voteOf(p, null);
-    const item = el("div", { className: "bgal-item" });
-    item.dataset.id = p.id;
-    const cover = el("button", { className: "bgal-cover", type: "button" });
-    cover.setAttribute("aria-label", `${p.book.title}: Details, Reihenfolge und Kommentare`);
-    cover.append(buddyCover(p.book), el("span", { className: "bgal-rank" }, String(i + 1)));
-    cover.onclick = () => openProposal(p.id);
-    const up = el("button", { className: "bprop-btn" + (myVote && myVote.vote ? " on" : ""), type: "button", title: "Daumen hoch" });
-    const down = el("button", { className: "bprop-btn no" + (myVote && !myVote.vote ? " on" : ""), type: "button", title: "Daumen runter" });
-    up.innerHTML = thumb(true);
-    down.innerHTML = thumb(false);
-    up.setAttribute("aria-label", "Daumen hoch");
-    down.setAttribute("aria-label", "Daumen runter");
-    up.onclick = () => castVote(p, true);
-    down.onclick = () => castVote(p, false);
-    const theirs = el("span", { className: "bgal-chip " + (theirVote ? (theirVote.vote ? "yes" : "no") : "") }, theirVote ? (theirVote.vote ? `${nick}: dafür` : `${nick}: dagegen`) : `${nick}: offen`);
-    const nComments = buddy.comments.filter((c) => c.read_id === p.id).length;
-    const meta = el("div", { className: "bgal-votes" }, up, down);
-    item.append(cover, el("div", { className: "bgal-title" }, p.book.title), meta, theirs);
-    if (nComments) item.append(el("div", { className: "bgal-cmt meta" }, `${nComments} Kommentar${nComments === 1 ? "" : "e"}`));
-    gal.append(item);
-  });
-  if (ranked.length) box.append(gal);
-  enableGalleryDrag(gal);
+  // Karussell: das mittlere Buch ist am größten, die Nachbarn schrumpfen
+  if (ranked.length) {
+    const flow = el("div", { className: "bflow" });
+    const items = ranked.map((p, i) => {
+      const it = el("button", { className: "bflow-item", type: "button" });
+      it.setAttribute("aria-label", `${p.book.title}: Details und Kommentare`);
+      it.append(buddyCover(p.book), el("span", { className: "bgal-rank" }, String(i + 1)));
+      it.onclick = () => openProposal(p.id);
+      flow.append(it);
+      return it;
+    });
+    const cap = el("div", { className: "bflow-cap" });
+    let shown = -1;
+    const paintCap = (i) => {
+      if (i === shown) return;
+      shown = i;
+      buddyFlowIdx = i;
+      const p = ranked[i];
+      const myVote = voteOf(p, me.id);
+      const theirVote = voteOf(p, null);
+      const up = el("button", { className: "bprop-btn" + (myVote && myVote.vote ? " on" : ""), type: "button", title: "Daumen hoch" });
+      const down = el("button", { className: "bprop-btn no" + (myVote && !myVote.vote ? " on" : ""), type: "button", title: "Daumen runter" });
+      up.innerHTML = thumb(true);
+      down.innerHTML = thumb(false);
+      up.setAttribute("aria-label", "Daumen hoch");
+      down.setAttribute("aria-label", "Daumen runter");
+      up.onclick = () => castVote(p, true);
+      down.onclick = () => castVote(p, false);
+      const chip = el("span", { className: "bgal-chip " + (theirVote ? (theirVote.vote ? "yes" : "no") : "") }, theirVote ? (theirVote.vote ? `${nick}: dafür` : `${nick}: dagegen`) : `${nick}: offen`);
+      const nC = buddy.comments.filter((c) => c.read_id === p.id).length;
+      cap.replaceChildren(
+        el("div", { className: "bflow-title" }, p.book.title),
+        el("div", { className: "meta" }, p.book.authors.join(", ")),
+        el("div", { className: "bflow-votes" }, up, down, chip, ...(nC ? [el("span", { className: "bgal-cmt meta" }, `${nC} Kommentar${nC === 1 ? "" : "e"}`)] : []))
+      );
+    };
+    const paintFlow = () => {
+      const r = flow.getBoundingClientRect();
+      const c = r.left + r.width / 2;
+      let best = 0, bd = Infinity;
+      items.forEach((it, i) => {
+        const q = it.getBoundingClientRect();
+        const w = it.offsetWidth || 90;
+        const d = Math.abs(q.left + q.width / 2 - c);
+        const k = Math.min(d / (w * 1.15), 1);
+        it.style.transform = `scale(${(1 - k * 0.38).toFixed(3)})`;
+        it.style.opacity = (1 - k * 0.45).toFixed(2);
+        if (d < bd) { bd = d; best = i; }
+      });
+      paintCap(best);
+    };
+    flow.addEventListener("scroll", () => requestAnimationFrame(paintFlow), { passive: true });
+    box.append(flow, el("div", { className: "bflow-board" }), cap);
+    const start = Math.min(buddyFlowIdx, items.length - 1);
+    requestAnimationFrame(() => {
+      const it = items[start];
+      flow.scrollLeft = it.offsetLeft - (flow.clientWidth - it.offsetWidth) / 2;
+      paintFlow();
+    });
+    paintCap(start);
+  }
   const agreed = ranked.find((p) => {
     const mv = voteOf(p, me.id), tv = voteOf(p, null);
     return mv && mv.vote && tv && tv.vote;
@@ -5751,6 +5794,43 @@ async function renderBuddy() {
     start.onclick = () => startProposal(agreed);
     box.append(start);
   }
+
+  // --- Gemeinsam gelesen: abgeschlossene Buddy Reads wie im Bookjournal untereinander ---
+  const doneAll = [];
+  for (const r of buddy.reads.filter((x) => x.status === "done")) {
+    if (doneAll.some((q) => sameBook(q.book, r.book))) continue;
+    doneAll.push(r);
+  }
+  const lastRead = (r) => {
+    const ds = [libOf(myLibrary, r.book), libOf(buddy.friendLib, r.book)].map((l) => l && l.entry && l.entry.finishedAt).filter(Boolean).sort();
+    return ds.length ? ds[ds.length - 1] : (r.created_at || "").slice(0, 10);
+  };
+  doneAll.sort((x, y) => (lastRead(x) < lastRead(y) ? 1 : -1));
+  const doneHead = el("div", { className: "bprop-head" }, el("span", {}, "Gemeinsam gelesen"));
+  const doneAdd = el("button", { className: "bprop-add", type: "button" }, "+");
+  doneAdd.setAttribute("aria-label", "Gemeinsam gelesenes Buch nachtragen");
+  doneAdd.onclick = () => {
+    addKind = "buddydone";
+    $("import-open").hidden = true;
+    $("add-title").textContent = "Gemeinsam gelesenes Buch nachtragen";
+    $("add-query").value = "";
+    $("add-status").textContent = "";
+    $("add-dialog").showModal();
+    showLibraryMatches();
+    $("add-query").focus();
+  };
+  doneHead.append(doneAdd);
+  box.append(doneHead);
+  if (!doneAll.length) box.append(el("p", { className: "meta" }, "Noch keine gemeinsam gelesenen Bücher. Mit + trägst du eins nach."));
+  const doneList = el("div", { className: "bdone-list" });
+  for (const r of doneAll) {
+    const row = el("button", { className: "bdone-item", type: "button" });
+    row.setAttribute("aria-label", `${r.book.title}: Steckbrief öffnen`);
+    row.append(el("div", { className: "bdone-cover" }, buddyCover(r.book)), el("div", { className: "bdone-text" }, el("div", { className: "bdone-title" }, r.book.title), el("div", { className: "meta" }, r.book.authors.join(", "))));
+    row.onclick = () => openBuddyDone(r.id, "me");
+    doneList.append(row);
+  }
+  box.append(doneList);
 
   // --- Tracker 2027: gelesene Bücher und Seiten, beide Konten zusammen ---
   const readIn = (lib) => (lib || []).filter((b) => b.entry && b.entry.status === "read" && b.entry.finishedAt && b.entry.finishedAt.startsWith(TRACKER_YEAR));
@@ -5785,6 +5865,114 @@ async function startProposal(p) {
   if ($("prop-dialog").open) $("prop-dialog").close();
   renderBuddy();
 }
+
+// Steckbrief eines gemeinsam gelesenen Buchs: Zeitraum und Bewertung kommen aus der Bibliothek, Meinung, Lieblingscharakter und Lieblingszitat lassen sich mit dem Stift ändern
+function openBuddyDone(id, who = "me", edit = false) {
+  const r = buddy.reads.find((x) => x.id === id);
+  if (!r) {
+    if ($("bdone-dialog").open) $("bdone-dialog").close();
+    return;
+  }
+  const book = r.book;
+  const own = who === "me";
+  const lib = libOf(own ? myLibrary : buddy.friendLib, book);
+  const e = lib && lib.entry;
+  const ownName = friendNick === "Lindi" ? "Zaza" : "Lindi";
+  const otherName = friendNick || "Partnerin";
+  const rows = [];
+
+  const top = el("div", { className: "bdone-top" }, el("div", { className: "bdone-topcover" }, buddyCover(book)), el("div", {}, el("div", { className: "bdone-title" }, book.title), el("div", { className: "meta" }, book.authors.join(", "))));
+  const chip = el("div", { className: "bd-chip" });
+  for (const [w, label] of [["me", ownName], ["friend", otherName]]) {
+    const b = el("button", { className: "who-opt" + (w === who ? " on" : ""), type: "button" }, label);
+    b.setAttribute("aria-pressed", String(w === who));
+    b.onclick = () => { if (w !== who) openBuddyDone(id, w); };
+    chip.append(b);
+  }
+  rows.push(top, chip);
+
+  const field = (label, node) => el("div", { className: "bd-field" }, el("div", { className: "bd-label" }, label), node);
+  if (!e) {
+    rows.push(el("p", { className: "meta" }, own ? "Das Buch ist noch nicht in deiner Bibliothek." : `${otherName} hat das Buch noch nicht in der Bibliothek.`));
+    if (own) {
+      const add = el("button", { className: "btn", type: "button" }, "In meine Bibliothek eintragen");
+      add.onclick = () => {
+        $("bdone-dialog").close();
+        showDetail(book, false, { owned: false, status: "read" });
+      };
+      rows.push(el("div", { className: "actions" }, add));
+    }
+  } else if (edit && own) {
+    const area = (value, max, rowsN) => {
+      const t = el("textarea", { rows: rowsN, maxLength: max });
+      t.value = value || "";
+      return t;
+    };
+    const opinion = area(e.opinion, 300, 4);
+    const spoiler = el("input", { type: "checkbox" });
+    spoiler.checked = !!e.opinionSpoiler;
+    const character = el("input", { type: "text", maxLength: 80 });
+    character.value = e.favChar || "";
+    const quote = area(e.favQuote, 300, 3);
+    const msg = el("p", { className: "meta", role: "status" });
+    const save = el("button", { className: "btn", type: "button" }, "Speichern");
+    const cancel = el("button", { className: "btn secondary", type: "button" }, "Abbrechen");
+    cancel.onclick = () => openBuddyDone(id, "me");
+    save.onclick = async () => {
+      save.disabled = true;
+      msg.textContent = "Speichere …";
+      try {
+        await saveEntry(lib, { ...e, opinion: opinion.value.trim().slice(0, 300) || null, opinionSpoiler: spoiler.checked, favChar: character.value.trim() || null, favQuote: quote.value.trim().slice(0, 300) || null });
+        await reloadMyLibrary();
+        openBuddyDone(id, "me");
+      } catch (err) {
+        save.disabled = false;
+        msg.textContent = "Das hat nicht geklappt: " + err.message;
+      }
+    };
+    rows.push(
+      field("Meinung", el("div", {}, opinion, el("label", { className: "check opinion-spoiler" }, spoiler, " ⚠ Enthält Spoiler"))),
+      field("Lieblingscharakter", character),
+      field("Lieblingszitat", quote),
+      el("div", { className: "actions" }, save, cancel),
+      msg
+    );
+  } else {
+    const period = e.startedAt && e.finishedAt ? `${formatDate(e.startedAt)} – ${formatDate(e.finishedAt)}` : e.finishedAt ? `bis ${formatDate(e.finishedAt)}` : e.startedAt ? `ab ${formatDate(e.startedAt)}` : "kein Datum eingetragen";
+    const op = e.opinion ? el("p", { className: "bd-text" }, `„${e.opinion}“`) : el("p", { className: "meta" }, "—");
+    if (e.opinion && e.opinionSpoiler) {
+      op.hidden = true;
+      const show = el("button", { className: "btn secondary", type: "button" }, "⚠ Spoiler anzeigen");
+      show.onclick = () => { op.hidden = false; show.hidden = true; };
+      rows.push(field("Zeitraum", el("p", { className: "bd-text" }, period)), field("Bewertung", e.rating ? starNode(e.rating, "★", true) : el("p", { className: "meta" }, "—")), field("Meinung", el("div", {}, show, op)));
+    } else {
+      rows.push(field("Zeitraum", el("p", { className: "bd-text" }, period)), field("Bewertung", e.rating ? starNode(e.rating, "★", true) : el("p", { className: "meta" }, "—")), field("Meinung", op));
+    }
+    rows.push(
+      field("Lieblingscharakter", e.favChar ? el("p", { className: "bd-text" }, e.favChar) : el("p", { className: "meta" }, "—")),
+      field("Lieblingszitat", e.favQuote ? el("p", { className: "bd-text bd-quote" }, `„${e.favQuote}“`) : el("p", { className: "meta" }, "—"))
+    );
+    if (own) {
+      const pen = el("button", { className: "bd-pen", type: "button", title: "Bearbeiten" });
+      pen.setAttribute("aria-label", "Meinung, Lieblingscharakter und Lieblingszitat bearbeiten");
+      pen.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>';
+      pen.onclick = () => openBuddyDone(id, "me", true);
+      top.append(pen);
+    }
+  }
+
+  const del = el("button", { className: "bprop-x", type: "button" }, "Aus der Liste entfernen");
+  del.onclick = async () => {
+    if (!(await askConfirm("Dieses Buch aus „Gemeinsam gelesen“ entfernen? Die Bibliotheken bleiben unverändert."))) return;
+    await sb.from("buddy_reads").delete().eq("id", r.id);
+    $("bdone-dialog").close();
+    renderBuddy();
+  };
+  rows.push(del);
+  $("bdone-content").replaceChildren(...rows);
+  if (!$("bdone-dialog").open) $("bdone-dialog").showModal();
+}
+$("bdone-close").onclick = () => $("bdone-dialog").close();
 
 // Detailfenster eines Next-Read-Vorschlags: Reihenfolge, Abstimmung, kurze Debatte, Entfernen
 function openProposal(id) {
@@ -5823,6 +6011,17 @@ function openProposal(id) {
   upBtn.onclick = () => vote(true);
   downBtn.onclick = () => vote(false);
   const rows = [top, el("div", { className: "actions" }, upBtn, downBtn)];
+
+  if (idx > 0) {
+    const first = el("button", { className: "btn secondary", type: "button" }, "Auf Platz 1 setzen");
+    first.onclick = async () => {
+      const order = [p, ...ranked.filter((x) => x !== p)];
+      await Promise.all(order.map((x, i) => sb.from("buddy_reads").update({ rank: i + 1 }).eq("id", x.id)));
+      buddyFlowIdx = 0;
+      await refresh();
+    };
+    rows.push(el("div", { className: "actions" }, first));
+  }
 
   if (myVote && myVote.vote && theirVote && theirVote.vote) {
     const start = el("button", { className: "btn", type: "button" }, "Als Buddy Read starten");
@@ -7645,6 +7844,20 @@ async function addProfileBook(kind, book) {
   try {
     const { error: bookError } = await sb.from("books").upsert(bookToDb(book), { onConflict: "id", ignoreDuplicates: true });
     if (bookError) throw bookError;
+    if (kind === "buddydone") {
+      const dup = buddy.reads.find((r) => r.book_id === book.id || sameBook(r.book, book));
+      if (dup) {
+        $("add-status").textContent = dup.status === "done" ? "Dieses Buch steht schon unter Gemeinsam gelesen." : dup.status === "active" ? "Dieses Buch ist schon euer aktueller Buddy Read." : "Dieses Buch steht unter Next Read. Starte es dort als Buddy Read.";
+        return;
+      }
+      const { data, error } = await sb.from("buddy_reads").insert({ book_id: book.id, status: "done", proposed_by: me.id }).select("id").single();
+      if (error) throw error;
+      $("add-dialog").close();
+      addKind = null;
+      await renderBuddy();
+      if (data) openBuddyDone(data.id, "me");
+      return;
+    }
     if (kind === "buddy") {
       const dup = buddy.reads.find((r) => r.status !== "done" && (r.book_id === book.id || sameBook(r.book, book)));
       if (dup) {
