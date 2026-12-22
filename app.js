@@ -5701,7 +5701,42 @@ async function renderBuddy() {
     card.append(back);
     box.append(card);
   } else if (BUDDY_FULL) {
-    box.append(el("p", { className: "meta" }, "Gerade läuft kein Buddy Read. Schlagt unten eins vor."));
+    const yes = (p, uid) => buddy.votes.some((v) => v.read_id === p.id && v.vote && (uid ? v.user_id === uid : v.user_id !== me.id));
+    const ready = proposals.find((p) => yes(p, me.id) && yes(p, null));
+    const btns = el("div", { className: "hero-none-btns" });
+    if (ready) {
+      const go = el("button", { className: "btn", type: "button" }, "Starten");
+      go.onclick = () => startProposal(ready);
+      btns.append(go);
+    }
+    if (proposals.length < 3) {
+      const sug = el("button", { className: "btn" + (ready ? " secondary" : ""), type: "button" }, "Buch vorschlagen");
+      sug.onclick = () => {
+        addKind = "buddy";
+        $("import-open").hidden = true;
+        $("add-title").textContent = "Buddy Read vorschlagen";
+        $("add-query").value = "";
+        $("add-status").textContent = "";
+        $("add-dialog").showModal();
+        showLibraryMatches();
+        $("add-query").focus();
+      };
+      btns.append(sug);
+    }
+    box.append(
+      el(
+        "div",
+        { className: "hero compact hero-none" },
+        el("div", { className: "hero-cover" }, el("div", { className: "hero-none-ph" }, "+")),
+        el(
+          "div",
+          { className: "hero-info" },
+          el("div", { className: "hero-none-title" }, "Euer Buddy Read"),
+          el("p", { className: "meta hero-none-sub" }, ready ? `Ihr seid euch einig: „${ready.book.title}“ kann starten.` : "Gerade läuft keiner. Wählt unten euer nächstes Buch."),
+          btns
+        )
+      )
+    );
   }
   if (!BUDDY_FULL) { paintDuo(); return; }
 
