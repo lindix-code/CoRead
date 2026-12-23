@@ -23,7 +23,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $$
+as $fn$
 begin
   insert into public.profiles (id, display_name)
   values (
@@ -53,7 +53,7 @@ language sql
 stable
 security definer
 set search_path = ''
-as $$
+as $fn$
   select exists (
     select 1 from public.friendships
     where user_a = least(a, b) and user_b = greatest(a, b)
@@ -66,7 +66,7 @@ returns void
 language plpgsql
 security definer
 set search_path = ''
-as $$
+as $fn$
 declare
   other uuid;
 begin
@@ -364,7 +364,7 @@ alter table public.profiles
 -- Bis zu welcher Seite hat jemand ein Buch gelesen? (fertig = unbegrenzt)
 create or replace function public.reader_page(p_user uuid, p_book text)
 returns numeric
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public as $fn$
   select case
     when le.status = 'read' then 1000000000::numeric
     when le.progress_mode = 'percent' and coalesce(le.pages_total, b.pages) > 0
@@ -451,7 +451,7 @@ create policy "buddy_comments_delete" on public.buddy_comments for delete to aut
 -- Wie viele Kommentare sind noch gesperrt (nur Seite und Anzahl, kein Text)?
 create or replace function public.buddy_locked_counts(p_read uuid)
 returns table (page int, n bigint)
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public as $fn$
   select c.page, count(*)
   from public.buddy_comments c
   join public.buddy_reads r on r.id = c.read_id
@@ -602,7 +602,7 @@ begin
     execute format('alter table public.%I alter column rating type numeric(2,1)', t);
     execute format('alter table public.%I add constraint %I check (rating >= 0.5 and rating <= 5 and rating * 2 = floor(rating * 2))', t, t || '_rating_halves');
   end loop;
-end $$;
+end $fn$;
 
 -- Glöckchen nur für Zaza: halbe Sterne
 insert into public.app_news (text, for_user, created_at)
@@ -669,7 +669,7 @@ create or replace function public.report_book(p_book_id text, p_title text, p_au
 returns void
 language plpgsql
 security definer
-set search_path = public as $$
+set search_path = public as $fn$
 declare
   me uuid := auth.uid();
   other uuid;
@@ -683,8 +683,8 @@ begin
   insert into public.book_reports (reporter, recipient, book_id, title, authors, isbn, kind, note)
     values (me, other, p_book_id, left(p_title, 300), left(p_authors, 300), p_isbn, coalesce(nullif(p_kind, ''), 'other'), btrim(p_note));
   insert into public.app_news (text, for_user)
-    values (left('Fehlermeldung von ' || coalesce(my_name, 'deiner Freundin') || ': „' || p_title || '“. Siehe Einstellungen › Fehler & Meldungen.', 300), other);
-end $$;
+    values (left('Fehlermeldung von ' || coalesce(my_name, 'deiner Freundin') || ': ' || p_title || '. Siehe Einstellungen, Fehler und Meldungen.', 300), other);
+end $fn$;
 
 revoke execute on function public.report_book(text, text, text, text, text, text) from public, anon;
 grant execute on function public.report_book(text, text, text, text, text, text) to authenticated;
@@ -694,7 +694,7 @@ create or replace function public.resolve_book_report(p_id uuid)
 returns void
 language plpgsql
 security definer
-set search_path = public as $$
+set search_path = public as $fn$
 declare
   r public.book_reports;
 begin
@@ -702,8 +702,8 @@ begin
   if not found then return; end if;
   update public.book_reports set status = 'done', resolved_at = now() where id = p_id;
   insert into public.app_news (text, for_user)
-    values (left('Erledigt: „' || r.title || '“ wurde korrigiert.', 300), r.reporter);
-end $$;
+    values (left('Erledigt: ' || r.title || ' wurde korrigiert.', 300), r.reporter);
+end $fn$;
 
 revoke execute on function public.resolve_book_report(uuid) from public, anon;
 grant execute on function public.resolve_book_report(uuid) to authenticated;

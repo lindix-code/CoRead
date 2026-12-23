@@ -38,7 +38,7 @@ create or replace function public.report_book(p_book_id text, p_title text, p_au
 returns void
 language plpgsql
 security definer
-set search_path = public as $$
+set search_path = public as $fn$
 declare
   me uuid := auth.uid();
   other uuid;
@@ -52,8 +52,8 @@ begin
   insert into public.book_reports (reporter, recipient, book_id, title, authors, isbn, kind, note)
     values (me, other, p_book_id, left(p_title, 300), left(p_authors, 300), p_isbn, coalesce(nullif(p_kind, ''), 'other'), btrim(p_note));
   insert into public.app_news (text, for_user)
-    values (left('Fehlermeldung von ' || coalesce(my_name, 'deiner Freundin') || ': „' || p_title || '“. Siehe Einstellungen › Fehler & Meldungen.', 300), other);
-end $$;
+    values (left('Fehlermeldung von ' || coalesce(my_name, 'deiner Freundin') || ': ' || p_title || '. Siehe Einstellungen, Fehler und Meldungen.', 300), other);
+end $fn$;
 
 revoke execute on function public.report_book(text, text, text, text, text, text) from public, anon;
 grant execute on function public.report_book(text, text, text, text, text, text) to authenticated;
@@ -63,7 +63,7 @@ create or replace function public.resolve_book_report(p_id uuid)
 returns void
 language plpgsql
 security definer
-set search_path = public as $$
+set search_path = public as $fn$
 declare
   r public.book_reports;
 begin
@@ -71,8 +71,8 @@ begin
   if not found then return; end if;
   update public.book_reports set status = 'done', resolved_at = now() where id = p_id;
   insert into public.app_news (text, for_user)
-    values (left('Erledigt: „' || r.title || '“ wurde korrigiert.', 300), r.reporter);
-end $$;
+    values (left('Erledigt: ' || r.title || ' wurde korrigiert.', 300), r.reporter);
+end $fn$;
 
 revoke execute on function public.resolve_book_report(uuid) from public, anon;
 grant execute on function public.resolve_book_report(uuid) to authenticated;
