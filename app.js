@@ -316,7 +316,8 @@ async function fetchLibrary(userId, kidsMode = "exclude") {
   const columns = "status, owned, audiobook, ebook, started_at, finished_at, custom_cover, custom_title, progress_page, progress_mode, progress_chapter, chapters_total, progress_percent, pages_total, rating, books(*)";
   const query = (cols) => sb.from("library_entries").select(cols).eq("user_id", userId).order("added_at", { ascending: false });
   // Neue Spalten (z. B. genres) sind erst nach der Migration da; bis dahin ohne sie laden, damit die Bibliothek nie leer bleibt
-  let { data, error } = await query(columns + ", genres, language, custom_description, volume, thea, series, series_total, series_prequels, series_bonus, short_note, edition, opinion, opinion_spoiler, fav_character, fav_quote");
+  let { data, error } = await query(columns + ", genres, language, custom_description, volume, thea, series, series_total, series_prequels, series_bonus, short_note, edition, opinion, opinion_spoiler, fav_character, fav_quote, flag_kind, flag_note");
+  if (error) ({ data, error } = await query(columns + ", genres, language, custom_description, volume, thea, series, series_total, series_prequels, series_bonus, short_note, edition, opinion, opinion_spoiler, fav_character, fav_quote"));
   if (error) ({ data, error } = await query(columns + ", genres, language, custom_description, volume, thea, series, series_total, series_prequels, series_bonus, short_note, edition, opinion, opinion_spoiler"));
   if (error) ({ data, error } = await query(columns + ", genres, language, custom_description, volume, thea, series, series_total, series_prequels, series_bonus, short_note, edition, opinion"));
   if (error) ({ data, error } = await query(columns + ", genres, language, custom_description, volume, thea, series, series_total, series_prequels, series_bonus, short_note, edition"));
@@ -349,6 +350,8 @@ async function fetchLibrary(userId, kidsMode = "exclude") {
       opinionSpoiler: r.opinion_spoiler === true,
       favChar: r.fav_character || null,
       favQuote: r.fav_quote || null,
+      flagKind: r.flag_kind || null,
+      flagNote: r.flag_note || null,
       volume: r.volume || null,
       thea: !!r.thea,
       series: r.series || null,
@@ -1042,6 +1045,7 @@ function bookCard(book, readOnly, listKey) {
   const vol = (book.entry && book.entry.volume) || splitVolume(book).volume;
   if (vol) card.append(el("div", { className: "meta card-band" }, volLabel(vol)));
   card.append(audioBadge(book));
+  if (!readOnly && book.entry && book.entry.flagKind) card.append(el("span", { className: "flag-badge", title: "Zu korrigieren: " + flagKindLabel(book.entry.flagKind) }, "⚑"));
   if (libSelected.has(book.id)) card.classList.add("selected");
   card.onclick = () => {
     if (libSelectMode && !readOnly && card.closest("#library")) {
@@ -1489,6 +1493,141 @@ function renderVolumeTool() {
     el("div", { className: "tool-sec" }, intro("Bände:", "Erkennt „Band“ oder „Bd.“ im Untertitel oder Titel deiner Bücher und trägt die Bandnummer bei allen ein, die noch keine haben."), btn, msg),
     el("div", { className: "tool-sec" }, intro("Reihen:", "Schlägt Reihe und Band aus Titel und Untertitel vor. Du entscheidest, was übernommen wird."), sBtn, sMsg, sBox)
   );
+}
+
+// ---------- Fehler markieren und melden (Migration 051) ----------
+const FLAG_KINDS = [["title", "Titel oder Autor:in falsch"], ["cover", "Cover falsch"], ["pages", "Seitenzahl falsch"], ["isbn", "ISBN falsch"], ["series", "Reihe oder Band falsch"], ["other", "Sonstiges"]];
+const flagKindLabel = (k) => (FLAG_KINDS.find((x) => x[0] === k) || [0, "Fehler"])[1];
+
+async function setFlag(bookId, kind, note) {
+  const { error } = await sb.from("library_entries")
+    .update({ flag_kind: kind, flag_note: note || null, flagged_at: kind ? new Date().toISOString() : null })
+    .eq("user_id", me.id).eq("book_id", bookId);
+  if (error) throw error;
+  await reloadMyLibrary();
+  renderLibrary();
+  renderHome();
+  renderKids();
+}
+
+// Dialog: Fehlerart wählen, kurz beschreiben, dann für sich markieren oder der Freundin melden
+function openFlagDialog(book, onChange) {
+  const e = book.entry || {};
+  const kind = el("select", {}, ...FLAG_KINDS.map(([v, t]) => el("option", { value: v }, t)));
+  kind.value = e.flagKind || "other";
+  const note = el("textarea", { rows: 4, maxLength: 500, placeholder: "Was stimmt nicht? Zum Beispiel: Titel zeigt ein anderes Buch, richtige Seitenzahl wäre 412 …" });
+  note.value = e.flagNote || "";
+  const msg = el("p", { className: "meta", role: "status" });
+  const done = () => { $("flag-dialog").close(); if (onChange) onChange(); };
+  const guard = async (btn, fn) => {
+    btn.disabled = true;
+    msg.textContent = "";
+    try { await fn(); } catch (err) {
+      const text = (err && err.message) || String(err);
+      msg.textContent = "Hat nicht geklappt: " + text + (/flag_|book_reports|report_book/.test(text) ? " (Migration 051 in Supabase ausführen)" : "");
+      btn.disabled = false;
+    }
+  };
+  const mine = el("button", { className: "btn", type: "button" }, e.flagKind ? "Markierung ändern" : "Für mich markieren");
+  mine.onclick = () => guard(mine, async () => {
+    await setFlag(book.id, kind.value, note.value.trim().slice(0, 500));
+    book.entry = { ...e, flagKind: kind.value, flagNote: note.value.trim() || null };
+    done();
+  });
+  const buttons = el("div", { className: "actions" }, mine);
+  if (friend) {
+    const report = el("button", { className: "btn secondary", type: "button" }, `An ${friendNick} melden`);
+    report.onclick = () => {
+      if (!note.value.trim()) { msg.textContent = "Bitte beschreibe den Fehler kurz, damit er sich beheben lässt."; note.focus(); return; }
+      guard(report, async () => {
+        const { error } = await sb.rpc("report_book", { p_book_id: book.id, p_title: book.title, p_authors: (book.authors || []).join(", "), p_isbn: book.isbn || null, p_kind: kind.value, p_note: note.value.trim() });
+        if (error) throw error;
+        msg.textContent = `Gemeldet. ${friendNick} sieht es im Glöckchen.`;
+        report.textContent = "Gemeldet ✓";
+        renderFlagTool();
+      });
+    };
+    buttons.append(report);
+  }
+  if (e.flagKind) {
+    const clear = el("button", { className: "btn secondary", type: "button" }, "Markierung entfernen");
+    clear.onclick = () => guard(clear, async () => { await setFlag(book.id, null, null); book.entry = { ...e, flagKind: null, flagNote: null }; done(); });
+    buttons.append(clear);
+  }
+  $("flag-content").replaceChildren(
+    el("div", { className: "title" }, book.title),
+    el("div", { className: "author" }, (book.authors || []).join(", ")),
+    el("label", { className: "field" }, "Was ist falsch?", kind),
+    el("label", { className: "field" }, `Beschreibung${friend ? " (für die Meldung Pflicht)" : ""}`, note),
+    el("p", { className: "meta" }, `„Für mich markieren“ setzt ein ⚑ am Buch und in der Liste unter Einstellungen.${friend ? ` „An ${friendNick} melden“ schickt den Text an ${friendNick}.` : ""}`),
+    msg,
+    buttons
+  );
+  $("flag-dialog").showModal();
+}
+$("flag-close").onclick = () => $("flag-dialog").close();
+
+// Einstellungen › Fehler & Meldungen: eigene Markierungen, Meldungen an mich, meine Meldungen
+async function renderFlagTool() {
+  const box = $("flag-tool");
+  if (!box || !me) return;
+  const flagged = [...myLibrary, ...myKids].filter((b) => b.entry && b.entry.flagKind);
+  const section = (title, ...rows) => el("div", { className: "tool-sec flag-sec" }, el("p", { className: "meta" }, el("strong", {}, title)), ...rows);
+  const mineRows = flagged.length ? flagged.map((b) => {
+    const open = el("button", { className: "flag-open", type: "button" }, el("strong", {}, b.title), el("span", { className: "meta" }, `${flagKindLabel(b.entry.flagKind)}${b.entry.flagNote ? ": " + b.entry.flagNote : ""}`));
+    open.onclick = () => showDetail(b, false);
+    const ok = el("button", { className: "btn secondary small", type: "button" }, "✓ Erledigt");
+    ok.onclick = async () => { ok.disabled = true; try { await setFlag(b.id, null, null); } catch (err) { ok.disabled = false; } };
+    return el("div", { className: "flag-row" }, open, el("div", { className: "flag-btns" }, ok));
+  }) : [el("p", { className: "meta" }, "Keine Bücher markiert.")];
+  const parts = [section("Zu korrigieren (nur für dich)", ...mineRows)];
+
+  let reports = null;
+  try {
+    const { data, error } = await sb.from("book_reports").select("id, created_at, reporter, recipient, book_id, title, authors, isbn, kind, note, status").order("created_at", { ascending: false }).limit(100);
+    if (!error) reports = data;
+  } catch (err) {}
+  if (reports) {
+    const incoming = reports.filter((r) => r.recipient === me.id);
+    const outgoing = reports.filter((r) => r.reporter === me.id);
+    const inRows = incoming.length ? incoming.map((r) => {
+      const info = el("div", { className: "flag-open static" }, el("strong", {}, r.title), el("span", { className: "meta" }, `${flagKindLabel(r.kind)}: ${r.note}`), el("span", { className: "meta" }, `${r.authors || ""}${r.isbn ? " · ISBN " + r.isbn : ""} · ${new Date(r.created_at).toLocaleDateString("de-DE")}${r.status === "done" ? " · erledigt" : ""}`));
+      const btns = [];
+      const openBtn = el("button", { className: "btn secondary small", type: "button" }, "Buch öffnen");
+      openBtn.onclick = async () => {
+        openBtn.disabled = true;
+        try {
+          const all = await fetchLibrary(r.reporter, "all");
+          const b = all.find((x) => x.id === r.book_id);
+          if (b) showDetail(b, true); else openBtn.textContent = "nicht gefunden";
+        } catch (err) { openBtn.textContent = "nicht erreichbar"; }
+        openBtn.disabled = false;
+      };
+      btns.push(openBtn);
+      if (r.status === "open") {
+        const ok = el("button", { className: "btn small", type: "button" }, "✓ Erledigt");
+        ok.onclick = async () => { ok.disabled = true; const { error } = await sb.rpc("resolve_book_report", { p_id: r.id }); if (error) ok.disabled = false; else renderFlagTool(); };
+        btns.push(ok);
+      }
+      return el("div", { className: "flag-row" + (r.status === "done" ? " done" : "") }, info, el("div", { className: "flag-btns" }, ...btns));
+    }) : [el("p", { className: "meta" }, "Keine Meldungen.")];
+    parts.push(section(`Meldungen von ${friendNick}`, ...inRows));
+    if (outgoing.length) {
+      parts.push(section(`Meine Meldungen an ${friendNick}`, ...outgoing.map((r) => {
+        const info = el("div", { className: "flag-open static" }, el("strong", {}, r.title), el("span", { className: "meta" }, `${flagKindLabel(r.kind)}: ${r.note}`), el("span", { className: "meta" }, r.status === "done" ? "erledigt ✓" : "offen"));
+        const btns = [];
+        if (r.status === "open") {
+          const del = el("button", { className: "btn secondary small", type: "button" }, "Zurückziehen");
+          del.onclick = async () => { del.disabled = true; const { error } = await sb.from("book_reports").delete().eq("id", r.id); if (error) del.disabled = false; else renderFlagTool(); };
+          btns.push(del);
+        }
+        return el("div", { className: "flag-row" + (r.status === "done" ? " done" : "") }, info, el("div", { className: "flag-btns" }, ...btns));
+      })));
+    }
+  } else if (friend) {
+    parts.push(el("p", { className: "meta" }, "Meldungen sind noch nicht eingerichtet: Migration 051 in Supabase ausführen."));
+  }
+  box.replaceChildren(...parts);
 }
 
 function renderGenreManage() {
@@ -2908,6 +3047,9 @@ function showDetail(book, readOnly = false, preset = null) {
         }
       };
       actions.append(removeBtn);
+      const flagBtn = el("button", { className: "btn secondary", type: "button" }, entry.flagKind ? "⚑ Markiert" : "⚑ Fehler melden");
+      flagBtn.onclick = () => openFlagDialog(book, () => { flagBtn.textContent = book.entry && book.entry.flagKind ? "⚑ Markiert" : "⚑ Fehler melden"; });
+      actions.append(flagBtn);
     }
     // Bewertung nachträglich auf die Pinnwand bringen (z. B. nach "Überspringen")
     const pinRow = el("div", { className: "field" });
@@ -4387,6 +4529,7 @@ function renderHome() {
   renderGenreManage();
   renderSeriesManage();
   renderVolumeTool();
+  renderFlagTool();
   renderRecs();
   refreshRecs();
 }

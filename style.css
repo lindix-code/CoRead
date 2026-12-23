@@ -1660,3 +1660,16 @@ input.slider:focus, input.slider:focus-visible { outline: none; }
 #bdone-dialog .actions { margin-top: 12px; }
 
 .bcard-back { display: block; margin: 8px auto 0; }
+
+/* Fehler markieren und melden */
+.card { position: relative; }
+.flag-badge { position: absolute; top: 6px; left: 6px; background: #c0392b; color: #fff; border-radius: 10px; padding: 0 6px; font-size: 0.8rem; line-height: 1.4; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); }
+#flag-dialog { width: min(480px, 96vw); }
+#flag-dialog textarea, #flag-dialog select { width: 100%; box-sizing: border-box; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; margin-top: 4px; }
+#flag-dialog .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.flag-sec { margin-bottom: 14px; }
+.flag-row { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; border-top: 1px solid var(--line); }
+.flag-row.done { opacity: 0.6; }
+.flag-open { display: flex; flex-direction: column; gap: 2px; text-align: left; background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+.flag-open.static { cursor: default; }
+.flag-btns { display: flex; flex-wrap: wrap; gap: 8px; }

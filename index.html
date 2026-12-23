@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>BookClub</title>
-  <link rel="stylesheet" href="style.css?v=279">
+  <link rel="stylesheet" href="style.css?v=280">
   <link id="fav-link" rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=2">
   <link id="touch-link" rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=2">
   <link rel="manifest" href="manifest.webmanifest?v=3">
@@ -292,6 +292,14 @@
         </details>
 
         <details class="settings-item">
+          <summary><span class="sum-left"><svg class="sum-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 22V4"/><path d="M4 4h13l-2.5 4L17 12H4"/></svg>Fehler &amp; Meldungen</span></summary>
+          <div class="settings-body">
+            <p class="meta">Im Buch (Bearbeiten) findest du „⚑ Fehler melden“. Du kannst dir ein Buch zum späteren Korrigieren markieren oder den Fehler beschreiben und der Freundin melden.</p>
+            <div id="flag-tool"></div>
+          </div>
+        </details>
+
+        <details class="settings-item">
           <summary><span class="sum-left"><svg class="sum-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1"/></svg>Genres verwalten</span></summary>
           <div class="settings-body">
             <p class="meta">Genres umbenennen, zusammenlegen (gleichen Namen eingeben) oder löschen.</p>
@@ -500,6 +508,12 @@
     <div id="prop-content"></div>
   </dialog>
 
+  <dialog id="flag-dialog">
+    <button id="flag-close" class="close" aria-label="Schließen"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <h2>Fehler im Buch</h2>
+    <div id="flag-content"></div>
+  </dialog>
+
   <dialog id="rec-dialog">
     <button id="rec-close" class="close" aria-label="Schließen"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     <h2>Feedback zum Vorschlag</h2>
@@ -590,7 +604,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=282"></script>
+  <script src="app.js?v=283"></script>
   <script src="import.js?v=3"></script>
 </body>
 </html>
