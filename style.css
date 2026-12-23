@@ -1673,3 +1673,9 @@ input.slider:focus, input.slider:focus-visible { outline: none; }
 .flag-open { display: flex; flex-direction: column; gap: 2px; text-align: left; background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; }
 .flag-open.static { cursor: default; }
 .flag-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.card.flagged { outline: 3px solid #e0a82e; outline-offset: -1px; background: color-mix(in srgb, #f6d77a 30%, var(--card)); }
+.flag-badge { background: #e0a82e; }
+.btn.on { background: #e0a82e; color: #2b2b2b; border-color: #e0a82e; }
+.flag-chips { margin: 6px 0 10px; }
+.detail-pane .actions { flex-wrap: wrap; }
+.detail-pane .actions .btn { flex: 1 1 auto; }

@@ -1045,6 +1045,7 @@ function bookCard(book, readOnly, listKey) {
   const vol = (book.entry && book.entry.volume) || splitVolume(book).volume;
   if (vol) card.append(el("div", { className: "meta card-band" }, volLabel(vol)));
   card.append(audioBadge(book));
+  if (!readOnly && book.entry && book.entry.flagKind) card.classList.add("flagged");
   if (!readOnly && book.entry && book.entry.flagKind) card.append(el("span", { className: "flag-badge", title: "Zu korrigieren: " + flagKindLabel(book.entry.flagKind) }, "⚑"));
   if (libSelected.has(book.id)) card.classList.add("selected");
   card.onclick = () => {
@@ -1496,8 +1497,10 @@ function renderVolumeTool() {
 }
 
 // ---------- Fehler markieren und melden (Migration 051) ----------
-const FLAG_KINDS = [["title", "Titel oder Autor:in falsch"], ["cover", "Cover falsch"], ["pages", "Seitenzahl falsch"], ["isbn", "ISBN falsch"], ["series", "Reihe oder Band falsch"], ["other", "Sonstiges"]];
-const flagKindLabel = (k) => (FLAG_KINDS.find((x) => x[0] === k) || [0, "Fehler"])[1];
+const FLAG_KINDS = [["author", "Falscher Autor"], ["title", "Falscher Titel"], ["cover", "Falsches Cover"], ["blurry", "Cover pixelig"], ["pages", "Falsche Seitenzahl"], ["isbn", "Falsche ISBN"], ["series", "Falsche Reihe oder Band"], ["other", "Sonstiges"]];
+const flagKindLabel = (k) => k === "mark" ? "Markiert" : String(k || "").split(",").map((x) => (FLAG_KINDS.find((f) => f[0] === x) || [0, x])[1]).filter(Boolean).join(", ") || "Fehler";
+// Zazas Konto meldet Fehler, bei Lindi landen die Meldungen
+const canReport = () => !!friend && isOwnerOfThea();
 
 async function setFlag(bookId, kind, note) {
   const { error } = await sb.from("library_entries")
@@ -1510,58 +1513,42 @@ async function setFlag(bookId, kind, note) {
   renderKids();
 }
 
-// Dialog: Fehlerart wählen, kurz beschreiben, dann für sich markieren oder der Freundin melden
-function openFlagDialog(book, onChange) {
-  const e = book.entry || {};
-  const kind = el("select", {}, ...FLAG_KINDS.map(([v, t]) => el("option", { value: v }, t)));
-  kind.value = e.flagKind || "other";
+// Fehler melden (nur Zaza): Fehlerarten antippen, kurz beschreiben, an Lindi schicken
+function openReportDialog(book) {
+  const chosen = new Set();
+  const chips = el("div", { className: "chips flag-chips" }, ...FLAG_KINDS.map(([v, t]) => {
+    const c = el("button", { className: "chip toggle", type: "button" }, t);
+    c.onclick = () => { if (chosen.has(v)) chosen.delete(v); else chosen.add(v); c.classList.toggle("on", chosen.has(v)); };
+    return c;
+  }));
   const note = el("textarea", { rows: 4, maxLength: 500, placeholder: "Was stimmt nicht? Zum Beispiel: Titel zeigt ein anderes Buch, richtige Seitenzahl wäre 412 …" });
-  note.value = e.flagNote || "";
   const msg = el("p", { className: "meta", role: "status" });
-  const done = () => { $("flag-dialog").close(); if (onChange) onChange(); };
-  const guard = async (btn, fn) => {
-    btn.disabled = true;
+  const send = el("button", { className: "btn", type: "button" }, `An ${friendNick} melden`);
+  send.onclick = async () => {
+    if (!chosen.size && !note.value.trim()) { msg.textContent = "Tippe mindestens eine Fehlerart an oder beschreibe den Fehler."; return; }
+    send.disabled = true;
     msg.textContent = "";
-    try { await fn(); } catch (err) {
-      const text = (err && err.message) || String(err);
-      msg.textContent = "Hat nicht geklappt: " + text + (/flag_|book_reports|report_book/.test(text) ? " (Migration 051 in Supabase ausführen)" : "");
-      btn.disabled = false;
+    const kinds = FLAG_KINDS.map((f) => f[0]).filter((k) => chosen.has(k)).join(",") || "other";
+    const text = note.value.trim() || FLAG_KINDS.filter((f) => chosen.has(f[0])).map((f) => f[1]).join(", ");
+    const { error } = await sb.rpc("report_book", { p_book_id: book.id, p_title: book.title, p_authors: (book.authors || []).join(", "), p_isbn: book.isbn || null, p_kind: kinds, p_note: text });
+    if (error) {
+      msg.textContent = "Hat nicht geklappt: " + error.message + (/report_book|book_reports/.test(error.message || "") ? " (Migration 051 in Supabase ausführen)" : "");
+      send.disabled = false;
+      return;
     }
+    msg.textContent = `Gemeldet. ${friendNick} sieht es im Glöckchen.`;
+    send.textContent = "Gemeldet ✓";
+    renderFlagTool();
+    setTimeout(() => $("flag-dialog").close(), 1200);
   };
-  const mine = el("button", { className: "btn", type: "button" }, e.flagKind ? "Markierung ändern" : "Für mich markieren");
-  mine.onclick = () => guard(mine, async () => {
-    await setFlag(book.id, kind.value, note.value.trim().slice(0, 500));
-    book.entry = { ...e, flagKind: kind.value, flagNote: note.value.trim() || null };
-    done();
-  });
-  const buttons = el("div", { className: "actions" }, mine);
-  if (friend) {
-    const report = el("button", { className: "btn secondary", type: "button" }, `An ${friendNick} melden`);
-    report.onclick = () => {
-      if (!note.value.trim()) { msg.textContent = "Bitte beschreibe den Fehler kurz, damit er sich beheben lässt."; note.focus(); return; }
-      guard(report, async () => {
-        const { error } = await sb.rpc("report_book", { p_book_id: book.id, p_title: book.title, p_authors: (book.authors || []).join(", "), p_isbn: book.isbn || null, p_kind: kind.value, p_note: note.value.trim() });
-        if (error) throw error;
-        msg.textContent = `Gemeldet. ${friendNick} sieht es im Glöckchen.`;
-        report.textContent = "Gemeldet ✓";
-        renderFlagTool();
-      });
-    };
-    buttons.append(report);
-  }
-  if (e.flagKind) {
-    const clear = el("button", { className: "btn secondary", type: "button" }, "Markierung entfernen");
-    clear.onclick = () => guard(clear, async () => { await setFlag(book.id, null, null); book.entry = { ...e, flagKind: null, flagNote: null }; done(); });
-    buttons.append(clear);
-  }
   $("flag-content").replaceChildren(
     el("div", { className: "title" }, book.title),
     el("div", { className: "author" }, (book.authors || []).join(", ")),
-    el("label", { className: "field" }, "Was ist falsch?", kind),
-    el("label", { className: "field" }, `Beschreibung${friend ? " (für die Meldung Pflicht)" : ""}`, note),
-    el("p", { className: "meta" }, `„Für mich markieren“ setzt ein ⚑ am Buch und in der Liste unter Einstellungen.${friend ? ` „An ${friendNick} melden“ schickt den Text an ${friendNick}.` : ""}`),
+    el("p", { className: "meta" }, "Was stimmt nicht? (mehrere möglich)"),
+    chips,
+    el("label", { className: "field" }, "Notiz (optional)", note),
     msg,
-    buttons
+    el("div", { className: "actions" }, send)
   );
   $("flag-dialog").showModal();
 }
@@ -1611,7 +1598,7 @@ async function renderFlagTool() {
       }
       return el("div", { className: "flag-row" + (r.status === "done" ? " done" : "") }, info, el("div", { className: "flag-btns" }, ...btns));
     }) : [el("p", { className: "meta" }, "Keine Meldungen.")];
-    parts.push(section(`Meldungen von ${friendNick}`, ...inRows));
+    if (!canReport()) parts.push(section(`Meldungen von ${friendNick}`, ...inRows));
     if (outgoing.length) {
       parts.push(section(`Meine Meldungen an ${friendNick}`, ...outgoing.map((r) => {
         const info = el("div", { className: "flag-open static" }, el("strong", {}, r.title), el("span", { className: "meta" }, `${flagKindLabel(r.kind)}: ${r.note}`), el("span", { className: "meta" }, r.status === "done" ? "erledigt ✓" : "offen"));
@@ -3047,9 +3034,28 @@ function showDetail(book, readOnly = false, preset = null) {
         }
       };
       actions.append(removeBtn);
-      const flagBtn = el("button", { className: "btn secondary", type: "button" }, entry.flagKind ? "⚑ Markiert" : "⚑ Fehler melden");
-      flagBtn.onclick = () => openFlagDialog(book, () => { flagBtn.textContent = book.entry && book.entry.flagKind ? "⚑ Markiert" : "⚑ Fehler melden"; });
-      actions.append(flagBtn);
+      // Einfache Markierung nur für mich: ein Tipp setzt oder löscht sie
+      const markBtn = el("button", { className: "btn secondary", type: "button" }, entry.flagKind ? "⚑ Markiert" : "⚑ Markieren");
+      markBtn.onclick = async () => {
+        markBtn.disabled = true;
+        try {
+          const on = !(book.entry && book.entry.flagKind);
+          await setFlag(book.id, on ? "mark" : null, null);
+          book.entry = { ...book.entry, flagKind: on ? "mark" : null };
+          markBtn.textContent = on ? "⚑ Markiert" : "⚑ Markieren";
+          markBtn.classList.toggle("on", on);
+        } catch (err) {
+          msg.textContent = "Markieren hat nicht geklappt: " + err.message + (/flag_/.test(err.message || "") ? " (Migration 051 in Supabase ausführen)" : "");
+        }
+        markBtn.disabled = false;
+      };
+      markBtn.classList.toggle("on", !!entry.flagKind);
+      actions.append(markBtn);
+      if (canReport()) {
+        const reportBtn = el("button", { className: "btn secondary", type: "button" }, "Fehler melden");
+        reportBtn.onclick = () => openReportDialog(book);
+        actions.append(reportBtn);
+      }
     }
     // Bewertung nachträglich auf die Pinnwand bringen (z. B. nach "Überspringen")
     const pinRow = el("div", { className: "field" });
