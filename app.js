@@ -1036,8 +1036,9 @@ function audioBadge(book) {
 
 function bookCard(book, readOnly, listKey) {
   const card = el("button", { className: "card", type: "button" });
+  const coverWrap = el("div", { className: "card-cover" }, coverElement(book));
   card.append(
-    coverElement(book),
+    coverWrap,
     el("div", { className: "title" }, book.title),
     el("div", { className: "author" }, book.authors.join(", "))
   );
@@ -1067,7 +1068,7 @@ function bookCard(book, readOnly, listKey) {
     };
     flag.onclick = toggle;
     flag.onkeydown = (ev) => { if (ev.key === "Enter" || ev.key === " ") toggle(ev); };
-    card.append(flag);
+    coverWrap.append(flag);
   }
   if (libSelected.has(book.id)) card.classList.add("selected");
   card.onclick = () => {
