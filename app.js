@@ -5478,6 +5478,18 @@ async function seedBuddy() {
   }
 }
 
+// Vorschläge ohne Doppelte (dasselbe Buch in anderer Ausgabe nur einmal) und ohne den aktuellen Buddy Read
+function buddyProposals() {
+  const active = buddy.reads.find((r) => r.status === "active");
+  const out = [];
+  for (const r of buddy.reads.filter((x) => x.status === "proposed").sort((x, y) => (x.rank ?? 999) - (y.rank ?? 999) || (x.created_at < y.created_at ? -1 : 1))) {
+    if (active && sameBook(active.book, r.book)) continue;
+    if (out.some((q) => sameBook(q.book, r.book))) continue;
+    out.push(r);
+  }
+  return out;
+}
+
 // Gesamtreihenfolge der Vorschläge: jede Person ordnet für sich, Platz 1 gibt die meisten Punkte, die Punkte werden addiert
 function buddyRanking(list) {
   const n = list.length;
@@ -6175,7 +6187,7 @@ $("bdone-close").onclick = () => $("bdone-dialog").close();
 
 // Detailfenster eines Next-Read-Vorschlags: Reihenfolge, Abstimmung, kurze Debatte, Entfernen
 function openProposal(id) {
-  const proposed = buddy.reads.filter((r) => r.status === "proposed");
+  const proposed = buddyProposals();
   const info = buddyRanking(proposed);
   const ranked = info.rows.map((r) => r.p);
   const idx = ranked.findIndex((r) => r.id === id);
@@ -6255,7 +6267,7 @@ $("prop-close").onclick = () => $("prop-dialog").close();
 
 // Persönliche Reihenfolge der Next-Read-Vorschläge: mit Pfeilen sortieren, Platz 1 = größte Wunschkandidatin
 function openRankEditor() {
-  const proposed = buddy.reads.filter((r) => r.status === "proposed");
+  const proposed = buddyProposals();
   const info = buddyRanking(proposed);
   const n = proposed.length;
   const myRow = (p) => buddy.ranks.find((x) => x.read_id === p.id && x.user_id === me.id);
@@ -8134,7 +8146,7 @@ async function addProfileBook(kind, book) {
       return;
     }
     if (kind === "buddy") {
-      if (buddy.reads.filter((r) => r.status === "proposed").length >= BUDDY_MAX) {
+      if (buddyProposals().length >= BUDDY_MAX) {
         $("add-status").textContent = `Es sind schon ${BUDDY_MAX} Vorschläge da. Nimm erst einen heraus.`;
         return;
       }
