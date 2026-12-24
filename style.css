@@ -1686,5 +1686,5 @@ input.slider:focus, input.slider:focus-visible { outline: none; }
 /* Format-Symbole (Hörbuch, E-Book): heller Strich auf dunklem Kreis, auf jedem Cover und in jedem Layout lesbar */
 .card-cover { position: relative; }
 .badge-audio, .badge-ebook { width: 26px; height: 26px; border-radius: 50%; background: rgba(0, 0, 0, 0.6); color: #fff; display: flex; align-items: center; justify-content: center; }
-.badge-audio img { width: 16px; height: 16px; filter: brightness(0) invert(1); }
+.badge-audio img { width: 16px; height: 16px; aspect-ratio: auto; object-fit: contain; border-radius: 0; background: none; box-shadow: none; display: block; filter: brightness(0) invert(1); }
 .badge-ebook svg { width: 16px; height: 16px; display: block; filter: none; }
