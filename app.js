@@ -1046,7 +1046,27 @@ function bookCard(book, readOnly, listKey) {
   if (vol) card.append(el("div", { className: "meta card-band" }, volLabel(vol)));
   card.append(audioBadge(book));
   if (!readOnly && book.entry && book.entry.flagKind) card.classList.add("flagged");
-  if (!readOnly && book.entry && book.entry.flagKind) card.append(el("span", { className: "flag-badge", title: "Zu korrigieren: " + flagKindLabel(book.entry.flagKind) }, "⚑"));
+  if (!readOnly && book.entry) {
+    // Fähnchen auf der Karte: ein Tipp markiert oder entfernt die Markierung (nur für mich)
+    const on = !!book.entry.flagKind;
+    const flag = el("span", { className: "card-flag" + (on ? " on" : ""), role: "button", tabindex: "0" });
+    flag.title = on ? "Markierung entfernen" : "Zum späteren Korrigieren markieren";
+    flag.setAttribute("aria-label", flag.title);
+    flag.setAttribute("aria-pressed", String(on));
+    flag.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg>';
+    const toggle = async (ev) => {
+      ev.stopPropagation();
+      ev.preventDefault();
+      try {
+        await setFlag(book.id, on ? null : "mark", null);
+      } catch (err) {
+        alert("Markieren hat nicht geklappt: " + err.message + (/flag_/.test(err.message || "") ? " (Migration 051 in Supabase ausführen)" : ""));
+      }
+    };
+    flag.onclick = toggle;
+    flag.onkeydown = (ev) => { if (ev.key === "Enter" || ev.key === " ") toggle(ev); };
+    card.append(flag);
+  }
   if (libSelected.has(book.id)) card.classList.add("selected");
   card.onclick = () => {
     if (libSelectMode && !readOnly && card.closest("#library")) {
@@ -2504,32 +2524,6 @@ function showDetail(book, readOnly = false, preset = null) {
       )
     )
   );
-
-  // Fähnchen oben rechts auf der Startkachel: Markierung nur für mich, ein Tipp setzt oder löscht sie
-  if (!readOnly && entry) {
-    let flagOn = !!entry.flagKind;
-    const flagBtn = el("button", { className: "detail-flag" + (flagOn ? " on" : ""), type: "button" });
-    const paintFlag = () => {
-      flagBtn.classList.toggle("on", flagOn);
-      flagBtn.title = flagOn ? "Markierung entfernen" : "Zum späteren Korrigieren markieren";
-      flagBtn.setAttribute("aria-label", flagBtn.title);
-      flagBtn.setAttribute("aria-pressed", String(flagOn));
-    };
-    flagBtn.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg>';
-    paintFlag();
-    flagBtn.onclick = async () => {
-      flagBtn.disabled = true;
-      try {
-        await setFlag(book.id, flagOn ? null : "mark", null);
-        flagOn = !flagOn;
-        paintFlag();
-      } catch (err) {
-        alert("Markieren hat nicht geklappt: " + err.message + (/flag_/.test(err.message || "") ? " (Migration 051 in Supabase ausführen)" : ""));
-      }
-      flagBtn.disabled = false;
-    };
-    top.append(flagBtn);
-  }
 
   // Beschreibungen von Google können HTML enthalten – wir zeigen nur reinen Text.
   const description = el("p", { className: "description" });
