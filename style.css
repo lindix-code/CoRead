@@ -1679,3 +1679,9 @@ input.slider:focus, input.slider:focus-visible { outline: none; }
 .flag-chips { margin: 6px 0 10px; }
 .detail-pane .actions { flex-wrap: wrap; }
 .detail-pane .actions .btn { flex: 1 1 auto; }
+
+/* Markieren: kleines Fähnchen oben rechts auf der Startkachel des Steckbriefs */
+.detail-top { position: relative; }
+.detail-flag { position: absolute; top: -4px; right: -4px; border: 0; background: none; color: var(--muted); padding: 6px; cursor: pointer; border-radius: 50%; line-height: 0; }
+.detail-flag.on { color: #e0a82e; }
+.detail-flag.on svg { fill: #e0a82e; }

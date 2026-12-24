@@ -2505,6 +2505,32 @@ function showDetail(book, readOnly = false, preset = null) {
     )
   );
 
+  // Fähnchen oben rechts auf der Startkachel: Markierung nur für mich, ein Tipp setzt oder löscht sie
+  if (!readOnly && entry) {
+    let flagOn = !!entry.flagKind;
+    const flagBtn = el("button", { className: "detail-flag" + (flagOn ? " on" : ""), type: "button" });
+    const paintFlag = () => {
+      flagBtn.classList.toggle("on", flagOn);
+      flagBtn.title = flagOn ? "Markierung entfernen" : "Zum späteren Korrigieren markieren";
+      flagBtn.setAttribute("aria-label", flagBtn.title);
+      flagBtn.setAttribute("aria-pressed", String(flagOn));
+    };
+    flagBtn.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg>';
+    paintFlag();
+    flagBtn.onclick = async () => {
+      flagBtn.disabled = true;
+      try {
+        await setFlag(book.id, flagOn ? null : "mark", null);
+        flagOn = !flagOn;
+        paintFlag();
+      } catch (err) {
+        alert("Markieren hat nicht geklappt: " + err.message + (/flag_/.test(err.message || "") ? " (Migration 051 in Supabase ausführen)" : ""));
+      }
+      flagBtn.disabled = false;
+    };
+    top.append(flagBtn);
+  }
+
   // Beschreibungen von Google können HTML enthalten – wir zeigen nur reinen Text.
   const description = el("p", { className: "description" });
   description.textContent = plainText(book.description) || "Keine Beschreibung vorhanden.";
@@ -3034,23 +3060,6 @@ function showDetail(book, readOnly = false, preset = null) {
         }
       };
       actions.append(removeBtn);
-      // Einfache Markierung nur für mich: ein Tipp setzt oder löscht sie
-      const markBtn = el("button", { className: "btn secondary", type: "button" }, entry.flagKind ? "⚑ Markiert" : "⚑ Markieren");
-      markBtn.onclick = async () => {
-        markBtn.disabled = true;
-        try {
-          const on = !(book.entry && book.entry.flagKind);
-          await setFlag(book.id, on ? "mark" : null, null);
-          book.entry = { ...book.entry, flagKind: on ? "mark" : null };
-          markBtn.textContent = on ? "⚑ Markiert" : "⚑ Markieren";
-          markBtn.classList.toggle("on", on);
-        } catch (err) {
-          msg.textContent = "Markieren hat nicht geklappt: " + err.message + (/flag_/.test(err.message || "") ? " (Migration 051 in Supabase ausführen)" : "");
-        }
-        markBtn.disabled = false;
-      };
-      markBtn.classList.toggle("on", !!entry.flagKind);
-      actions.append(markBtn);
       if (canReport()) {
         const reportBtn = el("button", { className: "btn secondary", type: "button" }, "Fehler melden");
         reportBtn.onclick = () => openReportDialog(book);
