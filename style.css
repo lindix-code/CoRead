@@ -1688,3 +1688,15 @@ input.slider:focus, input.slider:focus-visible { outline: none; }
 .badge-audio, .badge-ebook { width: 26px; height: 26px; border-radius: 50%; background: rgba(0, 0, 0, 0.6); color: #fff; display: flex; align-items: center; justify-content: center; }
 .badge-audio img { width: 16px; height: 16px; aspect-ratio: auto; object-fit: contain; border-radius: 0; background: none; box-shadow: none; display: block; filter: brightness(0) invert(1); }
 .badge-ebook svg { width: 16px; height: 16px; display: block; filter: none; }
+
+/* Next Read: persönliche Reihenfolge */
+.rk-list { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+.rk-row { display: flex; align-items: center; gap: 8px; }
+.rk-pos { width: 22px; text-align: center; font-weight: 700; color: var(--text2); }
+.rk-cover { width: 40px; flex-shrink: 0; }
+.rk-cover img, .rk-cover .cover-placeholder { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 4px; }
+.rk-text { flex: 1; min-width: 0; }
+.rk-title { font-weight: 600; font-size: 0.9rem; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.rk-new { margin-left: 6px; font-size: 0.65rem; padding: 1px 6px; border-radius: 99px; background: var(--mint); color: var(--on-accent); vertical-align: middle; }
+.rk-btn { width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface2); color: var(--text); font-size: 1.1rem; }
+.rk-btn:disabled { opacity: 0.3; }

@@ -5478,6 +5478,29 @@ async function seedBuddy() {
   }
 }
 
+// Gesamtreihenfolge der Vorschläge: jede Person ordnet für sich, Platz 1 gibt die meisten Punkte, die Punkte werden addiert
+function buddyRanking(list) {
+  const n = list.length;
+  const fid = friend && friend.id;
+  const rowOf = (p, uid) => buddy.ranks.find((x) => x.read_id === p.id && x.user_id === uid);
+  const posMap = (uid) => {
+    const sorted = [...list].sort((a, b) => {
+      const ra = rowOf(a, uid), rb = rowOf(b, uid);
+      return (ra ? ra.pos : 1e6) - (rb ? rb.pos : 1e6) || (a.created_at < b.created_at ? -1 : 1);
+    });
+    return new Map(sorted.map((p, i) => [p.id, i + 1]));
+  };
+  const has = (uid) => !!uid && list.some((p) => rowOf(p, uid));
+  const mineHas = has(me.id), theirHas = has(fid);
+  const mp = posMap(me.id), tp = posMap(fid);
+  const rows = list.map((p) => {
+    const m = mp.get(p.id), t = tp.get(p.id);
+    return { p, m, t, pts: (mineHas ? n - m + 1 : 0) + (theirHas ? n - t + 1 : 0), firsts: (mineHas && m === 1 ? 1 : 0) + (theirHas && t === 1 ? 1 : 0) };
+  });
+  rows.sort((a, b) => b.pts - a.pts || b.firsts - a.firsts || (a.p.rank ?? 999) - (b.p.rank ?? 999) || (a.p.created_at < b.p.created_at ? -1 : 1));
+  return { rows, mineHas, theirHas, n };
+}
+
 async function loadBuddy() {
   let res = await sb.from("buddy_reads").select("id, book_id, status, proposed_by, created_at, rank, books(*)").order("created_at");
   if (res.error) throw res.error;
@@ -5487,11 +5510,13 @@ async function loadBuddy() {
     if (res.error) throw res.error;
   }
   buddy.reads = res.data.map((r) => ({ ...r, book: dbToBook(r.books) }));
-  const [votes, comments] = await Promise.all([
+  const [votes, comments, ranks] = await Promise.all([
     sb.from("buddy_votes").select("read_id, user_id, vote"),
     sb.from("buddy_comments").select("id, read_id, user_id, body, page, created_at").order("created_at", { ascending: false }),
+    sb.from("buddy_ranks").select("read_id, user_id, pos"),
   ]);
   buddy.votes = votes.data || [];
+  buddy.ranks = ranks.error ? [] : ranks.data || [];
   buddy.comments = comments.data || [];
   // Gesperrte Kommentare der anderen Person (nur Seite und Anzahl, der Text wird von der Datenbank nicht ausgeliefert)
   buddy.locked = [];
@@ -5715,6 +5740,7 @@ function libLabel(lib) {
   return `${info.pct} % · S. ${Number.isFinite(page) && page > 0 ? page : 0}`;
 }
 
+const BUDDY_MAX = 5; // so viele Vorschläge dürfen unter Next Read stehen
 const BUDDY_FULL = true; // Next Read und Tracker sind seit 14.12. aus der Anzeige genommen, kommen später an neuem Platz zurück
 
 // Statistik und Buddy Read teilen sich eine Kachel; Chips wechseln, die Wahl wird gemerkt
@@ -5746,6 +5772,7 @@ async function renderBuddy() {
     if (proposals.some((q) => sameBook(q.book, r.book))) continue;
     proposals.push(r);
   }
+  const rankInfo = buddyRanking(proposals);
   box.replaceChildren();
 
   // --- aktuelles Buch: kompakte weiße Karte mit gemeinsamem Lesepfad ---
@@ -5849,15 +5876,14 @@ async function renderBuddy() {
     card.append(back);
     box.append(card);
   } else if (BUDDY_FULL) {
-    const yes = (p, uid) => buddy.votes.some((v) => v.read_id === p.id && v.vote && (uid ? v.user_id === uid : v.user_id !== me.id));
-    const ready = proposals.find((p) => yes(p, me.id) && yes(p, null));
+    const ready = proposals.length ? rankInfo.rows[0].p : null;
     const btns = el("div", { className: "hero-none-btns" });
     if (ready) {
       const go = el("button", { className: "btn", type: "button" }, "Starten");
-      go.onclick = () => startProposal(ready);
+      go.onclick = async () => { if (await askConfirm(`„${ready.book.title}“ als Buddy Read starten?`)) startProposal(ready); };
       btns.append(go);
     }
-    if (proposals.length < 3) {
+    if (proposals.length < BUDDY_MAX) {
       const sug = el("button", { className: "btn" + (ready ? " secondary" : ""), type: "button" }, "Buch vorschlagen");
       sug.onclick = () => {
         addKind = "buddy";
@@ -5880,7 +5906,7 @@ async function renderBuddy() {
           "div",
           { className: "hero-info" },
           el("div", { className: "hero-none-title" }, "Euer Buddy Read"),
-          el("p", { className: "meta hero-none-sub" }, ready ? `Ihr seid euch einig: „${ready.book.title}“ kann starten.` : "Gerade läuft keiner. Wählt unten euer nächstes Buch."),
+          el("p", { className: "meta hero-none-sub" }, ready ? `Euer Platz 1: „${ready.book.title}“ kann starten.` : "Gerade läuft keiner. Schlagt unten euer nächstes Buch vor."),
           btns
         )
       )
@@ -5888,10 +5914,10 @@ async function renderBuddy() {
   }
   if (!BUDDY_FULL) { paintDuo(); return; }
 
-  // --- Rangliste: bis zu drei Vorschläge, per Drag and Drop auf Platz 1 bis 3 ziehen ---
-  const ranked = [...proposals].sort((x, y) => (x.rank ?? 999) - (y.rank ?? 999) || (x.created_at < y.created_at ? -1 : 1));
+  // --- Rangliste: bis zu fünf Vorschläge, jede ordnet für sich, die Punkte ergeben die Reihenfolge ---
+  const ranked = rankInfo.rows.map((r) => r.p);
   const head = el("div", { className: "bprop-head" }, el("span", {}, "Next Read:"));
-  if (ranked.length < 3) {
+  if (ranked.length < BUDDY_MAX) {
     const addBtn = el("button", { className: "bprop-add", type: "button" }, "+");
     addBtn.setAttribute("aria-label", "Buch vorschlagen");
     addBtn.onclick = () => {
@@ -5907,17 +5933,7 @@ async function renderBuddy() {
     head.append(addBtn);
   }
   box.append(head);
-  if (!ranked.length) box.append(el("p", { className: "meta" }, "Noch keine Vorschläge. Mit + schlägst du ein Buch vor (bis zu drei)."));
-  const thumb = thumbSvg;
-  const voteOf = (p, uid) => buddy.votes.find((v) => v.read_id === p.id && (uid ? v.user_id === uid : v.user_id !== me.id));
-  const castVote = async (p, value) => {
-    const myVote = buddy.votes.find((v) => v.read_id === p.id && v.user_id === me.id);
-    const { error } = myVote && myVote.vote === value
-      ? await sb.from("buddy_votes").delete().eq("read_id", p.id).eq("user_id", me.id)
-      : await sb.from("buddy_votes").upsert({ read_id: p.id, user_id: me.id, vote: value }, { onConflict: "read_id,user_id" });
-    if (error) return alert("Das hat nicht geklappt: " + error.message);
-    await renderBuddy();
-  };
+  if (!ranked.length) box.append(el("p", { className: "meta" }, "Noch keine Vorschläge. Mit + schlägst du ein Buch vor (bis zu fünf)."));
   // Karussell: das mittlere Buch ist am größten, die Nachbarn schrumpfen
   if (ranked.length) {
     const flow = el("div", { className: "bflow" });
@@ -5936,22 +5952,15 @@ async function renderBuddy() {
       shown = i;
       buddyFlowIdx = i;
       const p = ranked[i];
-      const myVote = voteOf(p, me.id);
-      const theirVote = voteOf(p, null);
-      const up = el("button", { className: "bprop-btn" + (myVote && myVote.vote ? " on" : ""), type: "button", title: "Daumen hoch" });
-      const down = el("button", { className: "bprop-btn no" + (myVote && !myVote.vote ? " on" : ""), type: "button", title: "Daumen runter" });
-      up.innerHTML = thumb(true);
-      down.innerHTML = thumb(false);
-      up.setAttribute("aria-label", "Daumen hoch");
-      down.setAttribute("aria-label", "Daumen runter");
-      up.onclick = () => castVote(p, true);
-      down.onclick = () => castVote(p, false);
-      const chip = el("span", { className: "bgal-chip " + (theirVote ? (theirVote.vote ? "yes" : "no") : "") }, theirVote ? (theirVote.vote ? `${nick}: dafür` : `${nick}: dagegen`) : `${nick}: offen`);
+      const row = rankInfo.rows[i];
+      const both = rankInfo.mineHas && rankInfo.theirHas;
+      const info = `Du: ${rankInfo.mineHas ? "Platz " + row.m : "offen"} · ${nick}: ${rankInfo.theirHas ? "Platz " + row.t : "offen"}`;
+      const chip = el("span", { className: "bgal-chip " + (both ? "yes" : "") }, both ? `zusammen ${row.pts} Punkte` : !rankInfo.mineHas ? "du hast noch nicht sortiert" : !rankInfo.theirHas ? `wartet auf ${nick}` : "");
       const nC = buddy.comments.filter((c) => c.read_id === p.id).length;
       cap.replaceChildren(
         el("div", { className: "bflow-title" }, p.book.title),
         el("div", { className: "meta" }, p.book.authors.join(", ")),
-        el("div", { className: "bflow-votes" }, up, down, chip, ...(nC ? [el("span", { className: "bgal-cmt meta" }, `${nC} Kommentar${nC === 1 ? "" : "e"}`)] : []))
+        el("div", { className: "bflow-votes" }, el("span", { className: "meta" }, info), chip, ...(nC ? [el("span", { className: "bgal-cmt meta" }, `${nC} Kommentar${nC === 1 ? "" : "e"}`)] : []))
       );
     };
     const paintFlow = () => {
@@ -5979,14 +5988,10 @@ async function renderBuddy() {
     });
     paintCap(start);
   }
-  const agreed = ranked.find((p) => {
-    const mv = voteOf(p, me.id), tv = voteOf(p, null);
-    return mv && mv.vote && tv && tv.vote;
-  });
-  if (agreed) {
-    const start = el("button", { className: "btn bgal-start", type: "button" }, `${agreed.book.title} starten · ihr seid euch einig`);
-    start.onclick = () => startProposal(agreed);
-    box.append(start);
+  if (ranked.length) {
+    const sortBtn = el("button", { className: "btn secondary bgal-start", type: "button" }, rankInfo.mineHas ? "Meine Reihenfolge ändern" : "Meine Reihenfolge festlegen");
+    sortBtn.onclick = () => openRankEditor();
+    box.append(sortBtn);
   }
 
   // --- Gemeinsam gelesen: abgeschlossene Buddy Reads wie im Bookjournal untereinander ---
@@ -6170,54 +6175,30 @@ $("bdone-close").onclick = () => $("bdone-dialog").close();
 
 // Detailfenster eines Next-Read-Vorschlags: Reihenfolge, Abstimmung, kurze Debatte, Entfernen
 function openProposal(id) {
-  const ranked = [...buddy.reads.filter((r) => r.status === "proposed")].sort((x, y) => (x.rank ?? 999) - (y.rank ?? 999) || (x.created_at < y.created_at ? -1 : 1));
+  const proposed = buddy.reads.filter((r) => r.status === "proposed");
+  const info = buddyRanking(proposed);
+  const ranked = info.rows.map((r) => r.p);
   const idx = ranked.findIndex((r) => r.id === id);
   if (idx < 0) {
     if ($("prop-dialog").open) $("prop-dialog").close();
     return;
   }
   const p = ranked[idx];
+  const row = info.rows[idx];
   const nick = friendNick || "deine Freundin";
-  const votes = buddy.votes.filter((v) => v.read_id === p.id);
-  const myVote = votes.find((v) => v.user_id === me.id);
-  const theirVote = votes.find((v) => v.user_id !== me.id);
-  const fmt = (v) => (v ? (v.vote ? "dafür" : "dagegen") : "noch offen");
   const refresh = async () => {
     await renderBuddy();
     openProposal(id);
   };
-  const vote = async (value) => {
-    const { error } = myVote && myVote.vote === value
-      ? await sb.from("buddy_votes").delete().eq("read_id", p.id).eq("user_id", me.id)
-      : await sb.from("buddy_votes").upsert({ read_id: p.id, user_id: me.id, vote: value }, { onConflict: "read_id,user_id" });
-    if (error) return alert("Das hat nicht geklappt: " + error.message);
-    await refresh();
-  };
-
+  const place = (has, n) => (has ? `Platz ${n}` : "offen");
   const top = el("div", { className: "prop-top" }, el("div", { className: "bprop-cover" }, buddyCover(p.book)),
-    el("div", {}, el("div", { className: "bprop-title" }, p.book.title), el("div", { className: "meta" }, p.book.authors.join(", ")), el("div", { className: "meta" }, `Platz ${idx + 1} · Du: ${fmt(myVote)} · ${nick}: ${fmt(theirVote)}`)));
-  const upBtn = el("button", { className: "btn prop-thumb" + (myVote && myVote.vote ? "" : " secondary"), type: "button" });
-  const downBtn = el("button", { className: "btn prop-thumb" + (myVote && !myVote.vote ? "" : " secondary"), type: "button" });
-  upBtn.innerHTML = thumbSvg(true);
-  downBtn.innerHTML = thumbSvg(false);
-  upBtn.setAttribute("aria-label", "Daumen hoch");
-  downBtn.setAttribute("aria-label", "Daumen runter");
-  upBtn.onclick = () => vote(true);
-  downBtn.onclick = () => vote(false);
-  const rows = [top, el("div", { className: "actions" }, upBtn, downBtn)];
+    el("div", {}, el("div", { className: "bprop-title" }, p.book.title), el("div", { className: "meta" }, p.book.authors.join(", ")), el("div", { className: "meta" }, `Gesamt Platz ${idx + 1} · Du: ${place(info.mineHas, row.m)} · ${nick}: ${place(info.theirHas, row.t)}`)));
+  const rows = [top];
+  const sortBtn = el("button", { className: "btn secondary", type: "button" }, "Meine Reihenfolge festlegen");
+  sortBtn.onclick = () => openRankEditor();
+  rows.push(el("div", { className: "actions" }, sortBtn));
 
-  if (idx > 0) {
-    const first = el("button", { className: "btn secondary", type: "button" }, "Auf Platz 1 setzen");
-    first.onclick = async () => {
-      const order = [p, ...ranked.filter((x) => x !== p)];
-      await Promise.all(order.map((x, i) => sb.from("buddy_reads").update({ rank: i + 1 }).eq("id", x.id)));
-      buddyFlowIdx = 0;
-      await refresh();
-    };
-    rows.push(el("div", { className: "actions" }, first));
-  }
-
-  if (myVote && myVote.vote && theirVote && theirVote.vote) {
+  if (idx === 0 && !buddy.reads.some((r) => r.status === "active")) {
     const start = el("button", { className: "btn", type: "button" }, "Als Buddy Read starten");
     start.onclick = () => startProposal(p);
     rows.push(el("div", { className: "actions" }, start));
@@ -6256,10 +6237,9 @@ function openProposal(id) {
   };
   rows.push(el("div", { className: "pref-label" }, "Kommentar:"), list, area, el("div", { className: "actions" }, send));
 
-  // Entfernen: wer vorgeschlagen hat, jederzeit; sonst, wenn ihr beide dagegen seid
-  const bothNo = myVote && !myVote.vote && theirVote && !theirVote.vote;
-  if (p.proposed_by === me.id || bothNo) {
-    const del = el("button", { className: "bprop-x", type: "button" }, p.proposed_by === me.id ? "Vorschlag zurückziehen" : "Vorschlag entfernen (ihr seid beide dagegen)");
+  // Entfernen: beide dürfen einen Vorschlag wieder herausnehmen
+  {
+    const del = el("button", { className: "bprop-x", type: "button" }, p.proposed_by === me.id ? "Vorschlag zurückziehen" : "Vorschlag entfernen");
     del.onclick = async () => {
       if (!(await askConfirm("Vorschlag entfernen?"))) return;
       await sb.from("buddy_reads").delete().eq("id", p.id);
@@ -6272,6 +6252,64 @@ function openProposal(id) {
   if (!$("prop-dialog").open) $("prop-dialog").showModal();
 }
 $("prop-close").onclick = () => $("prop-dialog").close();
+
+// Persönliche Reihenfolge der Next-Read-Vorschläge: mit Pfeilen sortieren, Platz 1 = größte Wunschkandidatin
+function openRankEditor() {
+  const proposed = buddy.reads.filter((r) => r.status === "proposed");
+  const info = buddyRanking(proposed);
+  const n = proposed.length;
+  const myRow = (p) => buddy.ranks.find((x) => x.read_id === p.id && x.user_id === me.id);
+  const isNew = new Set(info.mineHas ? proposed.filter((p) => !myRow(p)).map((p) => p.id) : []);
+  const order = [...proposed].sort((a, b) => {
+    const ra = myRow(a), rb = myRow(b);
+    return (ra ? ra.pos : 1e6) - (rb ? rb.pos : 1e6) || (a.created_at < b.created_at ? -1 : 1);
+  });
+  const paint = () => {
+    const list = el("div", { className: "rk-list" });
+    order.forEach((p, i) => {
+      const up = el("button", { className: "rk-btn", type: "button" }, "↑");
+      const down = el("button", { className: "rk-btn", type: "button" }, "↓");
+      up.setAttribute("aria-label", "Nach oben");
+      down.setAttribute("aria-label", "Nach unten");
+      up.disabled = i === 0;
+      down.disabled = i === order.length - 1;
+      const swap = (k) => { [order[i], order[i + k]] = [order[i + k], order[i]]; paint(); };
+      up.onclick = () => swap(-1);
+      down.onclick = () => swap(1);
+      list.append(
+        el(
+          "div",
+          { className: "rk-row" },
+          el("div", { className: "rk-pos" }, String(i + 1)),
+          el("div", { className: "rk-cover" }, buddyCover(p.book)),
+          el("div", { className: "rk-text" }, el("div", { className: "rk-title" }, p.book.title, ...(isNew.has(p.id) ? [el("span", { className: "rk-new" }, "neu")] : [])), el("div", { className: "meta" }, `${n - i} Punkt${n - i === 1 ? "" : "e"}`)),
+          up,
+          down
+        )
+      );
+    });
+    const save = el("button", { className: "btn", type: "button" }, "Reihenfolge speichern");
+    save.onclick = async () => {
+      save.disabled = true;
+      const { error } = await sb.from("buddy_ranks").upsert(order.map((p, i) => ({ read_id: p.id, user_id: me.id, pos: i + 1 })), { onConflict: "read_id,user_id" });
+      if (error) {
+        save.disabled = false;
+        return alert(/buddy_ranks/.test(error.message) ? "Die Datenbank ist noch nicht vorbereitet (Migration 052)." : "Das hat nicht geklappt: " + error.message);
+      }
+      buddyFlowIdx = 0;
+      $("prop-dialog").close();
+      await renderBuddy();
+    };
+    $("prop-content").replaceChildren(
+      el("div", { className: "bprop-title" }, "Meine Reihenfolge"),
+      el("p", { className: "meta" }, `Oben steht, was du am liebsten als Nächstes liest (${n} Punkte), unten das Letzte (1 Punkt). Die Punkte von dir und ${friendNick || "deiner Freundin"} werden zusammengezählt, wer vorne liegt, ist Next Read.`),
+      list,
+      el("div", { className: "actions" }, save)
+    );
+  };
+  paint();
+  if (!$("prop-dialog").open) $("prop-dialog").showModal();
+}
 
 // Drag and Drop in der Next-Read-Galerie: gedrückt halten, dann auf die Position eines anderen Buchs ziehen
 let galDragging = false;
@@ -8096,6 +8134,10 @@ async function addProfileBook(kind, book) {
       return;
     }
     if (kind === "buddy") {
+      if (buddy.reads.filter((r) => r.status === "proposed").length >= BUDDY_MAX) {
+        $("add-status").textContent = `Es sind schon ${BUDDY_MAX} Vorschläge da. Nimm erst einen heraus.`;
+        return;
+      }
       const dup = buddy.reads.find((r) => r.status !== "done" && (r.book_id === book.id || sameBook(r.book, book)));
       if (dup) {
         $("add-status").textContent = dup.status === "active" ? "Dieses Buch ist schon euer aktueller Buddy Read." : "Dieses Buch steht schon unter Next Read.";
@@ -8106,6 +8148,7 @@ async function addProfileBook(kind, book) {
       $("add-dialog").close();
       addKind = null;
       await renderBuddy();
+      openRankEditor();
       return;
     }
     const { error } = await sb.from("profile_books").upsert({ user_id: me.id, kind, book_id: book.id, ...(kind === "borrowed" ? { borrowed_at: todayLocal() } : {}) }, { onConflict: "user_id,kind,book_id", ignoreDuplicates: true });
