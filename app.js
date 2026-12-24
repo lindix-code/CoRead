@@ -52,6 +52,8 @@ const LISTS = [
   ["dropped", "Abgebrochen", (b) => b.entry.status === "dropped"],
   // Wunschliste: will ich lesen, habe ich aber noch nicht gekauft
   ["want", "Merkliste", (b) => b.entry.status === "want" && !b.entry.owned],
+  // Markiert (⚑): Bücher, die ich später korrigieren will; nur in meiner eigenen Bibliothek
+  ["flagged", "Markiert", (b) => !!b.entry.flagKind],
 ];
 
 // ---------- Buchsuche ----------
@@ -3235,7 +3237,7 @@ function renderLists(books, readOnly) {
   };
   const matchesLang = (b) => !libLang || (libLang === "other" ? !["en", "de"].includes(bookLang(b)) : bookLang(b) === libLang);
 
-  const buttons = LISTS.filter(([key]) => key !== "want").map(([key, label, test]) => {
+  const buttons = LISTS.filter(([key]) => key !== "want" && (key !== "flagged" || (!readOnly && (libList === "flagged" || books.some((b) => b.entry.flagKind))))).map(([key, label, test]) => {
     const count = books.filter(test).filter((b) => matchesQuery(b)).filter(matchesGenre).filter(matchesLang).length;
     const btn = el(
       "button",
@@ -3250,7 +3252,7 @@ function renderLists(books, readOnly) {
   });
   $("lib-lists").replaceChildren(...buttons);
 
-  if (libList === "want") libList = "shelf"; // Merkliste hat eine eigene Unterseite
+  if (libList === "want" || (libList === "flagged" && readOnly)) libList = "shelf"; // Merkliste hat eine eigene Unterseite
   const [, label, test] = LISTS.find(([key]) => key === libList);
   const shown = sortBooks(books.filter(test).filter((b) => matchesQuery(b)).filter(matchesGenre).filter(matchesLang));
   libShown = shown;
@@ -3450,7 +3452,7 @@ $("add-close").onclick = () => $("add-dialog").close();
 $("add-dialog").addEventListener("close", () => { addKind = null; addFrom = null; seriesTarget = null; });
 $("add-form").onsubmit = async (event) => {
   event.preventDefault();
-  const preset = addFrom === "series" && seriesTarget ? { owned: false, status: "", series: seriesTarget.name, volume: String(seriesTarget.vol) } : PRESETS[addFrom || libList];
+  const preset = addFrom === "series" && seriesTarget ? { owned: false, status: "", series: seriesTarget.name, volume: String(seriesTarget.vol) } : (PRESETS[addFrom || libList] || PRESETS.shelf);
   $("add-status").textContent = "Suche läuft …";
   $("add-results").replaceChildren();
   try {

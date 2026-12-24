@@ -1681,7 +1681,7 @@ input.slider:focus, input.slider:focus-visible { outline: none; }
 .detail-pane .actions .btn { flex: 1 1 auto; }
 
 /* Markieren: kleines Fähnchen auf der Karte der Bibliothek */
-.card-flag { display: none; position: absolute; top: 6px; left: 6px; width: 26px; height: 26px; align-items: center; justify-content: center; border-radius: 50%; background: rgba(0, 0, 0, 0.45); color: #fff; z-index: 2; cursor: pointer; }
+.card-flag { display: none; position: absolute; bottom: 8px; right: 8px; width: 26px; height: 26px; align-items: center; justify-content: center; border-radius: 50%; background: rgba(0, 0, 0, 0.45); color: #fff; z-index: 2; cursor: pointer; }
 #library .card-flag { display: flex; }
 .card-flag.on { background: #e0a82e; color: #2b2b2b; }
 .card-flag.on svg { fill: #2b2b2b; }
