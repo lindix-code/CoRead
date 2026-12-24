@@ -94,5 +94,11 @@
     "at": "2026-12-21T20:13:00Z",
     "for": "zaza",
     "text": "NEU: Die Startseite kann jetzt individuell angeordnet werden. Einfach ganz nach unten scrollen."
+  },
+  {
+    "id": "2026-12-24-faehnchen",
+    "at": "2026-12-24T11:34:00Z",
+    "for": "zaza",
+    "text": "NEU: Bücher lassen sich jetzt mit Fähnchen markieren. (Nur für dich sichtbar) und filtern. Bspw. Fehlerhafte Bücher markieren."
   }
 ]
