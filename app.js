@@ -6602,9 +6602,52 @@ async function checkUpdate() {
     const res = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
     if (!res.ok) return;
     const v = await res.json();
-    updateInfo = APP_V && Number(v.build) > APP_V ? v : null;
+    const newer = APP_V && Number(v.build) > APP_V;
+    updateInfo = newer && v.notes ? v : null; // nur mit Text erscheint der Hinweis im Glöckchen
+    latestBuild = newer ? Number(v.build) : 0;
+    if (newer) autoReloadIfIdle();
   } catch (e) {}
 }
+
+// Neue Version erkannt: die App lädt sich selbst neu (mit geänderter Adresse, das umgeht den Zwischenspeicher),
+// aber nur, wenn gerade nichts offen oder angefangen ist. Pro Version höchstens ein Versuch, damit nie eine Schleife entsteht.
+let latestBuild = 0;
+function autoReloadIfIdle() {
+  if (!latestBuild) return;
+  try {
+    if (sessionStorage.getItem("coread-auto-reload") === String(latestBuild)) return;
+    if (document.querySelector("dialog[open]")) return;
+    const a = document.activeElement;
+    if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+    if ([...document.querySelectorAll("textarea")].some((t) => t.value.trim())) return;
+    sessionStorage.setItem("coread-auto-reload", String(latestBuild));
+  } catch (e) {
+    return;
+  }
+  reloadApp();
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && me) checkUpdate(); });
+
+// Einstellungen: laufende Version und manuelle Suche nach einer neuen
+function initVersionInfo() {
+  const line = $("app-version"), btn = $("app-update"), msg = $("app-update-msg");
+  if (!line || !btn) return;
+  line.textContent = "Version " + (APP_V || "?");
+  btn.onclick = async () => {
+    msg.textContent = "Suche …";
+    try {
+      const res = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
+      const v = await res.json();
+      if (APP_V && Number(v.build) > APP_V) {
+        msg.textContent = `Neue Version ${v.build} gefunden, lade neu …`;
+        setTimeout(reloadApp, 400);
+      } else msg.textContent = "Du hast die neueste Version.";
+    } catch (e) {
+      msg.textContent = "Konnte nicht prüfen. Bist du online?";
+    }
+  };
+}
+initVersionInfo();
 
 // Meldungen aus dem Repo (news.json): "for" = "all" oder ein Teil des Namens (z. B. "zaza"); gelesen wird pro Gerät gemerkt
 let repoNews = [];
