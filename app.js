@@ -1580,16 +1580,8 @@ $("flag-close").onclick = () => $("flag-dialog").close();
 async function renderFlagTool() {
   const box = $("flag-tool");
   if (!box || !me) return;
-  const flagged = [...myLibrary, ...myKids].filter((b) => b.entry && b.entry.flagKind);
   const section = (title, ...rows) => el("div", { className: "tool-sec flag-sec" }, el("p", { className: "meta" }, el("strong", {}, title)), ...rows);
-  const mineRows = flagged.length ? flagged.map((b) => {
-    const open = el("button", { className: "flag-open", type: "button" }, el("strong", {}, b.title), el("span", { className: "meta" }, `${flagKindLabel(b.entry.flagKind)}${b.entry.flagNote ? ": " + b.entry.flagNote : ""}`));
-    open.onclick = () => showDetail(b, false);
-    const ok = el("button", { className: "btn secondary small", type: "button" }, "✓ Erledigt");
-    ok.onclick = async () => { ok.disabled = true; try { await setFlag(b.id, null, null); } catch (err) { ok.disabled = false; } };
-    return el("div", { className: "flag-row" }, open, el("div", { className: "flag-btns" }, ok));
-  }) : [el("p", { className: "meta" }, "Keine Bücher markiert.")];
-  const parts = [section("Zu korrigieren (nur für dich)", ...mineRows)];
+  const parts = [];
 
   let reports = null;
   try {
@@ -1636,6 +1628,7 @@ async function renderFlagTool() {
   } else if (friend) {
     parts.push(el("p", { className: "meta" }, "Meldungen sind noch nicht eingerichtet: Migration 051 in Supabase ausführen."));
   }
+  if (!parts.length) parts.push(el("p", { className: "meta" }, "Keine Meldungen."));
   box.replaceChildren(...parts);
 }
 
