@@ -4030,7 +4030,7 @@ function askGiftPost(book) {
   showStory([
     {
       tone: "primary",
-      nodes: [cover, el("div", { className: "story-title" }, "Auf der Pinnwand teilen?"), storyP("story-line", `${friendNick || "Deine Freundin"} sieht dann, was du bekommen hast.`)],
+      nodes: [cover, el("div", { className: "story-title" }, "Auf der", el("br", {}), "Pinnwand teilen?"), storyP("story-line", `${friendNick || "Deine Freundin"} sieht dann, was du dieses Jahr zu Weihnachten bekommen hast.`)],
       cta: {
         label: "Posten",
         onclick: async (btn) => {
@@ -4908,7 +4908,7 @@ async function loadFeed() {
   $("feed-status").textContent = "Lade …";
   const { data, error } = await sb
     .from("posts")
-    .select("id, user_id, title, body, images, rating, auto, auto_kind, started_at, finished_at, created_at, books(id, title, authors, cover), profiles!user_id(display_name)")
+    .select("id, user_id, title, body, images, rating, auto, auto_kind, started_at, finished_at, created_at, books(id, title, authors, cover, isbn), profiles!user_id(display_name)")
     .order("created_at", { ascending: false })
     .range(0, feedLimit); // ein Eintrag mehr als angezeigt, um "mehr laden" zu erkennen
   if (error) {
@@ -4966,7 +4966,8 @@ function postPeriod(post, mine) {
 
 // Großes Cover links, Angaben rechts: Titel, Autor:in, Sterne, Zeitraum, Nachricht
 function finishedBlock(post, stars, period, message) {
-  const cover = { title: post.books.title, cover: post.books.cover, fallbackCover: null };
+  const own = post.user_id === me.id ? myLibrary.find((b) => b.id === post.books.id) : null;
+  const cover = own || { title: post.books.title, cover: post.books.cover, authors: post.books.authors || [], isbn: post.books.isbn || null, fallbackCover: post.books.isbn ? openLibraryCover(post.books.isbn) : null };
   return el(
     "div",
     { className: "auto-body" },
@@ -5191,7 +5192,7 @@ function postCard(post, urls, comments = [], reactions = []) {
       );
     }
     if (post.books) {
-      const book = { title: post.books.title, cover: post.books.cover, fallbackCover: null };
+      const book = { title: post.books.title, cover: post.books.cover, authors: post.books.authors || [], isbn: post.books.isbn || null, fallbackCover: post.books.isbn ? openLibraryCover(post.books.isbn) : null };
       const period = isReview ? postPeriod(post, mine) : "";
       card.append(
         el(

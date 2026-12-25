@@ -1758,3 +1758,4 @@ input.slider:focus, input.slider:focus-visible { outline: none; }
 .story-cover { width: 110px; margin: 0 auto 18px; }
 .story-cover img, .story-cover .cover-placeholder { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 7px; }
 #gift-test { margin-bottom: 12px; width: 100%; }
+.story-btn { background: #2d2e34; color: #fff; }
