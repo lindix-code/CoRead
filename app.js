@@ -3069,6 +3069,8 @@ function showDetail(book, readOnly = false, preset = null) {
       pinRow.append(pinBtn);
     } else pinRow.hidden = true;
     const paneInfo = el("div", { className: "detail-pane" }, coverTools, descBox, shortNoteField, opinionField, titleField, volumeField, seriesSuggest, seriesField, seriesTotalField, statusField, ratingField, pinRow, startedField, finishedField, ownedField, theaField, audioField, ebookField, genreField, langField, progressField, pagesField, chaptersField, actions, msg);
+    // Neues, noch unbekanntes Buch (z. B. aus den Empfehlungen): leere Felder erst zeigen, wenn es in der Bibliothek ist
+    if (!entry) for (const f of [shortNoteField, opinionField, titleField, volumeField, seriesSuggest, seriesField, seriesTotalField, langField, chaptersField, pagesField]) f.classList.add("later-field");
     if (notesField) {
       // Chips: zwischen Steckbrief und Notizen wechseln
       const paneNotes = el("div", { className: "detail-pane", hidden: true }, notesField);
