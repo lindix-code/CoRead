@@ -6295,8 +6295,45 @@ function openRankEditor() {
     const ra = myRow(a), rb = myRow(b);
     return (ra ? ra.pos : 1e6) - (rb ? rb.pos : 1e6) || (a.created_at < b.created_at ? -1 : 1);
   });
+  // Ziehen: die Zahl links ist der Griff; die anderen Zeilen rücken live nach
+  const startDrag = (e, i, rowEls) => {
+    e.preventDefault();
+    const handle = e.currentTarget;
+    const me0 = rowEls[i];
+    const h = me0.getBoundingClientRect().height + 8;
+    const y0 = e.clientY;
+    const nRows = rowEls.length;
+    let t = i;
+    handle.setPointerCapture(e.pointerId);
+    me0.classList.add("rk-drag");
+    rowEls.forEach((r, j) => { if (j !== i) r.style.transition = "transform .15s"; });
+    const move = (ev) => {
+      const dy = ev.clientY - y0;
+      me0.style.transform = `translateY(${dy}px)`;
+      t = Math.max(0, Math.min(nRows - 1, i + Math.round(dy / h)));
+      rowEls.forEach((r, j) => {
+        if (j === i) return;
+        const shift = i < t && j > i && j <= t ? -h : i > t && j >= t && j < i ? h : 0;
+        r.style.transform = shift ? `translateY(${shift}px)` : "";
+      });
+    };
+    const end = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", end);
+      handle.removeEventListener("pointercancel", end);
+      if (t !== i) {
+        const [m] = order.splice(i, 1);
+        order.splice(t, 0, m);
+      }
+      paint();
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", end);
+    handle.addEventListener("pointercancel", end);
+  };
   const paint = () => {
     const list = el("div", { className: "rk-list" });
+    const rowEls = [];
     order.forEach((p, i) => {
       const up = el("button", { className: "rk-btn", type: "button" }, "↑");
       const down = el("button", { className: "rk-btn", type: "button" }, "↓");
@@ -6307,17 +6344,20 @@ function openRankEditor() {
       const swap = (k) => { [order[i], order[i + k]] = [order[i + k], order[i]]; paint(); };
       up.onclick = () => swap(-1);
       down.onclick = () => swap(1);
-      list.append(
-        el(
+      const grip = el("div", { className: "rk-pos rk-grip" }, el("span", {}, String(i + 1)), el("span", { className: "rk-lines" }, "≡"));
+      grip.setAttribute("aria-label", "Zum Verschieben ziehen");
+      grip.onpointerdown = (ev) => startDrag(ev, i, rowEls);
+      const rowEl = el(
           "div",
           { className: "rk-row" },
-          el("div", { className: "rk-pos" }, String(i + 1)),
+          grip,
           el("div", { className: "rk-cover" }, buddyCover(p.book)),
           el("div", { className: "rk-text" }, el("div", { className: "rk-title" }, p.book.title, ...(isNew.has(p.id) ? [el("span", { className: "rk-new" }, "neu")] : [])), el("div", { className: "meta" }, `${n - i} Punkt${n - i === 1 ? "" : "e"}`)),
           up,
           down
-        )
-      );
+        );
+      rowEls.push(rowEl);
+      list.append(rowEl);
     });
     const save = el("button", { className: "btn", type: "button" }, "Reihenfolge speichern");
     save.onclick = async () => {
