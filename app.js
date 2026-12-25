@@ -5899,7 +5899,12 @@ async function renderBuddy() {
       el(
         "div",
         { className: "hero compact hero-none" },
-        el("div", { className: "hero-cover" }, el("div", { className: "hero-none-ph" }, "+")),
+        (() => {
+          const ph = el("button", { className: "hero-cover hero-none-pick", type: "button" }, el("div", { className: "hero-none-ph" }, "+"));
+          ph.setAttribute("aria-label", "Buddy Read aus Next Read wählen");
+          ph.onclick = () => openStartPicker();
+          return ph;
+        })(),
         el(
           "div",
           { className: "hero-info" },
@@ -6250,6 +6255,32 @@ function openProposal(id) {
   if (!$("prop-dialog").open) $("prop-dialog").showModal();
 }
 $("prop-close").onclick = () => $("prop-dialog").close();
+
+// Buddy Read starten: eines der Next-Read-Bücher in der Reihenfolge der Punkte wählen
+function openStartPicker() {
+  const info = buddyRanking(buddyProposals());
+  const both = info.mineHas && info.theirHas;
+  const list = el("div", { className: "rk-list" });
+  info.rows.forEach((r, i) => {
+    const row = el("button", { className: "rk-row rk-pick", type: "button" });
+    row.append(
+      el("div", { className: "rk-pos" }, String(i + 1)),
+      el("div", { className: "rk-cover" }, buddyCover(r.p.book)),
+      el("div", { className: "rk-text" }, el("div", { className: "rk-title" }, r.p.book.title), el("div", { className: "meta" }, r.p.book.authors.join(", ") + (both ? ` · ${r.pts} Punkte` : "")))
+    );
+    row.onclick = async () => {
+      if (!(await askConfirm(`„${r.p.book.title}“ als Buddy Read starten?`))) return;
+      await startProposal(r.p);
+    };
+    list.append(row);
+  });
+  $("prop-content").replaceChildren(
+    el("div", { className: "bprop-title" }, "Buddy Read starten"),
+    el("p", { className: "meta" }, info.rows.length ? "Wähle eines eurer Next-Read-Bücher. Die Reihenfolge entspricht der aktuellen Wertung." : "Noch keine Vorschläge. Schlagt unter Next Read mit + ein Buch vor."),
+    list
+  );
+  if (!$("prop-dialog").open) $("prop-dialog").showModal();
+}
 
 // Persönliche Reihenfolge der Next-Read-Vorschläge: mit Pfeilen sortieren, Platz 1 = größte Wunschkandidatin
 function openRankEditor() {
