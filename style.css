@@ -1700,3 +1700,5 @@ input.slider:focus, input.slider:focus-visible { outline: none; }
 .rk-new { margin-left: 6px; font-size: 0.65rem; padding: 1px 6px; border-radius: 99px; background: var(--mint); color: var(--on-accent); vertical-align: middle; }
 .rk-btn { width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface2); color: var(--text); font-size: 1.1rem; }
 .rk-btn:disabled { opacity: 0.3; }
+.hero-none-pick { border: 0; background: none; padding: 0; cursor: pointer; font: inherit; color: inherit; }
+.rk-pick { width: 100%; text-align: left; background: none; border: 0; padding: 4px 0; color: var(--text); font: inherit; }
