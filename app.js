@@ -4494,7 +4494,10 @@ function applyBuddyLayout() {
     buddyCuts = null;
   }
   const { order, hidden } = buddyLayout();
+  const fl = box.querySelector(".bflow");
+  const sl = fl ? fl.scrollLeft : 0;
   box.replaceChildren(...order.map((k) => blocks.get(k)).filter(Boolean));
+  if (fl && sl) fl.scrollLeft = sl;
   for (const [k, n] of blocks) n.classList.toggle("home-off", hidden.includes(k));
 }
 $("buddy-arrange").onclick = () => openArrangeDialog({ title: "Buddy-Seite anordnen", blocks: BUDDY_BLOCKS, layout: buddyLayout, save: saveBuddyLayout, apply: applyBuddyLayout });
@@ -5560,7 +5563,7 @@ function buddyRanking(list) {
   return { rows, mineHas, theirHas, n };
 }
 
-async function loadBuddy() {
+async function loadBuddy(light = false) {
   let res = await sb.from("buddy_reads").select("id, book_id, status, proposed_by, created_at, rank, books(*)").order("created_at");
   if (res.error) throw res.error;
   if (!res.data.length) {
@@ -5578,14 +5581,15 @@ async function loadBuddy() {
   buddy.ranks = ranks.error ? [] : ranks.data || [];
   buddy.comments = comments.data || [];
   // Gesperrte Kommentare der anderen Person (nur Seite und Anzahl, der Text wird von der Datenbank nicht ausgeliefert)
-  buddy.locked = [];
+  if (!light) buddy.locked = [];
   const act = buddy.reads.find((r) => r.status === "active");
-  if (act) {
+  if (act && !light) {
     try {
       const { data } = await sb.rpc("buddy_locked_counts", { p_read: act.id });
       buddy.locked = (data || []).map((r) => ({ page: Number(r.page), n: Number(r.n) }));
     } catch (e) {}
   }
+  if (light && buddy.friendLib) return; // schneller Pfad: die Bibliothek der Freundin bleibt, wie sie ist
   try {
     buddy.friendLib = friend ? await fetchLibrary(friend.id) : [];
   } catch (e) {
@@ -5808,12 +5812,12 @@ function paintDuo() {
   if (e) e.hidden = !!$("buddy").children.length;
 }
 
-async function renderBuddy() {
+async function renderBuddy(mode) {
   const box = $("buddy");
   let first = !buddy.reads.length;
   if (first && BUDDY_FULL) box.replaceChildren(el("p", { className: "meta" }, "Lade Buddy Read …"));
   try {
-    await loadBuddy();
+    if (mode !== "local") await loadBuddy(mode === "light");
   } catch (err) {
     box.replaceChildren(...(BUDDY_FULL ? [el("h3", {}, "Buddy Read"), el("p", { className: "meta" }, "Konnte nicht geladen werden: " + err.message)] : []));
     paintDuo();
@@ -6244,7 +6248,7 @@ function openProposal(id) {
   const row = info.rows[idx];
   const nick = friendNick || "deine Freundin";
   const refresh = async () => {
-    await renderBuddy();
+    await renderBuddy("light");
     openProposal(id);
   };
   const place = (has, n) => (has ? `Platz ${n}` : "offen");
@@ -6301,7 +6305,7 @@ function openProposal(id) {
       if (!(await askConfirm("Vorschlag entfernen?"))) return;
       await sb.from("buddy_reads").delete().eq("id", p.id);
       $("prop-dialog").close();
-      renderBuddy();
+      renderBuddy("light");
     };
     rows.push(del);
   }
@@ -6420,8 +6424,10 @@ function openRankEditor() {
         return alert(/buddy_ranks/.test(error.message) ? "Die Datenbank ist noch nicht vorbereitet (Migration 052)." : "Das hat nicht geklappt: " + error.message);
       }
       buddyFlowIdx = 0;
+      const ids = new Set(order.map((p) => p.id));
+      buddy.ranks = buddy.ranks.filter((x) => !(x.user_id === me.id && ids.has(x.read_id))).concat(order.map((p, i) => ({ read_id: p.id, user_id: me.id, pos: i + 1 })));
       $("prop-dialog").close();
-      await renderBuddy();
+      renderBuddy("local");
     };
     $("prop-content").replaceChildren(
       el("div", { className: "bprop-title" }, "Meine Reihenfolge"),
@@ -8270,7 +8276,7 @@ async function addProfileBook(kind, book) {
       if (error) throw error;
       $("add-dialog").close();
       addKind = null;
-      await renderBuddy();
+      await renderBuddy("light");
       openRankEditor();
       return;
     }
