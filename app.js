@@ -2980,6 +2980,8 @@ function showDetail(book, readOnly = false, preset = null) {
         msg.textContent = "Das Enddatum liegt vor dem Startdatum.";
         return;
       }
+      const giftNow = giftPending && !entry;
+      giftPending = false;
       saveBtn.disabled = true;
       const finishing = status === "read" && !(entry && entry.status === "read") && !theaOn;
       if (finishing) partyHold = true;
@@ -3013,7 +3015,7 @@ function showDetail(book, readOnly = false, preset = null) {
         });
         // Bewertung geändert: Sterne in automatisierten Pinnwand-Beiträgen zu diesem Buch angleichen
         if (entry && (entry.rating || null) !== newRating) {
-          await sb.from("posts").update({ rating: newRating }).eq("user_id", me.id).eq("book_id", book.id).eq("auto", true);
+          await sb.from("posts").update({ rating: newRating }).eq("user_id", me.id).eq("book_id", book.id).eq("auto", true).is("auto_kind", null);
         }
         await reloadMyLibrary();
         $("detail").close();
@@ -3027,6 +3029,10 @@ function showDetail(book, readOnly = false, preset = null) {
           openFinishDialog(myLibrary.find((b) => b.id === book.id), null);
         } else if (finishing) {
           releaseParty();
+        }
+        if (giftNow) {
+          const added = myLibrary.find((b) => b.id === book.id);
+          if (added) setTimeout(() => askGiftPost(added), 350);
         }
       } catch (err) {
         if (finishing) releaseParty();
@@ -3940,6 +3946,115 @@ function showParty(slides, lastLabel, confettiMs) {
   }, 400);
 }
 
+// Vollbild-Story im Farbton des gewählten Layouts. slides = [{ tone, nodes: [...], cta?, secondary? }]
+function showStory(slides) {
+  const splash = $("splash");
+  if (splash && !splash.hidden && splash.isConnected) return setTimeout(() => showStory(slides), 500);
+  let at = 0;
+  const layer = el("div", { className: "story" });
+  const bars = el("div", { className: "story-bars" }, ...slides.map(() => el("span", {}, el("i", {}))));
+  const close = el("button", { className: "story-x", type: "button", "aria-label": "Schließen" }, "×");
+  const stage = el("div", { className: "story-stage" });
+  const foot = el("div", { className: "story-foot" });
+  const end = () => layer.remove();
+  close.onclick = end;
+  const paint = () => {
+    const sl = slides[at];
+    layer.className = "story tone-" + sl.tone;
+    [...bars.children].forEach((b, k) => b.classList.toggle("on", k <= at));
+    stage.replaceChildren(el("div", { className: "story-slide" }, ...sl.nodes));
+    foot.replaceChildren();
+    if (sl.cta) {
+      const b = el("button", { className: "story-btn", type: "button" }, sl.cta.label);
+      b.onclick = async () => { if ((await sl.cta.onclick(b)) !== false) end(); };
+      foot.append(b);
+    }
+    if (sl.secondary) {
+      const l = el("button", { className: "story-link", type: "button" }, sl.secondary.label);
+      l.onclick = async () => { if ((await sl.secondary.onclick(l)) !== false) end(); };
+      foot.append(l);
+    }
+    if (!sl.cta && at < slides.length - 1) foot.append(el("div", { className: "story-hint" }, "Tippen zum Weiterblättern"));
+  };
+  const go = (d) => {
+    const n = at + d;
+    if (n < 0 || n >= slides.length) return;
+    at = n;
+    paint();
+  };
+  layer.addEventListener("click", (e) => {
+    if (e.target.closest("button, input, a")) return;
+    go(e.clientX < window.innerWidth * 0.3 ? -1 : 1);
+  });
+  let x0 = null;
+  layer.addEventListener("touchstart", (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+  layer.addEventListener("touchend", (e) => {
+    if (x0 == null) return;
+    const dx = e.changedTouches[0].clientX - x0;
+    x0 = null;
+    if (Math.abs(dx) > 60) { layer._swiped = true; go(dx < 0 ? 1 : -1); setTimeout(() => (layer._swiped = false), 50); }
+  }, { passive: true });
+  layer.addEventListener("click", (e) => { if (layer._swiped) e.stopPropagation(); }, true);
+  layer.append(...(slides.length > 1 ? [bars] : []), close, stage, foot);
+  paint();
+  document.body.append(layer);
+  if (layer.showPopover) {
+    layer.popover = "manual";
+    layer.showPopover();
+  }
+}
+const storyP = (cls, text) => el("p", { className: cls }, text);
+// ---------- Weihnachtsscreen (Testversion, nur über die Einstellungen) ----------
+let giftPending = false; // gesetzt, solange das Buch aus dem Weihnachtsscreen noch eingetragen wird
+const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+const GIFT_SVG = '<svg viewBox="0 0 24 24" width="76" height="76" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></svg>';
+
+function startGift() {
+  const icon = el("div", { className: "story-icon" });
+  icon.innerHTML = GIFT_SVG;
+  const title = el("div", { className: "story-title" }, "Ein neues", el("br", {}), "Buch zu Weihnachten erhalten?");
+  showStory([
+    {
+      tone: "accent",
+      nodes: [icon, title, storyP("story-line", "Trage jetzt dein neues Buch ein!")],
+      cta: { label: "Buch eintragen", onclick: () => { giftPending = true; setTimeout(() => $("lib-add").click(), 50); } },
+      secondary: { label: "Nichts bekommen", onclick: () => {} },
+    },
+  ]);
+}
+
+// Nach dem Eintragen: Frage, ob das Geschenk auf die Pinnwand soll (automatischer Beitrag wie bei "Abgeschlossen")
+function askGiftPost(book) {
+  const cover = el("div", { className: "story-cover" }, coverElement(book));
+  showStory([
+    {
+      tone: "primary",
+      nodes: [cover, el("div", { className: "story-title" }, "Auf der Pinnwand teilen?"), storyP("story-line", `${friendNick || "Deine Freundin"} sieht dann, was du bekommen hast.`)],
+      cta: {
+        label: "Posten",
+        onclick: async (btn) => {
+          btn.disabled = true;
+          try {
+            await createPost({ body: `${me.display_name} hat dieses Buch zu Weihnachten bekommen.`, book_id: book.id, auto: true, auto_kind: "gift" });
+          } catch (err) {
+            alert("Das Posten hat nicht geklappt: " + err.message);
+            btn.disabled = false;
+            return false;
+          }
+          if (typeof loadFeed === "function") loadFeed();
+        },
+      },
+      secondary: { label: "Nein danke", onclick: () => {} },
+    },
+  ]);
+}
+// Wird das Buch-Fenster oder die Buchsuche geschlossen, ohne dass gespeichert wurde, gilt der Weihnachtsscreen nicht mehr
+$("detail").addEventListener("close", () => { giftPending = false; });
+$("add-dialog").addEventListener("close", () => setTimeout(() => { if (!$("detail").open) giftPending = false; }, 150));
+const giftTestBtn = $("gift-test");
+if (giftTestBtn) giftTestBtn.onclick = () => startGift();
+
 function startParty(target) {
   const slide = el(
     "div",
@@ -4793,7 +4908,7 @@ async function loadFeed() {
   $("feed-status").textContent = "Lade …";
   const { data, error } = await sb
     .from("posts")
-    .select("id, user_id, title, body, images, rating, auto, started_at, finished_at, created_at, books(id, title, authors, cover), profiles!user_id(display_name)")
+    .select("id, user_id, title, body, images, rating, auto, auto_kind, started_at, finished_at, created_at, books(id, title, authors, cover), profiles!user_id(display_name)")
     .order("created_at", { ascending: false })
     .range(0, feedLimit); // ein Eintrag mehr als angezeigt, um "mehr laden" zu erkennen
   if (error) {
@@ -4859,7 +4974,7 @@ function finishedBlock(post, stars, period, message) {
     el(
       "div",
       { className: "auto-info" },
-      post.auto ? el("span", { className: "auto-chip" }, "Abgeschlossen") : "",
+      post.auto ? el("span", { className: "auto-chip" }, post.auto_kind === "gift" ? "Geschenk" : "Abgeschlossen") : "",
       el("h3", {}, post.books.title),
       el("div", { className: "author" }, (post.books.authors || []).join(", ")),
       stars || "",
@@ -5414,7 +5529,7 @@ $("finish-stars-only").onclick = async () => {
   $("finish-status").textContent = "Veröffentliche …";
   try {
     await applyFinishRating();
-    const { data: existing } = await sb.from("posts").select("id").eq("user_id", me.id).eq("book_id", finishBook.id).eq("auto", true).limit(1);
+    const { data: existing } = await sb.from("posts").select("id").eq("user_id", me.id).eq("book_id", finishBook.id).eq("auto", true).is("auto_kind", null).limit(1);
     if (existing && existing.length) {
       const { error } = await sb.from("posts").update({ rating: finishRating }).eq("id", existing[0].id);
       if (error) throw error;
