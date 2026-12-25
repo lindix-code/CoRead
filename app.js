@@ -4021,9 +4021,19 @@ function startGift() {
       tone: "accent",
       nodes: [icon, title, storyP("story-line", "Trage jetzt dein neues Buch ein!")],
       cta: { label: "Buch eintragen", onclick: () => { giftPending = true; setTimeout(() => $("lib-add").click(), 50); } },
-      secondary: { label: "Nichts bekommen", onclick: () => {} },
+      secondary: { label: "Nichts bekommen", onclick: () => lsSet("coread-gift-done", "1") },
     },
   ]);
+}
+
+// Beim App-Start vom 26. bis 31.12. einmal pro Tag, bis das Geschenk eingetragen oder "Nichts bekommen" gewählt wurde
+function maybeStartGift() {
+  if (!me) return;
+  const today = todayLocal();
+  if (today < "2026-12-26" || today > "2026-12-31") return;
+  if (lsGet("coread-gift-done") || lsGet("coread-gift-day") === today) return;
+  lsSet("coread-gift-day", today);
+  startGift();
 }
 
 const coverRow = (books) => el("div", { className: "story-covers n" + Math.min(books.length, 5) }, ...books.slice(0, 5).map((b) => el("div", { className: "story-cover" }, coverElement(b))));
@@ -4065,10 +4075,11 @@ function askGiftPost(books) {
             return false;
           }
           giftBooks = [];
+          lsSet("coread-gift-done", "1");
           if (typeof loadFeed === "function") loadFeed();
         },
       },
-      secondary: { label: "Nein danke", onclick: () => { giftBooks = []; } },
+      secondary: { label: "Nein danke", onclick: () => { giftBooks = []; lsSet("coread-gift-done", "1"); } },
     },
   ]);
 }
@@ -6911,6 +6922,7 @@ async function onSession(session) {
     syncBuddy();
     showTab(resumeView());
     scheduleImageOptimization();
+    setTimeout(maybeStartGift, 900);
   } catch (err) {
     $("view-auth").hidden = false;
     authMessage("Konnte deine Daten nicht laden: " + err.message);
