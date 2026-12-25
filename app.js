@@ -3032,7 +3032,7 @@ function showDetail(book, readOnly = false, preset = null) {
         }
         if (giftNow) {
           const added = myLibrary.find((b) => b.id === book.id);
-          if (added) setTimeout(() => askGiftPost(added), 350);
+          if (added) setTimeout(() => giftAdded(added), 350);
         }
       } catch (err) {
         if (finishing) releaseParty();
@@ -3957,7 +3957,7 @@ function showStory(slides) {
   const stage = el("div", { className: "story-stage" });
   const foot = el("div", { className: "story-foot" });
   const end = () => layer.remove();
-  close.onclick = end;
+  close.onclick = () => { end(); const f = slides[at].onClose; if (f) f(); };
   const paint = () => {
     const sl = slides[at];
     layer.className = "story tone-" + sl.tone;
@@ -4010,7 +4010,9 @@ const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { retur
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 const GIFT_SVG = '<svg viewBox="0 0 24 24" width="76" height="76" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></svg>';
 
+let giftBooks = []; // Bücher, die in diesem Durchgang als Geschenk eingetragen wurden
 function startGift() {
+  giftBooks = [];
   const icon = el("div", { className: "story-icon" });
   icon.innerHTML = GIFT_SVG;
   const title = el("div", { className: "story-title" }, "Ein neues", el("br", {}), "Buch zu Weihnachten erhalten?");
@@ -4024,28 +4026,49 @@ function startGift() {
   ]);
 }
 
-// Nach dem Eintragen: Frage, ob das Geschenk auf die Pinnwand soll (automatischer Beitrag wie bei "Abgeschlossen")
-function askGiftPost(book) {
-  const cover = el("div", { className: "story-cover" }, coverElement(book));
+const coverRow = (books) => el("div", { className: "story-covers n" + Math.min(books.length, 5) }, ...books.slice(0, 5).map((b) => el("div", { className: "story-cover" }, coverElement(b))));
+
+// Nach jedem eingetragenen Geschenk: noch eins? Sonst Frage zum Posten
+function giftAdded(book) {
+  if (!giftBooks.some((b) => b.id === book.id)) giftBooks.push(book);
+  const n = giftBooks.length;
+  showStory([
+    {
+      tone: "accent",
+      nodes: [coverRow(giftBooks), el("div", { className: "story-title" }, "Noch ein Buch", el("br", {}), "bekommen?"), storyP("story-line", `Bisher eingetragen: ${n} ${n === 1 ? "Buch" : "Bücher"}`)],
+      cta: { label: "Noch eins eintragen", onclick: () => { giftPending = true; setTimeout(() => $("lib-add").click(), 50); } },
+      secondary: { label: "Das war's", onclick: () => askGiftPost(giftBooks) },
+      onClose: () => askGiftPost(giftBooks),
+    },
+  ]);
+}
+
+// Frage, ob die Geschenke auf die Pinnwand sollen (ein automatischer Beitrag wie bei "Abgeschlossen")
+function askGiftPost(books) {
+  if (!books.length) return;
+  const n = books.length;
   showStory([
     {
       tone: "primary",
-      nodes: [cover, el("div", { className: "story-title" }, "Auf der", el("br", {}), "Pinnwand teilen?"), storyP("story-line", `${friendNick || "Deine Freundin"} sieht dann, was du dieses Jahr zu Weihnachten bekommen hast.`)],
+      nodes: [coverRow(books), el("div", { className: "story-title" }, "Auf der", el("br", {}), "Pinnwand teilen?"), storyP("story-line", `${friendNick || "Deine Freundin"} sieht dann, was du dieses Jahr zu Weihnachten bekommen hast.`)],
       cta: {
         label: "Posten",
         onclick: async (btn) => {
           btn.disabled = true;
           try {
-            await createPost({ body: `${me.display_name} hat dieses Buch zu Weihnachten bekommen.`, book_id: book.id, auto: true, auto_kind: "gift" });
+            const fields = { body: n === 1 ? `${me.display_name} hat dieses Buch zu Weihnachten bekommen.` : `${me.display_name} hat ${n} Bücher zu Weihnachten bekommen.`, book_id: books[0].id, auto: true, auto_kind: "gift" };
+            if (n > 1) fields.auto_books = books.map((b) => b.id);
+            await createPost(fields);
           } catch (err) {
-            alert("Das Posten hat nicht geklappt: " + err.message);
+            alert("Das Posten hat nicht geklappt: " + err.message + (n > 1 ? " (Migration 054 schon ausgeführt?)" : ""));
             btn.disabled = false;
             return false;
           }
+          giftBooks = [];
           if (typeof loadFeed === "function") loadFeed();
         },
       },
-      secondary: { label: "Nein danke", onclick: () => {} },
+      secondary: { label: "Nein danke", onclick: () => { giftBooks = []; } },
     },
   ]);
 }
@@ -4904,6 +4927,7 @@ function formatDateTime(iso) {
   });
 }
 
+let feedGift = {}; // Beitrags-ID -> Bücher eines Geschenk-Beitrags mit mehreren Büchern
 async function loadFeed() {
   $("feed-status").textContent = "Lade …";
   const { data, error } = await sb
@@ -4940,6 +4964,18 @@ async function loadFeed() {
     for (const r of rs || []) (reactionsByPost[r.post_id] = reactionsByPost[r.post_id] || []).push(r);
   }
 
+  // Geschenk-Beiträge mit mehreren Büchern (Migration 054; fehlt sie noch, zeigt der Beitrag nur das erste Buch)
+  feedGift = {};
+  const giftIds = posts.filter((p) => p.auto_kind === "gift").map((p) => p.id);
+  if (giftIds.length) {
+    const { data: gp, error: gpErr } = await sb.from("posts").select("id, auto_books").in("id", giftIds);
+    const multi = gpErr ? [] : (gp || []).filter((p) => p.auto_books && p.auto_books.length > 1);
+    if (multi.length) {
+      const { data: gb } = await sb.from("books").select("id, title, authors, cover, isbn").in("id", [...new Set(multi.flatMap((p) => p.auto_books))]);
+      const byId = new Map((gb || []).map((b) => [b.id, b]));
+      for (const p of multi) feedGift[p.id] = p.auto_books.map((id) => byId.get(id)).filter(Boolean);
+    }
+  }
   if (posts.length) markFeedSeen(posts[0].created_at);
   $("feed-status").textContent = posts.length ? "" : "Noch keine Einträge. Schreib den ersten!";
   $("feed").replaceChildren(...posts.map((p) => postCard(p, urls, commentsByPost[p.id] || [], reactionsByPost[p.id] || [])));
@@ -4983,6 +5019,17 @@ function finishedBlock(post, stars, period, message) {
       el("p", { className: "auto-text" }, message)
     )
   );
+}
+
+// Geschenk-Beitrag mit mehreren Büchern: Etikett, Cover in einer Reihe, Satz, Aufzählung "Titel, Autor:in"
+function giftBlock(post, books, mine) {
+  const covers = el("div", { className: "gift-covers" }, ...books.map((b) => {
+    const own = mine ? myLibrary.find((x) => x.id === b.id) : null;
+    const c = own || { title: b.title, cover: b.cover, authors: b.authors || [], isbn: b.isbn || null, fallbackCover: b.isbn ? openLibraryCover(b.isbn) : null };
+    return el("div", { className: "gift-cover" }, coverElement(c));
+  }));
+  const list = el("ul", { className: "gift-list" }, ...books.map((b) => el("li", {}, [b.title, (b.authors || []).join(", ")].filter(Boolean).join(", "))));
+  return el("div", { className: "gift-body" }, el("span", { className: "auto-chip" }, "Geschenk"), covers, el("p", { className: "auto-text" }, post.body), list);
 }
 
 // Lange Texte: nur die ersten 8 Zeilen zeigen, Rest aufklappbar
@@ -5167,7 +5214,9 @@ function postCard(post, urls, comments = [], reactions = []) {
   // Bewertung = geschriebener Beitrag zu einem Buch mit Sternen (kommt aus dem "Buch abgeschlossen"-Fenster)
   const isReview = !post.auto && !!post.books && !!post.rating;
 
-  if (post.auto && post.books) {
+  if (post.auto && post.books && feedGift[post.id] && feedGift[post.id].length > 1) {
+    card.append(giftBlock(post, feedGift[post.id], mine));
+  } else if (post.auto && post.books) {
     // Automatischer Beitrag: nur Cover + Angaben
     card.append(finishedBlock(post, stars, postPeriod(post, mine), post.body));
   } else if (isReview && !hasImages) {
