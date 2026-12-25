@@ -4384,6 +4384,10 @@ function applyHomeLayout() {
   }
 }
 async function saveHomeLayout(layout) {
+  if (!layout.buddy) {
+    const prev = (me && me.home_layout && me.home_layout.buddy) || null;
+    if (prev) layout = { ...layout, buddy: prev };
+  }
   try { localStorage.setItem(HOME_LAYOUT_KEY, JSON.stringify(layout)); } catch (e) {}
   if (me) {
     me.home_layout = layout;
@@ -4391,12 +4395,12 @@ async function saveHomeLayout(layout) {
     if (error) delete me.home_layout; // Migration 049 fehlt noch: gilt nur auf diesem Gerät
   }
 }
-function openHomeArrange() {
+function openArrangeDialog(cfg) {
   const dlg = el("dialog", { className: "sheet series-pick home-arrange-dlg" });
-  const { order, hidden } = homeLayout();
+  const { order, hidden } = cfg.layout();
   const list = el("div", { className: "home-arrange-list" });
   const rowOf = (key) => {
-    const label = HOME_BLOCKS.find((b) => b[0] === key)[2];
+    const label = cfg.blocks.find((b) => b[0] === key)[2];
     const grip = el("button", { className: "series-grip", type: "button", title: "Gedrückt halten und ziehen" }, "⋮⋮");
     grip.setAttribute("aria-label", `${label} verschieben`);
     const sw = el("input", { type: "checkbox", className: "slider", checked: !hidden.includes(key) });
@@ -4439,18 +4443,61 @@ function openHomeArrange() {
   };
   function commit() {
     const rows = [...list.children];
-    saveHomeLayout({ order: rows.map((r) => r.dataset.key), hidden: rows.filter((r) => !r.querySelector("input").checked).map((r) => r.dataset.key) });
-    applyHomeLayout();
+    cfg.save({ order: rows.map((r) => r.dataset.key), hidden: rows.filter((r) => !r.querySelector("input").checked).map((r) => r.dataset.key) });
+    cfg.apply();
   }
   list.append(...order.map(rowOf));
   const done = el("button", { className: "btn", type: "button" }, "Fertig");
   done.onclick = () => { dlg.close(); dlg.remove(); };
   dlg.addEventListener("cancel", () => dlg.remove());
-  dlg.append(el("h3", {}, "Startseite anordnen"), el("p", { className: "meta" }, "Ziehe die Blöcke am Griff in die gewünschte Reihenfolge. Mit dem Regler blendest du einen Block aus."), list, done);
+  dlg.append(el("h3", {}, cfg.title), el("p", { className: "meta" }, "Ziehe die Blöcke am Griff in die gewünschte Reihenfolge. Mit dem Regler blendest du einen Block aus."), list, done);
   document.body.append(dlg);
   dlg.showModal();
 }
-$("home-arrange").onclick = openHomeArrange;
+$("home-arrange").onclick = () => openArrangeDialog({ title: "Startseite anordnen", blocks: HOME_BLOCKS, layout: homeLayout, save: saveHomeLayout, apply: applyHomeLayout });
+
+// Buddy-Seite anordnen (gleiche Speicherung im Profil, unter dem Schlüssel "buddy")
+const BUDDY_BLOCKS = [
+  ["current", null, "Aktueller Buddy Read"],
+  ["next", null, "Next Read"],
+  ["done", null, "Gemeinsam gelesen"],
+  ["tracker", null, "Tracker"],
+];
+function buddyLayout() {
+  let l = me && me.home_layout && me.home_layout.buddy;
+  if (!l) { try { l = (JSON.parse(localStorage.getItem(HOME_LAYOUT_KEY)) || {}).buddy; } catch (e) {} }
+  const ids = BUDDY_BLOCKS.map((b) => b[0]);
+  const order = [...new Set([...(l && Array.isArray(l.order) ? l.order : []).filter((k) => ids.includes(k)), ...ids])];
+  const hidden = (l && Array.isArray(l.hidden) ? l.hidden : []).filter((k) => ids.includes(k));
+  return { order, hidden };
+}
+function saveBuddyLayout(layout) {
+  let cur = (me && me.home_layout) || null;
+  if (!cur) { try { cur = JSON.parse(localStorage.getItem(HOME_LAYOUT_KEY)); } catch (e) {} }
+  return saveHomeLayout({ ...(cur || {}), buddy: layout });
+}
+// Die Blöcke der Buddy-Seite werden nach dem Aufbau in Container gepackt und in gespeicherter Reihenfolge angeordnet
+let buddyCuts = null;
+function applyBuddyLayout() {
+  const box = $("buddy");
+  if (!box || !buddyCuts) return;
+  const kids = [...box.children].filter((n) => !n.classList.contains("buddy-block"));
+  const blocks = new Map([...box.querySelectorAll(":scope > .buddy-block")].map((n) => [n.dataset.key, n]));
+  if (kids.length) {
+    const cuts = [0, ...buddyCuts, kids.length];
+    BUDDY_BLOCKS.forEach(([key], i) => {
+      const w = el("div", { className: "buddy-block" });
+      w.dataset.key = key;
+      w.append(...kids.slice(cuts[i], cuts[i + 1]));
+      blocks.set(key, w);
+    });
+    buddyCuts = null;
+  }
+  const { order, hidden } = buddyLayout();
+  box.replaceChildren(...order.map((k) => blocks.get(k)).filter(Boolean));
+  for (const [k, n] of blocks) n.classList.toggle("home-off", hidden.includes(k));
+}
+$("buddy-arrange").onclick = () => openArrangeDialog({ title: "Buddy-Seite anordnen", blocks: BUDDY_BLOCKS, layout: buddyLayout, save: saveBuddyLayout, apply: applyBuddyLayout });
 
 function renderHome() {
   applyHomeLayout();
@@ -5916,6 +5963,7 @@ async function renderBuddy() {
     );
   }
   if (!BUDDY_FULL) { paintDuo(); return; }
+  const cuts = [box.children.length];
 
   // --- Rangliste: bis zu fünf Vorschläge, jede ordnet für sich, die Punkte ergeben die Reihenfolge ---
   const ranked = rankInfo.rows.map((r) => r.p);
@@ -5999,6 +6047,7 @@ async function renderBuddy() {
     });
     paintCap(start);
   }
+  cuts.push(box.children.length);
   // --- Gemeinsam gelesen: abgeschlossene Buddy Reads wie im Bookjournal untereinander ---
   const doneAll = [];
   for (const r of buddy.reads.filter((x) => x.status === "done")) {
@@ -6036,6 +6085,7 @@ async function renderBuddy() {
   }
   box.append(doneList);
 
+  cuts.push(box.children.length);
   // --- Tracker 2027: gelesene Bücher und Seiten, beide Konten zusammen ---
   const readIn = (lib) => (lib || []).filter((b) => b.entry && b.entry.status === "read" && b.entry.finishedAt && b.entry.finishedAt.startsWith(TRACKER_YEAR));
   const mineRead = readIn(myLibrary);
@@ -6053,6 +6103,8 @@ async function renderBuddy() {
   box.append(
     el("div", { className: "btiles" }, tile(`Gelesene Bücher ${TRACKER_YEAR}`, mineRead.length, theirRead.length), tile(`Gelesene Seiten ${TRACKER_YEAR}`, pages(mineRead), pages(theirRead)))
   );
+  buddyCuts = cuts;
+  applyBuddyLayout();
 }
 
 // Rangliste per Finger/Maus verschieben (Ziehgriff links); speichert die neue Reihenfolge
