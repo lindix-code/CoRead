@@ -1702,3 +1702,5 @@ input.slider:focus, input.slider:focus-visible { outline: none; }
 .rk-btn:disabled { opacity: 0.3; }
 .hero-none-pick { border: 0; background: none; padding: 0; cursor: pointer; font: inherit; color: inherit; }
 .rk-pick { width: 100%; text-align: left; background: none; border: 0; padding: 4px 0; color: var(--text); font: inherit; }
+.bprop-tools { display: flex; align-items: center; gap: 8px; }
+.bprop-sort { border: 1px solid var(--line); background: var(--surface2); color: var(--text2); font-size: 0.75rem; font-weight: 500; padding: 4px 10px; border-radius: 99px; cursor: pointer; }

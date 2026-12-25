@@ -5920,6 +5920,14 @@ async function renderBuddy() {
   // --- Rangliste: bis zu fünf Vorschläge, jede ordnet für sich, die Punkte ergeben die Reihenfolge ---
   const ranked = rankInfo.rows.map((r) => r.p);
   const head = el("div", { className: "bprop-head" }, el("span", {}, "Next Read:"));
+  const tools = el("div", { className: "bprop-tools" });
+  head.append(tools);
+  if (ranked.length) {
+    const sortBtn = el("button", { className: "bprop-sort", type: "button" }, "Reihenfolge");
+    sortBtn.setAttribute("aria-label", rankInfo.mineHas ? "Meine Reihenfolge ändern" : "Meine Reihenfolge festlegen");
+    sortBtn.onclick = () => openRankEditor();
+    tools.append(sortBtn);
+  }
   if (ranked.length < BUDDY_MAX) {
     const addBtn = el("button", { className: "bprop-add", type: "button" }, "+");
     addBtn.setAttribute("aria-label", "Buch vorschlagen");
@@ -5933,7 +5941,7 @@ async function renderBuddy() {
       showLibraryMatches();
       $("add-query").focus();
     };
-    head.append(addBtn);
+    tools.append(addBtn);
   }
   box.append(head);
   if (!ranked.length) box.append(el("p", { className: "meta" }, "Noch keine Vorschläge. Mit + schlägst du ein Buch vor (bis zu fünf)."));
@@ -5991,12 +5999,6 @@ async function renderBuddy() {
     });
     paintCap(start);
   }
-  if (ranked.length) {
-    const sortBtn = el("button", { className: "btn secondary bgal-start", type: "button" }, rankInfo.mineHas ? "Meine Reihenfolge ändern" : "Meine Reihenfolge festlegen");
-    sortBtn.onclick = () => openRankEditor();
-    box.append(sortBtn);
-  }
-
   // --- Gemeinsam gelesen: abgeschlossene Buddy Reads wie im Bookjournal untereinander ---
   const doneAll = [];
   for (const r of buddy.reads.filter((x) => x.status === "done")) {
