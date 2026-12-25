@@ -5895,20 +5895,6 @@ async function renderBuddy() {
       go.onclick = async () => { if (await askConfirm(`„${ready.book.title}“ als Buddy Read starten?`)) startProposal(ready); };
       btns.append(go);
     }
-    if (proposals.length < BUDDY_MAX) {
-      const sug = el("button", { className: "btn" + (ready ? " secondary" : ""), type: "button" }, "Buch vorschlagen");
-      sug.onclick = () => {
-        addKind = "buddy";
-        $("import-open").hidden = true;
-        $("add-title").textContent = "Buddy Read vorschlagen";
-        $("add-query").value = "";
-        $("add-status").textContent = "";
-        $("add-dialog").showModal();
-        showLibraryMatches();
-        $("add-query").focus();
-      };
-      btns.append(sug);
-    }
     box.append(
       el(
         "div",
@@ -5918,7 +5904,7 @@ async function renderBuddy() {
           "div",
           { className: "hero-info" },
           el("div", { className: "hero-none-title" }, "Euer Buddy Read"),
-          el("p", { className: "meta hero-none-sub" }, ready ? `Euer Platz 1: „${ready.book.title}“ kann starten.` : "Gerade läuft keiner. Schlagt unten euer nächstes Buch vor."),
+          el("p", { className: "meta hero-none-sub" }, ready ? `Euer Platz 1: „${ready.book.title}“ kann starten.` : "Gerade läuft keiner. Schlagt unter Next Read mit + ein Buch vor."),
           btns
         )
       )
