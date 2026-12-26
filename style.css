@@ -1775,7 +1775,7 @@ input.slider:focus, input.slider:focus-visible { outline: none; }
 .home-top { display: flex; align-items: center; justify-content: space-between; margin: 10px 0 12px; min-height: 33px; }
 .home-top .who-chip { margin: 0 0 0 auto; }
 .home-gift[hidden] { display: none; }
-.home-gift { flex: none; width: 33px; height: 33px; padding: 0; border-radius: 50%; border: 0; background: var(--surface2, #ebe8ee); color: var(--gold-text, var(--accent)); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.home-gift { flex: none; min-width: 33px; height: 33px; padding: 0 14px 0 9px; gap: 6px; border-radius: 999px; border: 0; background: var(--surface2, #ebe8ee); color: var(--gold-text, var(--accent)); display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .home-gift svg { stroke-width: 2; }
 .home-gift:active { transform: scale(.94); }
 
@@ -1831,3 +1831,4 @@ input.slider:focus, input.slider:focus-visible { outline: none; }
 .post-icon:disabled { opacity: 0.3; }
 
 #view-friend .who-chip { margin-bottom: 12px; }
+.home-gift-txt { font-size: 0.9rem; font-weight: 600; white-space: nowrap; color: var(--text); }

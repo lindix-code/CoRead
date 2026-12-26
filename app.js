@@ -4456,10 +4456,10 @@ function startNextRead() {
   ]);
 }
 const SCREEN_BTN = {
-  nextread: { svg: NEXTREAD_SVG, label: "Next Read: Reihenfolge eintragen", run: () => startNextRead() },
-  gift: { svg: GIFT_SVG_SM, label: "Weihnachtsscreen öffnen", run: () => startGift() },
-  recap: { svg: RECAP_SVG, label: "Jahresrückblick öffnen", run: () => startRecap(true) },
-  outlook: { svg: OUTLOOK_SVG, label: "Ausblick 2027 öffnen", run: () => startOutlook() },
+  nextread: { text: "Next Read", svg: NEXTREAD_SVG, label: "Next Read: Reihenfolge eintragen", run: () => startNextRead() },
+  gift: { text: "Weihnachtsgeschenk?", svg: GIFT_SVG_SM, label: "Weihnachtsscreen öffnen", run: () => startGift() },
+  recap: { text: "Rückblick 2026", svg: RECAP_SVG, label: "Jahresrückblick öffnen", run: () => startRecap(true) },
+  outlook: { text: "Leseziel 2027", svg: OUTLOOK_SVG, label: "Ausblick 2027 öffnen", run: () => startOutlook() },
 };
 function updateHomeButton() {
   const btn = $("home-gift");
@@ -4467,7 +4467,7 @@ function updateHomeButton() {
   const kind = me ? currentScreenKind() : null;
   btn.hidden = !kind;
   if (!kind) return;
-  btn.innerHTML = SCREEN_BTN[kind].svg;
+  btn.innerHTML = SCREEN_BTN[kind].svg + `<span class="home-gift-txt">${SCREEN_BTN[kind].text}</span>`;
   btn.setAttribute("aria-label", SCREEN_BTN[kind].label);
   btn.title = SCREEN_BTN[kind].label;
   btn.onclick = SCREEN_BTN[kind].run;
