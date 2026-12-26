@@ -1096,7 +1096,7 @@ function plainText(html) {
 
 function fact(label, value) {
   if (!value) return null;
-  return el("div", label === "ISBN" || label === "Erschienen" ? { className: "fact-nowrap" } : {}, `${label}: ${value}`);
+  return el("div", label === "ISBN" || label === "Erschienen" ? { className: "fact-nowrap" } : label === "Verlag" ? { className: "fact-verlag" } : {}, `${label}: ${value}`);
 }
 
 function selectField(label, id, options, value) {
@@ -2575,7 +2575,13 @@ function showDetail(book, readOnly = false, preset = null, edit = false) {
     const pen = el("button", { className: "detail-edit", type: "button", title: "Bearbeiten", "aria-label": "Bearbeiten" });
     pen.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3z"/><path d="M13.5 6.5l3 3"/></svg>';
     pen.onclick = () => showDetail(book, false, preset, true);
-    descBox.before(el("div", { className: "detail-edit-row" }, pen));
+    // Stift klein neben den Angaben, Beschreibung auf wenige Zeilen gekürzt (mit „Mehr anzeigen“)
+    top.lastElementChild.append(el("div", { className: "detail-edit-row" }, pen));
+    description.classList.add("clamped");
+    const moreDesc = el("button", { className: "link-btn desc-more", type: "button", hidden: true }, "Mehr anzeigen");
+    moreDesc.onclick = () => { const open = description.classList.toggle("clamped") === false; moreDesc.textContent = open ? "Weniger anzeigen" : "Mehr anzeigen"; };
+    descBox.append(moreDesc);
+    setTimeout(() => { moreDesc.hidden = description.scrollHeight <= description.clientHeight + 2; }, 80);
     content.append(info);
   } else {
     const statusField = selectField(
