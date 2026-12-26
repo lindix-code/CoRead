@@ -2510,7 +2510,9 @@ function descCacheSet(id, text) {
 }
 // Klappentext aufräumen: Sätze über die Autorin oder den Autor, Pressestimmen, Preise und Verfilmungen entfernen,
 // damit nur die Handlung bleibt. Bleibt zu wenig übrig, gilt der Originaltext.
-const DESC_NOISE = /bestseller|best-seller|spiegel|new york times|sunday times|pressestimm|kirkus|süddeutsche|\bf\.?a\.?z\b|\bzeit\b|goodreads|lovelybooks|booktok|tiktok|vorbestell|pre-?order|sonderausgabe|limitierte|farbschnitt|special edition|verfilm|netflix|serie (bei|auf)|ausgezeichnet|preisträger|gewinner des|international(er|en)? (erfolg|durchbruch)|gigantisch(en)? erfolg|welterfolg|millionen (von )?(lesern|leserinnen|exemplare)|leser(innen)? (weltweit|in aller welt)|lebt (mit|in|heute|zusammen)|wurde .{0,20}geboren|geboren (in|wurde)|verheiratet|mutter (von|dreier|zweier)|vater (von|dreier|zweier)|professor|studierte|ihr (erster|zweiter|neuer|neuester) roman|sein (erster|zweiter|neuer|neuester) roman|ihr debüt|sein debüt|über die autorin|über den autor|die autorin|der autor\b/i;
+const DESC_STRONG = /bestseller|best-seller|new york times|sunday times|pressestimm|kirkus|süddeutsche|goodreads|lovelybooks|booktok|tiktok|vorbestell|pre-?order|sonderausgabe|limitierte|farbschnitt|special edition|verfilm|netflix|serie (bei|auf) |preisträger|gewinner des|über die autorin|über den autor/i;
+const DESC_BIO = /lebt (mit|in|heute|zusammen)|geboren|verheiratet|mutter (von|dreier|zweier)|vater (von|dreier|zweier)|professor|studierte|arbeitete|schreibt (seit|bereits)|autorin|autor\b|erfolg|leser|debüt|ausgezeichnet|preis\b|preis(e|en) |roman\b/i;
+const DESC_BIO_NONAME = /ihr (erster|zweiter|neuer|neuester) roman|sein (erster|zweiter|neuer|neuester) roman|ihr debüt|sein debüt|international(er|en)? (erfolg|durchbruch)|gigantisch(en)? erfolg|welterfolg|millionen (von )?(lesern|leserinnen|exemplare)/i;
 function cleanDescription(text, authors) {
   try {
     const raw = String(text || "").replace(/\s+/g, " ").trim();
@@ -2519,12 +2521,17 @@ function cleanDescription(text, authors) {
     // Titelzeilen in Großbuchstaben ("SCHICKSAL UND GERECHTIGKEIT") entfallen
     const prepared = raw.replace(/\b[A-ZÄÖÜ]{3,}(?:\s+[A-ZÄÖÜ]{2,}){1,7}\b/g, ". ");
     const sentences = prepared.split(/(?<=[.!?…])["«»”]?\s+(?=[A-ZÄÖÜ»"„])/);
-    const kept = sentences.filter((sent) => {
+    const kept = sentences.filter((sent, i) => {
       const t = sent.trim();
       if (t.length < 3) return false;
       const low = t.toLowerCase();
-      if (DESC_NOISE.test(t)) return false;
-      if (names.some((n) => low.includes(n))) return false;
+      // Werbung, Pressestimmen, Preise, Verfilmungen: immer raus
+      if (DESC_STRONG.test(t)) return false;
+      // Der Einleitungssatz bleibt sonst immer stehen, Folgesätze brauchen ihn
+      if (i === 0) return true;
+      // Lebenslauf: nur wenn der Name der Autorin oder des Autors zusammen mit Lebenslauf-Wörtern vorkommt
+      if (names.some((n) => low.includes(n)) && DESC_BIO.test(t)) return false;
+      if (DESC_BIO_NONAME.test(t)) return false;
       if (/^[»"„].*[«"“]\s*[–—-]?\s*\p{Lu}/u.test(t) && t.length < 260) return false; // Zitat mit Quellenangabe
       return true;
     });
