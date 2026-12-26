@@ -4864,8 +4864,9 @@ function openGoalDialog(pick) {
     actions.append(del);
   }
   // Gibt es mehrere Meilensteine (z. B. 2026 und 2027), lässt sich hier zwischen ihnen wechseln
-  const picker = goals.length > 1
-    ? el("div", { className: "goal-pick" }, ...[...goals].sort((a, b) => a.period_start.localeCompare(b.period_start)).map((g) => {
+  const liveGoals = goals.filter((g) => g.period_end >= todayLocal()); // abgelaufene Ziele (z. B. 2026 ab 1.1.2027) sind weg, egal ob erreicht
+  const picker = liveGoals.length > 1
+    ? el("div", { className: "goal-pick" }, ...[...liveGoals].sort((a, b) => a.period_start.localeCompare(b.period_start)).map((g) => {
         const b = el("button", { className: "btn secondary goal-pick-b", type: "button" }, goalLabel(g).replace("Gelesen ", "Ziel "));
         b.setAttribute("aria-pressed", goal && g.id === goal.id ? "true" : "false");
         b.onclick = () => openGoalDialog(g);
