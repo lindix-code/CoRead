@@ -1572,7 +1572,7 @@ input.slider:focus, input.slider:focus-visible { outline: none; }
 .home-arrange-row.dragging { position: relative; z-index: 3; background: var(--card, #fff); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); border-radius: 10px; }
 
 /* Startseite: gleiche Außenabstände für alle Blöcke */
-#home-hero { margin: 12px 0 16px; }
+#home-hero { margin: 0 0 16px; }
 #home-recs { margin: 16px 0; }
 
 /* Freundin liest gerade kein Buch */
@@ -1772,10 +1772,11 @@ input.slider:focus, input.slider:focus-visible { outline: none; }
 .gift-list { margin: 8px 0 0; padding-left: 20px; font-size: 0.9rem; line-height: 1.5; }
 
 /* Runder Geschenk-Button auf der Startseite (öffnet den Weihnachtsscreen) */
-.home-top { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; }
+.home-top { display: flex; align-items: center; justify-content: space-between; margin: 10px 0 16px; min-height: 33px; }
 .home-top .who-chip { margin: 0 0 0 auto; }
 .home-gift[hidden] { display: none; }
-.home-gift { flex: none; width: 33px; height: 33px; padding: 0; border-radius: 50%; border: 0; background: var(--surface2, #ebe8ee); color: var(--accent); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.home-gift { flex: none; width: 33px; height: 33px; padding: 0; border-radius: 50%; border: 0; background: var(--surface2, #ebe8ee); color: var(--gold-text, var(--accent)); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.home-gift svg { stroke-width: 2; }
 .home-gift:active { transform: scale(.94); }
 
 .update-toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(86px + env(safe-area-inset-bottom)); z-index: 9999; background: var(--accent); color: var(--on-accent, #1b1b1f); border: 0; border-radius: 999px; padding: 10px 16px; font: inherit; font-size: .9rem; font-weight: 600; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
