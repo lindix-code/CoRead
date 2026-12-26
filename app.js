@@ -4200,14 +4200,37 @@ async function buildRecap(fv = false) {
       nodes: [storyP("story-small", fv ? `${name} und du` : `Du und ${friendNick || "deine Freundin"}`), numNode(shared.length, "story-big"), storyP("story-title", shared.length === 1 ? "Buddy Read" : "Buddy Reads"), ...shared.slice(0, 3).map((r) => storyP("story-line", r.book.title))],
     });
   }
-  const data = { title: fv ? `LESEJAHR VON ${name.toUpperCase()}` : "MEIN LESEJAHR", fv, name, books, pages, top, topGenre, topAuthor: topAuthor && topAuthor[1] >= 2 ? topAuthor : null, authorPhoto: slides.authorPhoto, sharedCount: shared.length };
+  const data = { title: fv ? `LESEJAHR VON ${name.toUpperCase()}` : "MEIN LESEJAHR", fv, name, books, pages, top, topGenre, topAuthor: topAuthor && topAuthor[1] >= 2 ? topAuthor : null, authorPhoto: slides.authorPhoto, sharedCount: shared.length, bestMonth: MONTHS[bestMonth], sharedTitles: shared.slice(0, 3).map((r) => r.book.title), friendNick };
   const saveMsg = el("p", { className: "story-line", role: "status", style: "font-size:.9rem;margin-top:6px" });
-  const saveBtn = el("button", { className: "story-save", type: "button" }, el("span", { className: "story-save-ic" }), "Rückblick sichern");
+  const saveBtn = el("button", { className: "story-save", type: "button" }, el("span", { className: "story-save-ic" }), el("span", { className: "story-save-t" }, "Rückblick als Video"));
   saveBtn.firstChild.innerHTML = SAVE_SVG;
+  const saveText = saveBtn.lastChild;
+  let videoFile = null;
   saveBtn.onclick = async (e) => {
     e.stopPropagation();
-    saveMsg.textContent = "Wird erstellt …";
-    try { saveMsg.textContent = (await saveRecapImage(data)) || ""; } catch (err) { saveMsg.textContent = "Das hat nicht geklappt: " + err.message; }
+    if (videoFile) {
+      // zweiter Tipp: speichern/teilen (braucht eine frische Berührung, deshalb getrennt vom Erstellen)
+      try {
+        if (navigator.canShare && navigator.canShare({ files: [videoFile] })) { await navigator.share({ files: [videoFile], title: `Mein Lesejahr ${RECAP_YEAR}` }); saveMsg.textContent = "Gesichert."; return; }
+      } catch (err) { if (err && err.name === "AbortError") return; }
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(videoFile); a.download = videoFile.name;
+      document.body.append(a); a.click(); a.remove();
+      saveMsg.textContent = "Video heruntergeladen.";
+      return;
+    }
+    if (saveBtn.disabled) return;
+    saveBtn.disabled = true;
+    saveText.textContent = "Video wird erstellt …";
+    try {
+      videoFile = await recordRecapVideo(data, (k) => (saveMsg.textContent = `${Math.round(k * 100)} % – bitte die App geöffnet lassen`));
+      saveText.textContent = "Video speichern";
+      saveMsg.textContent = "Fertig. Tippe auf „Video speichern“.";
+    } catch (err) {
+      saveText.textContent = "Rückblick als Video";
+      saveMsg.textContent = "Das hat nicht geklappt: " + err.message;
+    }
+    saveBtn.disabled = false;
   };
   slides.push({
     tone: "primary", sparkle: true, confetti: 3500,
@@ -4229,75 +4252,137 @@ const loadImg = (src, cors) => new Promise((resolve) => {
   im.src = src;
 });
 
-// Rückblick als Bild (1080 x 1920) erstellen: teilen (Handy) oder herunterladen
-async function saveRecapImage(d) {
+// ---------- Rückblick als Video (alle Folien, mit Animation), im Gerät aufgenommen ----------
+function videoSlides(d) {
+  const fv = d.fv, name = d.name;
+  const V = [];
+  V.push({ tone: "primary", sparkle: true, confetti: true, dur: 3.4, items: [{ k: "small", t: fv ? `Das Lesejahr von ${name}` : "Dein Lesejahr" }, { k: "big", t: RECAP_YEAR, size: 210 }, { k: "title", t: fv ? "Bereit für den\nRückblick?" : "Bereit für deinen\nRückblick?" }] });
+  V.push({ tone: "card", dur: 3.4, items: [{ k: "small", t: fv ? `${name} hat dieses Jahr` : "Du hast dieses Jahr" }, { k: "big", n: d.books.length, size: 220 }, { k: "title", t: d.books.length === 1 ? "Buch gelesen" : "Bücher gelesen" }, { k: "line", t: `${fv ? "Der beste" : "Dein bester"} Lesemonat war: ${d.bestMonth}.` }] });
+  if (d.pages > 0) {
+    const withPages = d.books.filter((b) => Number(b.pages) > 0).length;
+    V.push({ tone: "accent", dur: 3.6, items: [{ k: "small", t: fv ? `Wow! ${name} hat insgesamt` : "Wow! Du hast insgesamt" }, { k: "big", n: d.pages, size: 170 }, { k: "title", t: "Seiten gelesen!" }, { k: "line", t: `Im Schnitt ${Math.round(d.pages / withPages).toLocaleString("de-DE")} Seiten pro Buch.` }] });
+  }
+  if (d.top.length) V.push({ tone: "bg", dur: 4, items: [{ k: "small", t: d.top.length === 1 ? (fv ? "Highlight" : "Dein Highlight") : fv ? `Top ${d.top.length} von ${name}` : `Deine Top ${d.top.length}` }, { k: "covers", books: d.top }] });
+  if (d.topGenre) V.push({ tone: "card", dur: 3.2, items: [{ k: "small", t: fv ? `Genre von ${name}` : "Dein Genre" }, { k: "title", t: d.topGenre[0], size: 92, hi: true }, { k: "line", t: `${Math.round((d.topGenre[1] / d.books.length) * 100)} % ${fv ? "der" : "deiner"} Bücher.` }] });
+  if (d.topAuthor) V.push({ tone: "primary", dur: 3.6, items: [{ k: "small", t: "Am meisten gelesen von" }, { k: "photo", src: d.authorPhoto, name: d.topAuthor[0] }, { k: "title", t: d.topAuthor[0] }, { k: "line", t: `${d.topAuthor[1]} Bücher in diesem Jahr.` }] });
+  if (d.sharedCount) V.push({ tone: "accent", dur: 3.6, items: [{ k: "small", t: fv ? `${name} und du` : `Du und ${d.friendNick || "deine Freundin"}` }, { k: "big", n: d.sharedCount, size: 200 }, { k: "title", t: d.sharedCount === 1 ? "Buddy Read" : "Buddy Reads" }, ...d.sharedTitles.map((t) => ({ k: "line", t }))] });
+  V.push({ tone: "primary", sparkle: true, confetti: true, dur: 4.6, items: [{ k: "small", t: `Das war ${RECAP_YEAR}` }, { k: "title", t: `Schauen wir, was\n${GOAL_YEAR} bringt!`, size: 64 }, { k: "line", t: "Einen guten Rutsch ins neue Jahr!" }] });
+  return V;
+}
+
+async function recordRecapVideo(d, onProgress) {
+  if (typeof MediaRecorder === "undefined" || !HTMLCanvasElement.prototype.captureStream) throw new Error("Dieses Gerät kann kein Video aufnehmen.");
   const css = getComputedStyle(document.documentElement);
   const col = (v, f) => css.getPropertyValue(v).trim() || f;
-  const bg = col("--primary", "#43435f"), hi = col("--accent", "#e4bc7f"), card = col("--card", "#383945");
-  const W = 1080, H = 1920;
+  const TONES = {
+    primary: { bg: col("--primary", "#43435f"), fg: "#f6f0e8", hi: col("--accent", "#e4bc7f") },
+    accent: { bg: col("--accent", "#e4bc7f"), fg: "#2d2e34", hi: "#2d2e34" },
+    card: { bg: col("--card", "#383945"), fg: col("--text", "#f3f0f7"), hi: col("--gold-text", "#e4bc7f") },
+    bg: { bg: col("--bg", "#2a2b33"), fg: col("--text", "#f3f0f7"), hi: col("--gold-text", "#e4bc7f") },
+  };
+  const W = 720, H = 1280, FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+  const V = videoSlides(d);
+  // Bilder vorab laden (Cover, Autorin); ohne Bild bleibt ein Platzhalter
+  for (const sl of V) for (const it of sl.items) {
+    if (it.k === "covers") it.imgs = await Promise.all(it.books.map(async (b) => { for (const u of coverCandidates(b).slice(0, 2)) { const im = await loadImg(u, true); if (im) return im; } return null; }));
+    if (it.k === "photo") it.img = it.src ? await loadImg(it.src, true) : null;
+  }
   const cv = document.createElement("canvas");
   cv.width = W; cv.height = H;
   const x = cv.getContext("2d");
-  x.fillStyle = bg; x.fillRect(0, 0, W, H);
-  x.textAlign = "center";
-  const font = 'system-ui, -apple-system, "Segoe UI", sans-serif';
-  const text = (t, px, y, color, weight = 700) => { x.fillStyle = color; x.font = `${weight} ${px}px ${font}`; x.fillText(t, W / 2, y); };
-  text(d.title || "MEIN LESEJAHR", 44, 150, "#f6f0e8", 600);
-  text(RECAP_YEAR, 230, 360, hi, 800);
-  const box = (cx, big, small) => {
-    x.fillStyle = card; x.beginPath(); x.roundRect(cx - 230, 440, 460, 250, 36); x.fill();
-    x.fillStyle = hi; x.font = `800 110px ${font}`; x.fillText(big, cx, 570);
-    x.fillStyle = "#f6f0e8"; x.font = `500 38px ${font}`; x.fillText(small, cx, 640);
+  const clamp = (v) => Math.max(0, Math.min(1, v));
+  const outBack = (k) => { const c = 1.9; return 1 + (c + 1) * Math.pow(k - 1, 3) + c * Math.pow(k - 1, 2); };
+  const outCubic = (k) => 1 - Math.pow(1 - k, 3);
+  const rnd = (seed) => { let a = seed; return () => ((a = (a * 1664525 + 1013904223) % 4294967296) / 4294967296); };
+  const COLORS = ["#e4bc7f", "#b1d6c2", "#8b789f", "#c9c9de", "#e58f8f", "#ffffff"];
+  const star = (cx, cy, r, color, alpha) => {
+    x.save(); x.globalAlpha = alpha; x.fillStyle = color; x.beginPath();
+    x.moveTo(cx, cy - r); x.quadraticCurveTo(cx, cy, cx + r, cy); x.quadraticCurveTo(cx, cy, cx, cy + r); x.quadraticCurveTo(cx, cy, cx - r, cy); x.quadraticCurveTo(cx, cy, cx, cy - r); x.fill(); x.restore();
   };
-  box(W / 2 - 250, String(d.books.length), d.books.length === 1 ? "Buch" : "Bücher");
-  box(W / 2 + 250, d.pages ? d.pages.toLocaleString("de-DE") : "–", "Seiten");
-  let y = 790;
-  if (d.top.length) {
-    text(d.top.length === 1 ? "HIGHLIGHT" : `TOP ${d.top.length}`, 40, y, "#f6f0e8", 600);
-    y += 40;
-    for (let i = 0; i < d.top.length; i++) {
-      const b = d.top[i];
-      let img = null;
-      for (const u of coverCandidates(b).slice(0, 2)) { img = await loadImg(u, true); if (img) break; }
-      const top = y + i * 190;
-      x.textAlign = "left";
-      x.fillStyle = hi; x.font = `800 90px ${font}`; x.fillText(String(i + 1), 90, top + 125);
-      if (img) { x.save(); x.beginPath(); x.roundRect(210, top, 105, 158, 10); x.clip(); x.drawImage(img, 210, top, 105, 158); x.restore(); }
-      else { x.fillStyle = card; x.beginPath(); x.roundRect(210, top, 105, 158, 10); x.fill(); }
-      x.fillStyle = "#f6f0e8"; x.font = `700 44px ${font}`;
-      let t = b.title; while (x.measureText(t).width > 680 && t.length > 4) t = t.slice(0, -2);
-      if (t !== b.title) t = t.trim() + "…";
-      x.fillText(t, 350, top + 70);
-      x.fillStyle = hi; x.font = `600 40px ${font}`;
-      const r = Number(b.entry.rating);
-      x.fillText("★".repeat(Math.floor(r)) + (r % 1 ? "½" : ""), 350, top + 125);
-      x.textAlign = "center";
+  const heights = { small: 62, line: 66 };
+  const itemH = (it) => (it.k === "small" ? 62 : it.k === "line" ? 66 : it.k === "big" ? (it.size || 190) + 20 : it.k === "title" ? it.t.split("\n").length * (it.size || 58) * 1.22 + 16 : it.k === "covers" ? 470 : it.k === "photo" ? 360 : 60);
+  const fit = (t, px, weight, maxW) => { x.font = `${weight} ${px}px ${FONT}`; let o = t; while (x.measureText(o).width > maxW && o.length > 4) o = o.slice(0, -2); return o === t ? t : o.trim() + "…"; };
+  const drawItem = (it, tone, y, t, i, k) => {
+    // Eintrittsanimation: gestaffelt, mit leichtem Überschwingen
+    const p = clamp((t - 0.15 * i) / 0.65), e = outBack(p), h = itemH(it);
+    x.save();
+    x.globalAlpha = clamp(p * 1.6);
+    x.translate(W / 2, y + h / 2); x.scale(0.55 + 0.45 * e, 0.55 + 0.45 * e); x.translate(0, (1 - e) * 40); x.translate(-W / 2, -(y + h / 2));
+    x.textAlign = "center"; x.textBaseline = "alphabetic";
+    if (it.k === "small") { x.fillStyle = tone.fg; x.globalAlpha *= 0.85; x.font = `500 32px ${FONT}`; x.fillText(fit(it.t, 32, 500, W - 80), W / 2, y + 40); }
+    else if (it.k === "big") {
+      const size = it.size || 190;
+      const txt = it.n != null ? Math.round(it.n * outCubic(clamp((t - 0.15 * i) / 1.2))).toLocaleString("de-DE") : it.t;
+      const pulse = 1 + 0.04 * Math.sin(t * 3);
+      x.translate(W / 2, y + size * 0.85); x.scale(pulse, pulse);
+      x.fillStyle = tone.hi; x.font = `800 ${size}px ${FONT}`; x.fillText(txt, 0, 0);
+    } else if (it.k === "title") {
+      const size = it.size || 58;
+      x.fillStyle = it.hi ? tone.hi : tone.fg; x.font = `800 ${size}px ${FONT}`;
+      it.t.split("\n").forEach((ln, n) => x.fillText(fit(ln, size, 800, W - 70), W / 2, y + size * 1.0 + n * size * 1.22));
+    } else if (it.k === "line") { x.fillStyle = tone.fg; x.globalAlpha *= 0.92; x.font = `500 34px ${FONT}`; x.fillText(fit(it.t, 34, 500, W - 80), W / 2, y + 44); }
+    else if (it.k === "covers") {
+      const cw = 190, ch = 285, gap = 20, n = it.books.length, left = (W - (n * cw + (n - 1) * gap)) / 2;
+      it.books.forEach((b, n2) => {
+        const cx = left + n2 * (cw + gap);
+        x.fillStyle = tone.hi; x.font = `800 60px ${FONT}`; x.fillText(String(n2 + 1), cx + cw / 2, y + 58);
+        x.save(); x.beginPath(); x.roundRect(cx, y + 80, cw, ch, 12); x.clip();
+        if (it.imgs[n2]) x.drawImage(it.imgs[n2], cx, y + 80, cw, ch); else { x.fillStyle = "rgba(255,255,255,.12)"; x.fillRect(cx, y + 80, cw, ch); }
+        x.restore();
+        const r = Number(b.entry.rating);
+        x.fillStyle = tone.hi; x.font = `600 38px ${FONT}`; x.fillText("★".repeat(Math.floor(r)) + (r % 1 ? "½" : ""), cx + cw / 2, y + 80 + ch + 56);
+      });
+    } else if (it.k === "photo") {
+      const r = 165, cy = y + 180;
+      x.save(); x.beginPath(); x.arc(W / 2, cy, r, 0, Math.PI * 2); x.clip();
+      if (it.img) x.drawImage(it.img, W / 2 - r, cy - r, r * 2, r * 2); else { x.fillStyle = "rgba(255,255,255,.12)"; x.fillRect(W / 2 - r, cy - r, r * 2, r * 2); }
+      x.restore();
+      x.strokeStyle = tone.hi; x.lineWidth = 8; x.beginPath(); x.arc(W / 2, cy, r, 0, Math.PI * 2); x.stroke();
     }
-    y += d.top.length * 190 + 30;
-  }
-  if (d.topAuthor) {
-    const ph = d.authorPhoto ? await loadImg(d.authorPhoto, true) : null;
-    const cy = y + 150;
-    x.save(); x.beginPath(); x.arc(W / 2, cy, 130, 0, Math.PI * 2); x.clip();
-    if (ph) x.drawImage(ph, W / 2 - 130, cy - 130, 260, 260); else { x.fillStyle = card; x.fillRect(W / 2 - 130, cy - 130, 260, 260); }
     x.restore();
-    x.strokeStyle = hi; x.lineWidth = 8; x.beginPath(); x.arc(W / 2, cy, 130, 0, Math.PI * 2); x.stroke();
-    text("AM MEISTEN GELESEN VON", 32, cy - 160, "#f6f0e8", 600);
-    text(d.topAuthor[0], 58, cy + 215, "#f6f0e8", 800);
-    y = cy + 250;
-  }
-  if (d.topGenre) text(`Lieblingsgenre: ${d.topGenre[0]}`, 40, Math.min(y + 40, 1780), "#f6f0e8", 600);
-  text("BookClub", 36, 1860, hi, 700);
-  const blob = await new Promise((r) => cv.toBlob(r, "image/png"));
-  if (!blob) throw new Error("Bild konnte nicht erstellt werden");
-  const file = new File([blob], `Mein-Lesejahr-${RECAP_YEAR}.png`, { type: "image/png" });
-  if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: `Mein Lesejahr ${RECAP_YEAR}` }); return "Gesichert."; } catch (e) { if (e && e.name === "AbortError") return ""; }
-  }
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob); a.download = file.name;
-  document.body.append(a); a.click(); a.remove();
-  return "Als Bild gespeichert.";
+  };
+  const drawFrame = (si, t) => {
+    const sl = V[si], tone = TONES[sl.tone];
+    x.fillStyle = tone.bg; x.fillRect(0, 0, W, H);
+    if (sl.sparkle) { const r = rnd(si * 77 + 5); for (let n = 0; n < 22; n++) { const sx = r() * W, sy = r() * H, sr = 6 + r() * 16, ph = r() * 6; star(sx, sy, sr * (0.6 + 0.4 * Math.sin(t * 3 + ph)), tone.hi, clamp(0.5 + 0.5 * Math.sin(t * 3 + ph))); } }
+    if (sl.confetti) { const r = rnd(si * 31 + 9); for (let n = 0; n < 70; n++) { const px = r() * W, vy = 260 + r() * 260, y0 = r() * H, rot = r() * 6 + t * (1 + r() * 3), c = COLORS[n % COLORS.length], pw = 10 + r() * 10; const py = ((y0 + vy * t) % (H + 60)) - 30; x.save(); x.translate(px, py); x.rotate(rot); x.fillStyle = c; x.fillRect(-pw / 2, -pw / 4, pw, pw / 2); x.restore(); } }
+    const total = sl.items.reduce((sum, it) => sum + itemH(it), 0);
+    let y = (H - total) / 2 - 10;
+    sl.items.forEach((it, i) => { drawItem(it, tone, y, t, i); y += itemH(it); });
+    // Fortschrittsbalken oben
+    const bw = (W - 60 - (V.length - 1) * 6) / V.length;
+    V.forEach((_, n) => { x.fillStyle = tone.fg; x.globalAlpha = 0.25; x.fillRect(30 + n * (bw + 6), 44, bw, 6); x.globalAlpha = 0.9; x.fillRect(30 + n * (bw + 6), 44, bw * (n < si ? 1 : n === si ? clamp(t / sl.dur) : 0), 6); x.globalAlpha = 1; });
+  };
+  const mime = ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm"].find((m) => MediaRecorder.isTypeSupported(m)) || "";
+  const stream = cv.captureStream(30);
+  const rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 3500000 } : { videoBitsPerSecond: 3500000 });
+  const chunks = [];
+  rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+  const done = new Promise((resolve, reject) => { rec.onstop = resolve; rec.onerror = (e) => reject(new Error((e.error && e.error.message) || "Aufnahme fehlgeschlagen")); });
+  const total = V.reduce((sum, sl) => sum + sl.dur, 0);
+  drawFrame(0, 0);
+  rec.start(500);
+  const t0 = performance.now();
+  await new Promise((resolve) => {
+    const tick = () => {
+      const el0 = (performance.now() - t0) / 1000;
+      if (el0 >= total) return resolve();
+      let acc = 0, si = 0;
+      while (si < V.length - 1 && el0 >= acc + V[si].dur) { acc += V[si].dur; si++; }
+      drawFrame(si, el0 - acc);
+      if (onProgress) onProgress(el0 / total);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  drawFrame(V.length - 1, V[V.length - 1].dur);
+  await new Promise((r) => setTimeout(r, 300));
+  rec.stop();
+  await done;
+  const type = (rec.mimeType || mime || "video/mp4").split(";")[0];
+  const blob = new Blob(chunks, { type });
+  if (!blob.size) throw new Error("Das Video ist leer.");
+  return new File([blob], `Mein-Lesejahr-${RECAP_YEAR}.${type.includes("mp4") ? "mp4" : "webm"}`, { type });
 }
 
 async function startRecap(manual = false, fv = false) {
