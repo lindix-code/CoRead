@@ -2508,6 +2508,31 @@ function descCacheSet(id, text) {
     localStorage.setItem(DESC_CACHE_KEY, JSON.stringify(c));
   } catch (e) {}
 }
+// Klappentext aufräumen: Sätze über die Autorin oder den Autor, Pressestimmen, Preise und Verfilmungen entfernen,
+// damit nur die Handlung bleibt. Bleibt zu wenig übrig, gilt der Originaltext.
+const DESC_NOISE = /bestseller|best-seller|spiegel|new york times|sunday times|pressestimm|kirkus|süddeutsche|\bf\.?a\.?z\b|\bzeit\b|goodreads|lovelybooks|booktok|tiktok|vorbestell|pre-?order|sonderausgabe|limitierte|farbschnitt|special edition|verfilm|netflix|serie (bei|auf)|ausgezeichnet|preisträger|gewinner des|international(er|en)? (erfolg|durchbruch)|gigantisch(en)? erfolg|welterfolg|millionen (von )?(lesern|leserinnen|exemplare)|leser(innen)? (weltweit|in aller welt)|lebt (mit|in|heute|zusammen)|wurde .{0,20}geboren|geboren (in|wurde)|verheiratet|mutter (von|dreier|zweier)|vater (von|dreier|zweier)|professor|studierte|ihr (erster|zweiter|neuer|neuester) roman|sein (erster|zweiter|neuer|neuester) roman|ihr debüt|sein debüt|über die autorin|über den autor|die autorin|der autor\b/i;
+function cleanDescription(text, authors) {
+  try {
+    const raw = String(text || "").replace(/\s+/g, " ").trim();
+    if (!raw) return raw;
+    const names = (authors || []).flatMap((a) => { const p = String(a).split(/\s+/).filter((x) => x.length > 2); return p.length ? [String(a).toLowerCase(), p[p.length - 1].toLowerCase()] : []; });
+    // Titelzeilen in Großbuchstaben ("SCHICKSAL UND GERECHTIGKEIT") entfallen
+    const prepared = raw.replace(/\b[A-ZÄÖÜ]{3,}(?:\s+[A-ZÄÖÜ]{2,}){1,7}\b/g, ". ");
+    const sentences = prepared.split(/(?<=[.!?…])["«»”]?\s+(?=[A-ZÄÖÜ»"„])/);
+    const kept = sentences.filter((sent) => {
+      const t = sent.trim();
+      if (t.length < 3) return false;
+      const low = t.toLowerCase();
+      if (DESC_NOISE.test(t)) return false;
+      if (names.some((n) => low.includes(n))) return false;
+      if (/^[»"„].*[«"“]\s*[–—-]?\s*\p{Lu}/u.test(t) && t.length < 260) return false; // Zitat mit Quellenangabe
+      return true;
+    });
+    const out = kept.join(" ").replace(/\s*\.\s*\.(?!\.)/g, ".").trim();
+    return out.length >= 80 && out.length >= raw.length * 0.25 ? out : raw;
+  } catch (e) { return String(text || ""); }
+}
+
 async function findDescription(book) {
   const cached = descCacheGet(book.id);
   if (cached) return cached;
@@ -2615,18 +2640,31 @@ function showDetail(book, readOnly = false, preset = null, edit = false) {
   const guessed = curDesc ? textLang(curDesc) : "";
   const wrongLang = !!curDesc && !(entry && entry.customDescription) && !!bkLang && !!guessed && guessed !== bkLang;
   const hasDesc = !!curDesc && !wrongLang;
-  description.textContent = hasDesc ? curDesc : descCacheGet(book.id) || "Keine Beschreibung vorhanden.";
+  // Anzeige: aufgeräumter Text (nur Handlung); „Originaltext“ zeigt den vollen Klappentext
+  let fullDesc = hasDesc ? curDesc : descCacheGet(book.id) || "";
+  let cleanedOn = true;
+  const origToggle = el("button", { className: "link-btn desc-orig", type: "button", hidden: true }, "Originaltext anzeigen");
+  const showDesc = () => {
+    if (!fullDesc) { description.textContent = "Keine Beschreibung vorhanden."; origToggle.hidden = true; return; }
+    const cl = cleanDescription(fullDesc, book.authors);
+    description.textContent = cleanedOn ? cl : fullDesc;
+    origToggle.hidden = cl === fullDesc.replace(/\s+/g, " ").trim();
+    origToggle.textContent = cleanedOn ? "Originaltext anzeigen" : "Nur Handlung anzeigen";
+    description.dispatchEvent(new Event("descfilled"));
+  };
+  origToggle.onclick = () => { cleanedOn = !cleanedOn; showDesc(); };
+  showDesc();
   if (!hasDesc && !descCacheGet(book.id) && !descMissing.has(book.id)) {
     description.textContent = "Beschreibung wird gesucht …";
     findDescription(book).then((t) => {
       if (!description.isConnected && !$("detail").open) return;
-      description.textContent = t || "Keine Beschreibung vorhanden.";
-      if (t) setTimeout(() => description.dispatchEvent(new Event("descfilled")), 0);
+      fullDesc = t || "";
+      showDesc();
     });
   }
 
   const coverTools = el("div", { className: "cover-tools" });
-  const descBox = el("div", { className: "desc-box" }, description);
+  const descBox = el("div", { className: "desc-box" }, description, origToggle);
   const content = el("div", { className: "detail" }, top, coverTools, descBox);
 
   if (readOnly) {
