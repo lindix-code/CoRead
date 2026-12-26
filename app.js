@@ -4212,13 +4212,20 @@ async function buildRecap(fv = false) {
     e.stopPropagation();
     if (videoFile) {
       // zweiter Tipp: speichern/teilen (braucht eine frische Berührung, deshalb getrennt vom Erstellen)
+      let why = "";
       try {
-        if (navigator.canShare && navigator.canShare({ files: [videoFile] })) { await navigator.share({ files: [videoFile], title: `Mein Lesejahr ${RECAP_YEAR}` }); saveMsg.textContent = "Gesichert."; return; }
-      } catch (err) { if (err && err.name === "AbortError") return; }
+        await navigator.share({ files: [videoFile], title: `Mein Lesejahr ${RECAP_YEAR}` });
+        saveMsg.textContent = "Gesichert.";
+        return;
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+        why = err ? `${err.name || "Fehler"}: ${err.message || ""}` : "nicht verfügbar";
+      }
+      saveMsg.textContent = `Teilen geht hier nicht (${why}). Das Video steht unten, du kannst es dort abspielen.`;
+      const url = URL.createObjectURL(videoFile);
       const a = document.createElement("a");
-      a.href = URL.createObjectURL(videoFile); a.download = videoFile.name;
+      a.href = url; a.download = videoFile.name;
       document.body.append(a); a.click(); a.remove();
-      saveMsg.textContent = "Video heruntergeladen.";
       return;
     }
     if (saveBtn.disabled) return;
@@ -4227,7 +4234,9 @@ async function buildRecap(fv = false) {
     try {
       videoFile = await recordRecapVideo(data, (k) => (saveMsg.textContent = `${Math.round(k * 100)} % – bitte die App geöffnet lassen`));
       saveText.textContent = "Video speichern";
-      saveMsg.textContent = "Fertig. Tippe auf „Video speichern“.";
+      saveMsg.textContent = `Fertig (${(videoFile.size / 1048576).toFixed(1)} MB, ${videoFile.type.split("/")[1]}). Tippe auf „Video speichern“.`;
+      const pv = el("video", { controls: true, playsInline: true, muted: true, src: URL.createObjectURL(videoFile), className: "story-prev" });
+      saveMsg.after(pv);
     } catch (err) {
       saveText.textContent = "Rückblick als Video";
       saveMsg.textContent = "Das hat nicht geklappt: " + err.message;

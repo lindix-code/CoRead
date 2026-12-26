@@ -1815,3 +1815,5 @@ input.slider:focus, input.slider:focus-visible { outline: none; }
 .story-top-c { width: 100%; }
 .story-top-c img, .story-top-c .cover-placeholder { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 8px; display: block; box-shadow: 0 6px 18px rgba(0,0,0,.3); }
 .story-top-i small { font-size: .95rem; }
+
+.story-prev { display: block; width: 120px; margin: 10px auto 0; border-radius: 10px; }
