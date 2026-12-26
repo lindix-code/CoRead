@@ -4088,6 +4088,8 @@ $("detail").addEventListener("close", () => { giftPending = false; });
 $("add-dialog").addEventListener("close", () => setTimeout(() => { if (!$("detail").open) giftPending = false; }, 150));
 const giftTestBtn = $("gift-test");
 if (giftTestBtn) giftTestBtn.onclick = () => startGift();
+const homeGiftBtn = $("home-gift");
+if (homeGiftBtn) homeGiftBtn.onclick = () => startGift();
 
 function startParty(target) {
   const slide = el(
