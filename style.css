@@ -1843,3 +1843,6 @@ input.slider:focus, input.slider:focus-visible { outline: none; }
 .facts .fact-verlag { white-space: nowrap; font-size: 0.82rem; overflow: hidden; text-overflow: ellipsis; }
 .description.clamped { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
 .desc-more { margin-top: 4px; }
+/* Stift unter dem Schließen-X */
+#detail .detail-top { position: relative; }
+#detail .detail-top .detail-edit-row { position: absolute; top: 34px; right: 2px; margin: 0; }
