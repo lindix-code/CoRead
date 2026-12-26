@@ -4077,6 +4077,18 @@ const RECAP_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" s
 const OUTLOOK_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 13a8 8 0 0 1 7 7a6 6 0 0 0 3-5a9 9 0 0 0 6-8a3 3 0 0 0-3-3a9 9 0 0 0-8 6a6 6 0 0 0-5 3"/><path d="M7 14a6 6 0 0 0-3 6a6 6 0 0 0 6-3"/><circle cx="15" cy="9" r="1"/></svg>';
 const GIFT_SVG_SM = GIFT_SVG.replace('width="76" height="76"', 'width="20" height="20"').replace('stroke-width="1.5"', 'stroke-width="1.7"');
 
+// Eine Zahl wählen (für das Leseziel); gibt Knoten und Lesefunktion zurück
+function numberStepper(start, min, max) {
+  let v = start;
+  const out = el("div", { className: "story-big" }, String(v));
+  const mk = (label, d) => {
+    const b = el("button", { className: "story-step", type: "button", "aria-label": d < 0 ? "weniger" : "mehr" }, label);
+    b.onclick = () => { v = Math.max(min, Math.min(max, v + d)); out.textContent = String(v); };
+    return b;
+  };
+  return { node: el("div", { className: "story-stepper" }, mk("–", -1), out, mk("+", 1)), value: () => v };
+}
+
 function has2027Goal() {
   return goals.some((g) => g.period_start <= `${GOAL_YEAR}-12-31` && g.period_end >= `${GOAL_YEAR}-01-01`);
 }
