@@ -1774,3 +1774,5 @@ input.slider:focus, input.slider:focus-visible { outline: none; }
 /* Runder Geschenk-Button auf der Startseite (öffnet den Weihnachtsscreen) */
 .home-gift { float: left; margin: 10px 0 0; width: 33px; height: 33px; padding: 0; border-radius: 50%; border: 0; background: var(--surface2, #ebe8ee); color: var(--accent); display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .home-gift:active { transform: scale(.94); }
+
+.update-toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(86px + env(safe-area-inset-bottom)); z-index: 9999; background: var(--accent); color: var(--on-accent, #1b1b1f); border: 0; border-radius: 999px; padding: 10px 16px; font: inherit; font-size: .9rem; font-weight: 600; box-shadow: 0 4px 14px rgba(0,0,0,.35); }

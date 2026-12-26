@@ -6957,18 +6957,34 @@ let latestBuild = 0;
 function autoReloadIfIdle() {
   if (!latestBuild) return;
   try {
-    if (sessionStorage.getItem("coread-auto-reload") === String(latestBuild)) return;
-    if (document.querySelector("dialog[open]")) return;
-    const a = document.activeElement;
-    if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
-    if ([...document.querySelectorAll("textarea")].some((t) => t.value.trim())) return;
-    sessionStorage.setItem("coread-auto-reload", String(latestBuild));
+    // Pro Version höchstens 3 Versuche, mit mindestens 60 s Abstand (verhindert eine Schleife, erlaubt aber einen erneuten Versuch)
+    const st = JSON.parse(sessionStorage.getItem("coread-auto-reload") || "{}");
+    const tries = st.build === latestBuild ? st.tries || 0 : 0;
+    if (tries >= 3 || (st.build === latestBuild && Date.now() - (st.at || 0) < 60000)) return;
+    const busy =
+      document.querySelector("dialog[open]") ||
+      (document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) ||
+      [...document.querySelectorAll("textarea")].some((t) => t.value.trim());
+    if (busy) {
+      showUpdateToast();
+      return;
+    }
+    sessionStorage.setItem("coread-auto-reload", JSON.stringify({ build: latestBuild, tries: tries + 1, at: Date.now() }));
   } catch (e) {
     return;
   }
   reloadApp();
 }
+// Kleiner Hinweis, wenn die neue Version gerade nicht automatisch geladen werden kann (z. B. Fenster offen)
+function showUpdateToast() {
+  if ($("update-toast")) return;
+  const t = el("button", { id: "update-toast", className: "update-toast", type: "button", onclick: () => reloadApp() }, "Neue Version verfügbar – tippen zum Laden");
+  document.body.appendChild(t);
+}
 document.addEventListener("visibilitychange", () => { if (!document.hidden && me) checkUpdate(); });
+// Unabhängig vom Glöckchen alle 40 Sekunden prüfen (und beim Zurückholen der App), damit neue Versionen sicher ankommen
+setInterval(() => { if (me && !document.hidden) checkUpdate(); }, 40000);
+window.addEventListener("pageshow", () => { if (me) checkUpdate(); });
 
 // Einstellungen: laufende Version und manuelle Suche nach einer neuen
 function initVersionInfo() {
