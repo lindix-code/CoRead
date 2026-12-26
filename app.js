@@ -2475,11 +2475,30 @@ function notesSection(book) {
 
 // Fehlende Beschreibung nachladen: Google Books (ISBN, dann Titel und Autor:in), danach Open Library.
 // Gefundene Texte werden pro Gerät gemerkt. Shops wie Thalia lassen Abrufe aus der App nicht zu.
-const DESC_CACHE_KEY = "coread-desc-cache";
+const DESC_CACHE_KEY = "coread-desc-cache2";
+// Sprache eines Textes grob erkennen (Häufigkeit typischer Wörter), damit keine fremdsprachige Beschreibung erscheint
+const LANG_WORDS = {
+  de: ["der", "die", "das", "und", "ist", "ein", "eine", "nicht", "mit", "den", "von", "sie", "zu", "auf", "für", "sich", "dem", "des", "wird", "ihr", "als", "auch", "im", "er", "aber"],
+  en: ["the", "and", "of", "to", "in", "is", "her", "his", "that", "with", "for", "as", "she", "he", "it", "on", "by", "from", "are", "will", "their", "when", "who", "this", "but"],
+  es: ["el", "la", "los", "las", "de", "y", "que", "en", "un", "una", "con", "por", "para", "su", "se", "del", "al", "es", "más", "como", "pero", "sus", "le", "lo", "este"],
+  fr: ["le", "la", "les", "des", "et", "est", "un", "une", "du", "en", "que", "qui", "dans", "pour", "pas", "sur", "au", "avec", "son", "ses", "elle", "il", "mais", "ce", "plus"],
+};
+function textLang(text) {
+  const words = String(text || "").toLowerCase().match(/[a-zäöüßáéíóúñàèçêâîôû]+/g) || [];
+  if (words.length < 8) return "";
+  let best = "", bestScore = 0;
+  for (const [lang, list] of Object.entries(LANG_WORDS)) {
+    const set = new Set(list);
+    const score = words.filter((w) => set.has(w)).length / words.length;
+    if (score > bestScore) { best = lang; bestScore = score; }
+  }
+  return bestScore >= 0.08 ? best : "";
+}
 const descMissing = new Set();
 function descCacheGet(id) {
   try { return (JSON.parse(localStorage.getItem(DESC_CACHE_KEY) || "{}") || {})[id] || ""; } catch (e) { return ""; }
 }
+try { localStorage.removeItem("coread-desc-cache"); } catch (e) {}
 function descCacheSet(id, text) {
   try {
     const c = JSON.parse(localStorage.getItem(DESC_CACHE_KEY) || "{}") || {};
@@ -2493,8 +2512,9 @@ async function findDescription(book) {
   const cached = descCacheGet(book.id);
   if (cached) return cached;
   if (descMissing.has(book.id)) return "";
-  const good = (t) => { const x = plainText(t).trim(); return x.length >= 60 ? x : ""; };
-  const lang = String((bookLang({ ...book, entry: null }) || "")).slice(0, 2);
+  const lang = String((bookLang({ ...book, entry: null }) || "de")).slice(0, 2);
+  // nur Beschreibungen in der Sprache des Buchs; ist die Sprache nicht sicher erkennbar, wird sie nicht genommen
+  const good = (t) => { const x = plainText(t).trim(); return x.length >= 60 && textLang(x) === lang ? x : ""; };
   const google = async (q, restrict, check) => {
     try {
       const p = new URLSearchParams({ q, maxResults: "10", printType: "books" });
@@ -2516,7 +2536,7 @@ async function findDescription(book) {
   const author = (book.authors || [])[0] || "";
   let text = "";
   if (book.isbn) text = await google(`isbn:${book.isbn}`);
-  if (!text) text = await google(`intitle:"${book.title}"${author ? ` inauthor:"${author}"` : ""}`, lang === "de" || lang === "en" ? lang : "", sameTitle);
+  if (!text) text = await google(`intitle:"${book.title}"${author ? ` inauthor:"${author}"` : ""}`, lang, sameTitle);
   if (!text && book.isbn) {
     // Open Library: Ausgabe über die ISBN, Beschreibung steht meist beim Werk
     try {
@@ -2533,6 +2553,7 @@ async function findDescription(book) {
     } catch (e) {}
   }
   if (!text) text = await google(`intitle:"${book.title}"${author ? ` inauthor:"${author}"` : ""}`, "", sameTitle);
+  if (!text && book.isbn) text = await google(`isbn:${book.isbn}`, lang);
   if (text) descCacheSet(book.id, text);
   else descMissing.add(book.id);
   return text;
