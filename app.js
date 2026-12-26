@@ -2473,7 +2473,7 @@ function notesSection(book) {
   return box;
 }
 
-function showDetail(book, readOnly = false, preset = null) {
+function showDetail(book, readOnly = false, preset = null, edit = false) {
   // Sprache im Steckbrief: zeigt die (ggf. korrigierte) Sprache, ändert sich live mit der Auswahl
   const bandFact = el("div", {});
   const showBandFact = (v) => {
@@ -2562,6 +2562,21 @@ function showDetail(book, readOnly = false, preset = null) {
       showDetail(base, false, PRESETS.want);
     };
     content.append(el("div", { className: "actions" }, toMine));
+  } else if (!edit && entry && entry.status === "want" && !entry.owned && !entry.thea) {
+    // Buch auf der Merkliste: fester Steckbrief mit allen hinterlegten Daten, Bearbeiten erst über den Stift
+    const info = el("div", { className: "fixed-info" });
+    const add = (label, value) => { if (value) info.append(el("div", { className: "fixed-row" }, el("span", { className: "meta" }, label), el("span", {}, value))); };
+    add("Status", "Merkliste");
+    if (entry.series) {
+      const vol = entry.volume != null && entry.volume !== "" ? (String(entry.volume) === "0" ? " · Prequel" : ` · Band ${entry.volume}`) : "";
+      add("Reihe", entry.series + vol + (entry.seriesTotal ? ` von ${entry.seriesTotal}` : ""));
+    }
+    add("Format", [entry.audiobook ? "Hörbuch" : "", entry.ebook ? "E-Book" : ""].filter(Boolean).join(", "));
+    const pen = el("button", { className: "detail-edit", type: "button", title: "Bearbeiten", "aria-label": "Bearbeiten" });
+    pen.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3z"/><path d="M13.5 6.5l3 3"/></svg>';
+    pen.onclick = () => showDetail(book, false, preset, true);
+    descBox.before(el("div", { className: "detail-edit-row" }, pen));
+    content.append(info);
   } else {
     const statusField = selectField(
       "Status",
@@ -2638,11 +2653,13 @@ function showDetail(book, readOnly = false, preset = null) {
       if (statusSelect.value === "tbr") ownedBox.checked = true;
       else if (statusSelect.value === "want") ownedBox.checked = false;
       updateDateFields();
+      onGenres();
     };
     ownedBox.onchange = () => {
       if (statusSelect.value === "want" && ownedBox.checked) statusSelect.value = "tbr";
       else if (statusSelect.value === "tbr" && !ownedBox.checked) statusSelect.value = "want";
       updateDateFields();
+      onGenres();
     };
 
     // Cover tauschen / hochladen
@@ -2940,9 +2957,10 @@ function showDetail(book, readOnly = false, preset = null) {
     const opinionHead = el("div", { className: "opinion-head" }, el("span", {}, "Meine Meinung"), spoilerRow);
     const opinionField = el("div", { className: "field" }, opinionHead, opinionArea, opinionCount);
     // Bei Sachbuch, Reiseführer, Ratgeber, Kochbuch entfallen Ein-Satz-Text und Meinung
-    onGenres = () => { const hide = [...selGenres].some((g) => /sachbuch|reiseführer|ratgeber|koch/i.test(g)); shortNoteField.hidden = hide; opinionField.hidden = hide; };
+    // Auf der Merkliste ebenfalls ausgeblendet (noch nicht gelesen)
+    onGenres = () => { const hide = [...selGenres].some((g) => /sachbuch|reiseführer|ratgeber|koch/i.test(g)) || statusSelect.value === "want"; shortNoteField.hidden = hide; opinionField.hidden = hide; };
     onGenres();
-    const notesField = entry ? notesSection(book) : null;
+    const notesField = entry && !(entry.status === "want" && !entry.owned) ? notesSection(book) : null;
     const saveBtn = el("button", { className: "btn", type: "button" }, entry ? "Speichern" : theaOn ? "Zu Theas Bücherregal" : "Zur Bibliothek");
     const msg = el("p", { role: "status", className: "meta" });
 

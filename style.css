@@ -1832,3 +1832,10 @@ input.slider:focus, input.slider:focus-visible { outline: none; }
 
 #view-friend .who-chip { margin-bottom: 12px; }
 .home-gift-txt { font-size: 0.9rem; font-weight: 600; white-space: nowrap; color: var(--text); }
+
+/* Fester Steckbrief für Bücher auf der Merkliste */
+.detail-edit-row { display: flex; justify-content: flex-end; margin: -4px 0 6px; }
+.detail-edit { width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--surface2, #e3e2ee); color: var(--text); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.fixed-info { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.fixed-row { display: flex; gap: 10px; justify-content: space-between; border-top: 1px solid var(--hair, #eee); padding-top: 8px; }
+.fixed-row .meta { flex: none; }
