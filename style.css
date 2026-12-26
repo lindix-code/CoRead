@@ -1808,3 +1808,13 @@ input.slider:focus, input.slider:focus-visible { outline: none; }
 .story-save-ic { display: inline-flex; animation: story-bob 1.4s ease-in-out infinite; }
 @keyframes story-bob { 0%, 100% { transform: translateY(-2px); } 50% { transform: translateY(4px); } }
 @media (prefers-reduced-motion: reduce) { .story-slide.lively > *, .story-big.shine, .story-save, .story-save-ic, .story-spark { animation: none; opacity: 1; } .story-spark { display: none; } }
+
+.story-top { display: flex; justify-content: center; align-items: flex-end; gap: 12px; margin-top: 14px; }
+.story-top-i { flex: 1; max-width: 120px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.story-top-i .story-rank-n { font-size: 2.2rem; }
+.story-top-c { width: 100%; }
+.story-top-c img, .story-top-c .cover-placeholder { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 8px; display: block; box-shadow: 0 6px 18px rgba(0,0,0,.3); }
+.story-top-i:nth-child(1) { order: 2; max-width: 132px; }
+.story-top-i:nth-child(2) { order: 1; }
+.story-top-i:nth-child(3) { order: 3; }
+.story-top-i small { font-size: .95rem; }

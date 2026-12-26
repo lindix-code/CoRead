@@ -4161,20 +4161,20 @@ async function buildRecap() {
   slides.push({ tone: "primary", sparkle: true, confetti: 2600, nodes: [storyP("story-small", "Dein Lesejahr"), el("div", { className: "story-big shine" }, RECAP_YEAR), el("div", { className: "story-title" }, "Bereit für deinen", el("br", {}), "Rückblick?"), storyP("story-line", `${name ? name + ", das" : "Das"} war dein Jahr in Büchern.`)] });
   slides.push({
     tone: "card",
-    nodes: [storyP("story-small", "Du hast gelesen"), numNode(books.length, "story-big"), storyP("story-title", books.length === 1 ? "Buch" : "Bücher"), storyP("story-line", `Dein Lesemonat: ${MONTHS[bestMonth]}.`)],
+    nodes: [storyP("story-small", "Du hast dieses Jahr"), numNode(books.length, "story-big"), storyP("story-title", books.length === 1 ? "Buch gelesen" : "Bücher gelesen"), storyP("story-line", `Dein bester Lesemonat war: ${MONTHS[bestMonth]}.`)],
   });
   if (pages > 0) {
     const withPages = books.filter((b) => Number(b.pages) > 0).length;
     slides.push({
       tone: "accent",
-      nodes: [storyP("story-small", `Alle Seiten aus ${RECAP_YEAR}`), numNode(pages, "story-big", "font-size:clamp(3.4rem,20vw,5.6rem)"), storyP("story-title", "Seiten"), storyP("story-line", `Im Schnitt ${Math.round(pages / withPages).toLocaleString("de-DE")} Seiten pro Buch.`)],
+      nodes: [storyP("story-small", "Wow! Du hast insgesamt"), numNode(pages, "story-big", "font-size:clamp(3.4rem,20vw,5.6rem)"), storyP("story-title", "Seiten gelesen!"), storyP("story-line", `Im Schnitt ${Math.round(pages / withPages).toLocaleString("de-DE")} Seiten pro Buch.`)],
     });
   }
   const top = books.filter((b) => Number(b.entry.rating) > 0).sort((x, y) => Number(y.entry.rating) - Number(x.entry.rating) || (x.entry.finishedAt < y.entry.finishedAt ? -1 : 1)).slice(0, 3);
   if (top.length) {
     slides.push({
       tone: "bg",
-      nodes: [storyP("story-small", top.length === 1 ? "Dein Highlight" : `Deine Top ${top.length}`), ...top.map((b, i) => el("div", { className: "story-rank" }, el("span", { className: "story-rank-n" }, String(i + 1)), el("div", { className: "story-rank-c" }, coverElement(b)), el("span", { className: "story-rank-t" }, b.title, el("small", {}, starNode(Number(b.entry.rating), "★")))))],
+      nodes: [storyP("story-small", top.length === 1 ? "Dein Highlight" : `Deine Top ${top.length}`), el("div", { className: "story-top" }, ...top.map((b, i) => el("div", { className: "story-top-i" }, el("span", { className: "story-rank-n" }, String(i + 1)), el("div", { className: "story-top-c" }, coverElement(b)), el("small", {}, starNode(Number(b.entry.rating), "★"))))))],
     });
   }
   const genres = new Map();
