@@ -7486,7 +7486,7 @@ initVersionInfo();
 let repoNews = [];
 const NEWS_SEEN_KEY = "coread-news-seen";
 const DAY_MS = 864e5;
-const newsRecent = (n) => !n.at || Date.now() - Date.parse(n.at) <= DAY_MS;
+const BELL_VIEW_KEY = "coread-bell-view";
 
 async function checkNews() {
   try {
@@ -7510,7 +7510,7 @@ function unreadRepoNews() {
   const seen = newsSeen();
   const name = String(me.display_name || "").toLowerCase();
   return repoNews
-    .filter((n) => n && n.id && n.text && !seen.has(n.id) && newsRecent(n) && (!n.for || n.for === "all" || name.includes(String(n.for).toLowerCase())))
+    .filter((n) => n && n.id && n.text && !seen.has(n.id) && (!n.for || n.for === "all" || name.includes(String(n.for).toLowerCase())))
     .sort((a, b) => String(b.at || "").localeCompare(String(a.at || "")));
 }
 
@@ -7580,7 +7580,7 @@ async function friendNewSeries() {
     const t = r.series_set_at ? Date.parse(r.series_set_at) : 0;
     if (!first.has(r.series) || t < first.get(r.series)) first.set(r.series, t);
   }
-  return [...first].filter(([, t]) => t > Date.now() - 3 * DAY_MS).map(([name, t]) => ({ name, at: t }));
+  return [...first].filter(([, t]) => t > Date.now() - 30 * DAY_MS).map(([name, t]) => ({ name, at: t }));
 }
 
 async function refreshBell() {
@@ -7603,15 +7603,15 @@ async function refreshBell() {
       .limit(20);
     if (npErr) throw npErr;
     bellPostRows = np || [];
-    // Rote Zahl: neue Beiträge der letzten 24 Stunden
-    bellPosts = bellPostRows.filter((r) => Date.now() - Date.parse(r.created_at) <= DAY_MS).length;
+    // Rote Zahl: alle noch ungelesenen Beiträge
+    bellPosts = bellPostRows.length;
   } catch (e) {
     console.warn("Pinnwand-Meldungen konnten nicht geladen werden", e);
   }
-  // Alles andere zählt nur, wenn es neu ist (seit dem letzten Öffnen) und nicht älter als 24 Stunden
+  // Alles andere zählt, solange es seit dem letzten Öffnen des Glöckchens neu ist
   bellEvents = 0;
   if (friend && me.events_seen_at) {
-    const cut = new Date(Math.max(Date.parse(me.events_seen_at), Date.now() - DAY_MS)).toISOString();
+    const cut = me.events_seen_at;
     bellEvents = (await countEvents("profile_books", "favorite", cut)) + (await countEvents("profile_books", "recommendation", cut));
     const [prop, com, ser] = await Promise.all([
       sb.from("buddy_reads").select("id", { count: "exact", head: true }).eq("proposed_by", friend.id).eq("status", "proposed").gt("created_at", cut),
@@ -7619,6 +7619,8 @@ async function refreshBell() {
       friendNewSeries(),
     ]);
     if (!prop.error) bellEvents += prop.count || 0;
+    const bs = await sb.from("buddy_reads").select("id", { count: "exact", head: true }).eq("status", "active").neq("started_by", me.id).gt("started_at", cut);
+    if (!bs.error) bellEvents += bs.count || 0;
     if (!com.error) bellEvents += com.count || 0;
     bellEvents += ser.filter((x) => x.at > Date.parse(cut)).length;
     const { count: newsCount, error: newsError } = await sb.from("app_news").select("id", { count: "exact", head: true }).gt("created_at", cut);
@@ -7642,7 +7644,7 @@ $("bell").onclick = async () => {
   const nick = friendNick || "Deine Freundin";
   const now = Date.now();
   const ts = (x) => { const t = Date.parse(x); return isNaN(t) ? 0 : t; };
-  const since3 = new Date(now - 3 * DAY_MS).toISOString();
+  const since3 = new Date(now - 30 * DAY_MS).toISOString();
   const items = [];
   const seenNews = newsSeen();
   const repoUnread = unreadRepoNews();
@@ -7652,8 +7654,8 @@ $("bell").onclick = async () => {
   const feedSeen = me.feed_seen_at ? ts(me.feed_seen_at) : 0;
   const evSeen = me.events_seen_at ? ts(me.events_seen_at) : 0;
   const [pr, cr, series] = await Promise.all([
-    sb.from("posts").select("id, created_at").neq("user_id", me.id).gt("created_at", since3).order("created_at", { ascending: false }).limit(10),
-    sb.from("post_comments").select("id, created_at").neq("user_id", me.id).gt("created_at", since3).order("created_at", { ascending: false }).limit(10),
+    sb.from("posts").select("id, created_at").neq("user_id", me.id).gt("created_at", since3).order("created_at", { ascending: false }).limit(20),
+    sb.from("post_comments").select("id, created_at").neq("user_id", me.id).gt("created_at", since3).order("created_at", { ascending: false }).limit(20),
     friendNewSeries(),
   ]);
   for (const r of pr.data || []) items.push({ text: `Neuer Beitrag von ${nick} auf der Pinnwand`, at: ts(r.created_at), go: "feed", fresh: ts(r.created_at) > feedSeen });
@@ -7661,7 +7663,7 @@ $("bell").onclick = async () => {
   for (const x of series) evItem({ text: `${nick} hat eine neue Reihe hinzugefügt: ${x.name}`, at: x.at, go: "series", fresh: x.at > evSeen });
   if (me.events_seen_at) {
     const [news, fav, rec, prop] = await Promise.all([
-      sb.from("app_news").select("created_at, text").gt("created_at", since3).order("created_at", { ascending: false }).limit(10),
+      sb.from("app_news").select("created_at, text").gt("created_at", since3).order("created_at", { ascending: false }).limit(20),
       friend ? sb.from("profile_books").select("created_at, books(title)").eq("user_id", friend.id).eq("kind", "favorite").gt("created_at", since3).order("created_at", { ascending: false }).limit(8) : { data: [] },
       friend ? sb.from("profile_books").select("created_at, books(title)").eq("user_id", friend.id).eq("kind", "recommendation").gt("created_at", since3).order("created_at", { ascending: false }).limit(8) : { data: [] },
       friend ? sb.from("buddy_reads").select("created_at").eq("proposed_by", friend.id).eq("status", "proposed").gt("created_at", since3).order("created_at", { ascending: false }).limit(8) : { data: [] },
@@ -7670,9 +7672,17 @@ $("bell").onclick = async () => {
     for (const r of rec.data || []) evItem({ text: `${nick} hat dir eine Buchempfehlung eingetragen: ${r.books ? r.books.title : ""}`, at: ts(r.created_at), go: "friend", fresh: ts(r.created_at) > evSeen });
     for (const r of fav.data || []) evItem({ text: `${nick} hat ein neues Lieblingsbuch markiert: ${r.books ? r.books.title : ""}`, at: ts(r.created_at), go: "friend", fresh: ts(r.created_at) > evSeen });
     for (const r of prop.data || []) evItem({ text: `${nick} hat einen neuen Buddy-Read vorgeschlagen`, at: ts(r.created_at), go: "buddy", fresh: ts(r.created_at) > evSeen });
+    const started = await sb.from("buddy_reads").select("started_at, books(title)").eq("status", "active").neq("started_by", me.id).gt("started_at", since3).order("started_at", { ascending: false }).limit(5);
+    for (const r of started.data || []) evItem({ text: `Buddy Read gestartet: ${r.books ? r.books.title : ""}`, at: ts(r.started_at), go: "buddy", fresh: ts(r.started_at) > evSeen });
   }
   items.sort((a, b) => b.at - a.at);
-  const list = items.length && now - items[0].at <= DAY_MS ? items.filter((x) => now - x.at <= 3 * DAY_MS).slice(0, 8) : [];
+  // Ungelesenes bleibt stehen, bis es gesehen wurde. Erst danach zählt die 24-Stunden-Regel:
+  // 24 Stunden nach dem letzten Öffnen mit Neuem wird die Liste leer.
+  let lastView = 0;
+  try { lastView = Number(localStorage.getItem(BELL_VIEW_KEY)) || 0; } catch (e) {}
+  const hasFresh = items.some((x) => x.fresh);
+  const list = items.filter((x) => x.fresh || now - lastView <= DAY_MS).slice(0, 25);
+  if (hasFresh) { try { localStorage.setItem(BELL_VIEW_KEY, String(now)); } catch (e) {} }
   const rows = [];
   if (updateInfo) rows.push({ text: "Update verfügbar: " + (updateInfo.notes || "Neue Version der App.") + " Tippe hier zum Neuladen.", action: reloadApp, fresh: true });
   rows.push(...list);
