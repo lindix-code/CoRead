@@ -4027,14 +4027,196 @@ function startGift() {
 }
 
 // Beim App-Start vom 26. bis 31.12. einmal pro Tag, bis das Geschenk eingetragen oder "Nichts bekommen" gewählt wurde
-function maybeStartGift() {
-  if (!me) return;
-  const today = todayLocal();
-  if (today < "2026-12-26" || today > "2026-12-31") return;
-  if (lsGet("coread-gift-done") || lsGet("coread-gift-day") === today) return;
-  lsSet("coread-gift-day", today);
-  startGift();
+// ---------- Jahresrückblick (28.–31.12.) und Ausblick 2027 (1.–4.1.) ----------
+const RECAP_YEAR = "2026";
+const GOAL_YEAR = "2027";
+const RECAP_FROM = "2026-12-28", RECAP_TO = "2026-12-31";
+const GIFT_FROM = "2026-12-26", GIFT_TO = "2026-12-27";
+const OUTLOOK_FROM = "2027-01-01", OUTLOOK_TO = "2027-01-04";
+const RECAP_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V11"/><path d="M10 20V5"/><path d="M16 20v-7"/><path d="M22 20H2"/></svg>';
+const OUTLOOK_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/></svg>';
+const GIFT_SVG_SM = GIFT_SVG.replace('width="76" height="76"', 'width="20" height="20"').replace('stroke-width="1.5"', 'stroke-width="1.7"');
+
+function has2027Goal() {
+  return goals.some((g) => g.period_start <= `${GOAL_YEAR}-12-31` && g.period_end >= `${GOAL_YEAR}-01-01`);
 }
+
+// Slide zum Eintragen des Leseziels (Anzahl Bücher für das ganze Jahr)
+function goalSlide(defaultN) {
+  const st = numberStepper(defaultN, 1, 300);
+  const msg = el("p", { className: "story-line", role: "status" });
+  return {
+    tone: "accent",
+    nodes: [storyP("story-small", `Ausblick ${GOAL_YEAR}`), el("div", { className: "story-title" }, "Wie viele Bücher", el("br", {}), "möchtest du lesen?"), st.node, msg],
+    cta: {
+      label: "Ziel speichern",
+      onclick: async (btn) => {
+        btn.disabled = true;
+        const { error } = await sb.from("reading_goals").insert({ period_start: `${GOAL_YEAR}-01-01`, period_end: `${GOAL_YEAR}-12-31`, target: st.value() });
+        if (error) {
+          msg.textContent = "Speichern hat nicht geklappt: " + error.message;
+          btn.disabled = false;
+          return false;
+        }
+        await loadGoals();
+        renderHome();
+      },
+    },
+    secondary: { label: "Später", onclick: () => {} },
+  };
+}
+
+function startOutlook() {
+  const n = booksReadIn(RECAP_YEAR).length;
+  showStory([goalSlide(Math.max(12, Math.ceil(n / 5) * 5))]);
+}
+
+// Foto der Autorin über Wikipedia (im Gerät gemerkt); ohne Treffer gibt es einen Kreis mit Initialen
+async function authorPhoto(name) {
+  const key = "coread-authimg-" + name;
+  const cached = lsGet(key);
+  if (cached !== null) return cached;
+  let url = "";
+  const find = async () => {
+    for (const lang of ["de", "en"]) {
+      try {
+        const res = await fetch(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(name.replace(/ /g, "_"))}?redirect=true`);
+        if (!res.ok) continue;
+        const j = await res.json();
+        const text = ((j.description || "") + " " + (j.extract || "").slice(0, 300)).toLowerCase();
+        if (j.type === "standard" && j.thumbnail && /schriftsteller|autorin|autor\b|writer|author|novelist|romancier/.test(text)) return j.thumbnail.source;
+      } catch (e) {}
+    }
+    return "";
+  };
+  url = await Promise.race([find(), new Promise((r) => setTimeout(() => r(null), 4000))]);
+  if (url === null) return ""; // zu langsam: nicht merken, beim nächsten Mal neu versuchen
+  lsSet(key, url);
+  return url;
+}
+
+function authorCircle(name, url) {
+  const initials = name.split(/\s+/).map((w) => w[0]).filter(Boolean).slice(0, 2).join("").toUpperCase();
+  const ph = () => el("div", { className: "story-photo ph" }, initials);
+  if (!url) return ph();
+  const img = el("img", { className: "story-photo", src: url, alt: name });
+  img.onerror = () => img.replaceWith(ph());
+  return img;
+}
+
+// Jahresrückblick aus der eigenen Bibliothek (zählt das Datum "Beendet am")
+async function buildRecap() {
+  const books = booksReadIn(RECAP_YEAR);
+  if (!books.length) return null;
+  const name = (me.display_name || "").split(" ")[0];
+  const pages = books.reduce((sum, b) => sum + (Number(b.pages) || 0), 0);
+  const months = new Array(12).fill(0);
+  for (const b of books) months[Number(b.entry.finishedAt.slice(5, 7)) - 1]++;
+  const bestMonth = months.indexOf(Math.max(...months));
+  const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+  const slides = [];
+  slides.push({ tone: "primary", nodes: [storyP("story-small", "Dein Lesejahr"), el("div", { className: "story-big" }, RECAP_YEAR), storyP("story-line", `${name ? name + ", das" : "Das"} war dein Jahr in Büchern.`)] });
+  slides.push({
+    tone: "card",
+    nodes: [storyP("story-small", "Du hast gelesen"), el("div", { className: "story-big" }, String(books.length)), storyP("story-title", books.length === 1 ? "Buch" : "Bücher"), storyP("story-line", `Dein Lesemonat: ${MONTHS[bestMonth]}.`)],
+  });
+  if (pages > 0) {
+    const withPages = books.filter((b) => Number(b.pages) > 0).length;
+    slides.push({
+      tone: "accent",
+      nodes: [storyP("story-small", `Alle Seiten aus ${RECAP_YEAR}`), el("div", { className: "story-big", style: "font-size:clamp(3.4rem,20vw,5.6rem)" }, pages.toLocaleString("de-DE")), storyP("story-title", "Seiten"), storyP("story-line", `Im Schnitt ${Math.round(pages / withPages).toLocaleString("de-DE")} Seiten pro Buch.`)],
+    });
+  }
+  const top = books.filter((b) => Number(b.entry.rating) > 0).sort((x, y) => Number(y.entry.rating) - Number(x.entry.rating) || (x.entry.finishedAt < y.entry.finishedAt ? -1 : 1)).slice(0, 3);
+  if (top.length) {
+    slides.push({
+      tone: "bg",
+      nodes: [storyP("story-small", top.length === 1 ? "Dein Highlight" : `Deine Top ${top.length}`), ...top.map((b, i) => el("div", { className: "story-rank" }, el("span", { className: "story-rank-n" }, String(i + 1)), el("span", { className: "story-rank-t" }, b.title, el("small", {}, starNode(Number(b.entry.rating), "★")))))],
+    });
+  }
+  const genres = new Map();
+  for (const b of books) for (const g of b.entry.genres || []) genres.set(g, (genres.get(g) || 0) + 1);
+  const topGenre = [...genres.entries()].sort((a, b) => b[1] - a[1])[0];
+  if (topGenre) {
+    const share = Math.round((topGenre[1] / books.length) * 100);
+    slides.push({ tone: "card", nodes: [storyP("story-small", "Dein Genre"), el("div", { className: "story-title big" }, topGenre[0]), storyP("story-line", `${share} % deiner Bücher.`)] });
+  }
+  const authors = new Map();
+  for (const b of books) for (const a of (b.authors || []).slice(0, 1)) authors.set(a, (authors.get(a) || 0) + 1);
+  const topAuthor = [...authors.entries()].sort((a, b) => b[1] - a[1])[0];
+  if (topAuthor && topAuthor[1] >= 2) {
+    const photo = await authorPhoto(topAuthor[0]);
+    slides.push({ tone: "primary", nodes: [storyP("story-small", "Am meisten gelesen von"), authorCircle(topAuthor[0], photo), el("div", { className: "story-title" }, topAuthor[0]), storyP("story-line", `${topAuthor[1]} Bücher in diesem Jahr.`)] });
+  }
+  const shared = (buddy.reads || []).filter((r) => r.status === "done" && [myLibrary, buddy.friendLib || []].some((lib) => { const l = libOf(lib, r.book); return l && l.entry && l.entry.finishedAt && l.entry.finishedAt.startsWith(RECAP_YEAR); }));
+  if (shared.length) {
+    slides.push({
+      tone: "accent",
+      nodes: [storyP("story-small", `Du und ${friendNick || "deine Freundin"}`), el("div", { className: "story-big" }, String(shared.length)), storyP("story-title", shared.length === 1 ? "Buddy Read" : "Buddy Reads"), ...shared.slice(0, 3).map((r) => storyP("story-line", r.book.title))],
+    });
+  }
+  slides[slides.length - 1].cta = { label: "Fertig", onclick: () => {} };
+  return slides;
+}
+
+async function startRecap(manual = false) {
+  try { await loadBuddy(true); } catch (e) {}
+  const slides = await buildRecap();
+  if (!slides) {
+    if (manual) alert(`Für ${RECAP_YEAR} sind noch keine gelesenen Bücher mit Beendet-Datum eingetragen.`);
+    return false;
+  }
+  showStory(slides);
+  return true;
+}
+
+// Welcher Startscreen gilt heute? Der runde Button auf der Startseite zeigt immer den aktuellen.
+function currentScreenKind() {
+  const t = todayLocal();
+  if (t >= GIFT_FROM && t <= GIFT_TO && !lsGet("coread-gift-done")) return "gift";
+  if (t >= RECAP_FROM && t <= RECAP_TO) return "recap";
+  if (t >= OUTLOOK_FROM && t <= OUTLOOK_TO) return "outlook";
+  return null;
+}
+const SCREEN_BTN = {
+  gift: { svg: GIFT_SVG_SM, label: "Weihnachtsscreen öffnen", run: () => startGift() },
+  recap: { svg: RECAP_SVG, label: "Jahresrückblick öffnen", run: () => startRecap(true) },
+  outlook: { svg: OUTLOOK_SVG, label: "Ausblick 2027 öffnen", run: () => startOutlook() },
+};
+function updateHomeButton() {
+  const btn = $("home-gift");
+  if (!btn) return;
+  const kind = me ? currentScreenKind() : null;
+  btn.hidden = !kind;
+  if (!kind) return;
+  btn.innerHTML = SCREEN_BTN[kind].svg;
+  btn.setAttribute("aria-label", SCREEN_BTN[kind].label);
+  btn.title = SCREEN_BTN[kind].label;
+  btn.onclick = SCREEN_BTN[kind].run;
+}
+
+// Beim App-Start: Weihnachtsgeschenk (26.–27.12., einmal am Tag), Jahresrückblick (28.–31.12., einmal),
+// Ausblick 2027 (1.–4.1., einmal am Tag, solange noch kein Ziel eingetragen ist)
+function maybeStartScreens() {
+  if (!me) return;
+  updateHomeButton();
+  const today = todayLocal();
+  const kind = currentScreenKind();
+  if (kind === "gift") {
+    if (lsGet("coread-gift-day") === today) return;
+    lsSet("coread-gift-day", today);
+    startGift();
+  } else if (kind === "recap") {
+    if (lsGet("coread-recap-" + RECAP_YEAR)) return;
+    lsSet("coread-recap-" + RECAP_YEAR, "1");
+    startRecap();
+  } else if (kind === "outlook") {
+    if (has2027Goal() || lsGet("coread-outlook-day") === today) return;
+    lsSet("coread-outlook-day", today);
+    startOutlook();
+  }
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) updateHomeButton(); });
 
 const coverRow = (books) => el("div", { className: "story-covers n" + Math.min(books.length, 5) }, ...books.slice(0, 5).map((b) => el("div", { className: "story-cover" }, coverElement(b))));
 
@@ -4088,8 +4270,10 @@ $("detail").addEventListener("close", () => { giftPending = false; });
 $("add-dialog").addEventListener("close", () => setTimeout(() => { if (!$("detail").open) giftPending = false; }, 150));
 const giftTestBtn = $("gift-test");
 if (giftTestBtn) giftTestBtn.onclick = () => startGift();
-const homeGiftBtn = $("home-gift");
-if (homeGiftBtn) homeGiftBtn.onclick = () => startGift();
+const recapTestBtn = $("recap-open");
+if (recapTestBtn) recapTestBtn.onclick = () => startRecap(true);
+const outlookTestBtn = $("outlook-test");
+if (outlookTestBtn) outlookTestBtn.onclick = () => startOutlook();
 
 function startParty(target) {
   const slide = el(
@@ -6924,7 +7108,7 @@ async function onSession(session) {
     syncBuddy();
     showTab(resumeView());
     scheduleImageOptimization();
-    setTimeout(maybeStartGift, 900);
+    setTimeout(maybeStartScreens, 900);
   } catch (err) {
     $("view-auth").hidden = false;
     authMessage("Konnte deine Daten nicht laden: " + err.message);
