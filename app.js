@@ -4174,7 +4174,7 @@ async function buildRecap() {
   if (top.length) {
     slides.push({
       tone: "bg",
-      nodes: [storyP("story-small", top.length === 1 ? "Dein Highlight" : `Deine Top ${top.length}`), el("div", { className: "story-top" }, ...top.map((b, i) => el("div", { className: "story-top-i" }, el("span", { className: "story-rank-n" }, String(i + 1)), el("div", { className: "story-top-c" }, coverElement(b)), el("small", {}, starNode(Number(b.entry.rating), "★"))))))],
+      nodes: [storyP("story-small", top.length === 1 ? "Dein Highlight" : `Deine Top ${top.length}`), el("div", { className: "story-top" }, ...top.map((b, i) => el("div", { className: "story-top-i" }, el("span", { className: "story-rank-n" }, String(i + 1)), el("div", { className: "story-top-c" }, coverElement(b)), el("small", {}, starNode(Number(b.entry.rating), "★")))))],
     });
   }
   const genres = new Map();
