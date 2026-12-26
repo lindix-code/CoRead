@@ -4428,9 +4428,35 @@ function currentScreenKind() {
   if (t >= GIFT_FROM && t <= GIFT_TO && !lsGet("coread-gift-done")) return "gift";
   if (t >= RECAP_FROM && t <= RECAP_TO) return "recap";
   if (t >= OUTLOOK_FROM && t <= OUTLOOK_TO) return "outlook";
+  // Next-Read-Pop-up: nach dem einmaligen Pop-up 2 Tage lang als Button, weg sobald sortiert
+  const ns = lsGet("coread-nextread-start");
+  if (ns && isOwnerOfThea() && t >= ns && t <= addDaysIso(ns, 2) && nextReadOpen()) return "nextread";
   return null;
 }
+// ---------- Pop-up "Next Read: Reihenfolge eintragen" (nur Zaza, ab 5.1.2027) ----------
+const NEXTREAD_FROM = "2027-01-05";
+const NEXTREAD_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 5.5l1.2-.8V8"/><path d="M3.8 13.2a1.2 1.2 0 1 1 2 .9L3.8 16h2.4"/><path d="M3.8 18.4h2l-.9 1.1a1 1 0 1 1-.9 1.6"/></svg>';
+const addDaysIso = (iso, n) => { const d = new Date(iso + "T00:00:00"); d.setDate(d.getDate() + n); return d.toLocaleDateString("sv-SE"); };
+// Es gibt Vorschläge, und ich habe noch nicht alle einsortiert
+function nextReadOpen() {
+  if (!me || !buddy || !buddy.reads || !buddy.ranks) return false;
+  const props = buddyProposals();
+  return props.length > 0 && props.some((p) => !buddy.ranks.some((x) => x.read_id === p.id && x.user_id === me.id));
+}
+function startNextRead() {
+  const icon = el("div", { className: "story-icon" });
+  icon.innerHTML = NEXTREAD_SVG.replace('width="20" height="20"', 'width="76" height="76"').replace('stroke-width="1.7"', 'stroke-width="1.5"');
+  showStory([
+    {
+      tone: "primary",
+      nodes: [icon, el("div", { className: "story-title" }, "Euer Next Read:", el("br", {}), "Was lest ihr in 2027?"), storyP("story-line", "Bring die vorgeschlagenen Bücher in deine favorisierte Reihenfolge.")],
+      cta: { label: "Reihenfolge festlegen", onclick: () => { setTimeout(() => { if (buddyProposals().length) openRankEditor(); else alert("Es gibt gerade keine Vorschläge."); }, 80); } },
+      secondary: { label: "Später", onclick: () => {} },
+    },
+  ]);
+}
 const SCREEN_BTN = {
+  nextread: { svg: NEXTREAD_SVG, label: "Next Read: Reihenfolge eintragen", run: () => startNextRead() },
   gift: { svg: GIFT_SVG_SM, label: "Weihnachtsscreen öffnen", run: () => startGift() },
   recap: { svg: RECAP_SVG, label: "Jahresrückblick öffnen", run: () => startRecap(true) },
   outlook: { svg: OUTLOOK_SVG, label: "Ausblick 2027 öffnen", run: () => startOutlook() },
@@ -4449,11 +4475,18 @@ function updateHomeButton() {
 
 // Beim App-Start: Weihnachtsgeschenk (26.–27.12., einmal am Tag), Jahresrückblick (28.–31.12., einmal),
 // Ausblick 2027 (1.–4.1., einmal am Tag, solange noch kein Ziel eingetragen ist)
-function maybeStartScreens() {
+async function maybeStartScreens() {
   if (!me) return;
+  if (isOwnerOfThea() && todayLocal() >= NEXTREAD_FROM) { try { await loadBuddy(true); } catch (e) {} }
   updateHomeButton();
   const today = todayLocal();
-  const kind = currentScreenKind();
+  let kind = currentScreenKind();
+  // Pop-up genau einmal: beim ersten Start ab 5.1., solange etwas zu sortieren ist
+  if (!kind && isOwnerOfThea() && today >= NEXTREAD_FROM && !lsGet("coread-nextread-start") && nextReadOpen()) {
+    lsSet("coread-nextread-start", today);
+    updateHomeButton();
+    return startNextRead();
+  }
   if (kind === "gift") {
     if (lsGet("coread-gift-day") === today) return;
     lsSet("coread-gift-day", today);
@@ -4468,6 +4501,8 @@ function maybeStartScreens() {
     startOutlook();
   }
 }
+const nextReadTestBtn = $("nextread-test");
+if (nextReadTestBtn) nextReadTestBtn.onclick = () => startNextRead();
 document.addEventListener("visibilitychange", () => { if (!document.hidden) updateHomeButton(); });
 
 const coverRow = (books) => el("div", { className: "story-covers n" + Math.min(books.length, 5) }, ...books.slice(0, 5).map((b) => el("div", { className: "story-cover" }, coverElement(b))));
@@ -7049,6 +7084,7 @@ function openRankEditor() {
       buddy.ranks = buddy.ranks.filter((x) => !(x.user_id === me.id && ids.has(x.read_id))).concat(order.map((p, i) => ({ read_id: p.id, user_id: me.id, pos: i + 1 })));
       $("prop-dialog").close();
       renderBuddy("local");
+      updateHomeButton();
     };
     $("prop-content").replaceChildren(
       el("div", { className: "bprop-title" }, "Meine Reihenfolge"),
