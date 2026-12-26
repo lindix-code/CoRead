@@ -353,7 +353,7 @@ header { flex-wrap: wrap; gap: 4px; }
   margin-bottom: 14px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
 }
-.post-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.post-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .post h3 { margin: 8px 0 4px; font-size: 1.1rem; }
 .post-body { white-space: pre-wrap; line-height: 1.45; margin: 6px 0 10px; }
 .post-images { display: grid; gap: 6px; margin-bottom: 10px; }
@@ -1821,3 +1821,10 @@ input.slider:focus, input.slider:focus-visible { outline: none; }
 .goal-pick { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
 .goal-pick-b[aria-pressed="true"] { background: var(--primary); color: #f6f0e8; border-color: var(--primary); }
 
+
+/* Pinnwand: kleine Symbole für Bearbeiten und Löschen oben rechts */
+.post-head-right { display: flex; align-items: center; gap: 2px; }
+.post-head-right .meta { margin-right: 6px; }
+.post-icon { background: none; border: 0; padding: 4px; margin: -4px 0; border-radius: 8px; color: var(--muted, #8a8a8a); opacity: 0.75; cursor: pointer; display: inline-flex; line-height: 0; }
+.post-icon:hover, .post-icon:active { opacity: 1; }
+.post-icon:disabled { opacity: 0.3; }

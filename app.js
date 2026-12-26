@@ -5692,7 +5692,7 @@ function postCard(post, urls, comments = [], reactions = []) {
   const card = el(
     "article",
     { className: post.auto ? "post auto" : "post" },
-    el("div", { className: "post-head" }, el("strong", {}, name), el("span", { className: "meta" }, formatDateTime(post.created_at)))
+    el("div", { className: "post-head" }, el("strong", {}, name), el("span", { className: "post-head-right" }, el("span", { className: "meta" }, formatDateTime(post.created_at))))
   );
   const stars = post.rating
     ? el("div", { className: "post-stars", "aria-label": `${post.rating} von 5 Sternen` }, starNode(Number(post.rating), "★", true))
@@ -5747,8 +5747,14 @@ function postCard(post, urls, comments = [], reactions = []) {
     }
   }
   if (mine) {
-    const del = el("button", { className: "btn secondary small", type: "button" }, "Löschen");
-    del.onclick = async () => {
+    // Kleine, dezente Symbole oben rechts: Stift (nur bei Beiträgen mit Text) und Papierkorb
+    const icon = (label, path, onclick) => {
+      const b = el("button", { className: "post-icon", type: "button", title: label, "aria-label": label });
+      b.innerHTML = `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+      b.onclick = onclick;
+      return b;
+    };
+    const del = icon("Löschen", '<path d="M4 7h16"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12"/><path d="M9 7V4h6v3"/>', async () => {
       if (!(await askConfirm("Diesen Eintrag wirklich löschen?"))) return;
       del.disabled = true;
       if ((post.images || []).length) await sb.storage.from("post-images").remove(post.images);
@@ -5759,11 +5765,10 @@ function postCard(post, urls, comments = [], reactions = []) {
         return;
       }
       loadFeed();
-    };
-    const edit = el("button", { className: "btn secondary small", type: "button" }, "Bearbeiten");
-    edit.onclick = () => openEditPost(post);
+    });
+    const edit = icon("Bearbeiten", '<path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3z"/><path d="M13.5 6.5l3 3"/>', () => openEditPost(post));
     // Automatisierte Beiträge nur löschen; ihre Sterne folgen der Bewertung in der Bibliothek
-    card.append(el("div", { className: "actions" }, ...(post.auto ? [del] : [edit, del])));
+    card.querySelector(".post-head-right").append(...(post.auto ? [del] : [edit, del]));
   }
   // Automatische Beiträge ("... hat ... abgeschlossen") bleiben ohne Reaktionen und Kommentare
   if (!post.auto) card.append(postCommentsBlock(post, comments, reactionsBlock(post, reactions)));
