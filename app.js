@@ -2510,9 +2510,12 @@ function descCacheSet(id, text) {
 }
 // Klappentext aufräumen: Sätze über die Autorin oder den Autor, Pressestimmen, Preise und Verfilmungen entfernen,
 // damit nur die Handlung bleibt. Bleibt zu wenig übrig, gilt der Originaltext.
-const DESC_STRONG = /bestseller|best-seller|new york times|sunday times|pressestimm|kirkus|süddeutsche|goodreads|lovelybooks|booktok|tiktok|vorbestell|pre-?order|sonderausgabe|limitierte|farbschnitt|special edition|verfilm|netflix|serie (bei|auf) |preisträger|gewinner des|über die autorin|über den autor/i;
+const DESC_HARD = /pressestimm|kirkus|süddeutsche|vorbestell|pre-?order|sonderausgabe|limitierte|farbschnitt|special edition|booktok|tiktok|über die autorin|über den autor/i;
+const DESC_SOFT = /bestseller|best-seller|new york times|sunday times|goodreads|lovelybooks|verfilm|netflix|serie (bei|auf) |preisträger|gewinner des/i;
 const DESC_BIO = /lebt (mit|in|heute|zusammen)|geboren|verheiratet|mutter (von|dreier|zweier)|vater (von|dreier|zweier)|professor|studierte|arbeitete|schreibt (seit|bereits)|autorin|autor\b|erfolg|leser|debüt|ausgezeichnet|preis\b|preis(e|en) |roman\b/i;
 const DESC_BIO_NONAME = /ihr (erster|zweiter|neuer|neuester) roman|sein (erster|zweiter|neuer|neuester) roman|ihr debüt|sein debüt|international(er|en)? (erfolg|durchbruch)|gigantisch(en)? erfolg|welterfolg|millionen (von )?(lesern|leserinnen|exemplare)/i;
+// Sätze, die sich auf den vorherigen beziehen ("Zwar hat sie …", "Außerdem …", "Sie …")
+const DESC_DEPENDENT = /^(zwar|doch|aber|au(ß|ss)erdem|sie|er|es|dort|dabei|denn|und|auch|dies|diese[rsmn]?|dann|nun|jetzt|seitdem|dafür|deshalb|daher|ihr|ihre|ihren|sein|seine|seinen)\b/i;
 function cleanDescription(text, authors) {
   try {
     const raw = String(text || "").replace(/\s+/g, " ").trim();
@@ -2520,22 +2523,28 @@ function cleanDescription(text, authors) {
     const names = (authors || []).flatMap((a) => { const p = String(a).split(/\s+/).filter((x) => x.length > 2); return p.length ? [String(a).toLowerCase(), p[p.length - 1].toLowerCase()] : []; });
     // Titelzeilen in Großbuchstaben ("SCHICKSAL UND GERECHTIGKEIT") entfallen
     const prepared = raw.replace(/\b[A-ZÄÖÜ]{3,}(?:\s+[A-ZÄÖÜ]{2,}){1,7}\b/g, ". ");
-    const sentences = prepared.split(/(?<=[.!?…])["«»”]?\s+(?=[A-ZÄÖÜ»"„])/);
-    const kept = sentences.filter((sent, i) => {
-      const t = sent.trim();
-      if (t.length < 3) return false;
+    const sentences = prepared.split(/(?<=[.!?…])["«»”]?\s+(?=[A-ZÄÖÜ»"„])/).map((x) => x.trim()).filter((x) => x.length >= 3);
+    const kept = [];
+    let bioChain = false; // Lebenslauf-Absatz: Folgesätze mit „Sie …“ gehören dazu
+    sentences.forEach((t, i) => {
       const low = t.toLowerCase();
-      // Werbung, Pressestimmen, Preise, Verfilmungen: immer raus
-      if (DESC_STRONG.test(t)) return false;
-      // Der Einleitungssatz bleibt sonst immer stehen, Folgesätze brauchen ihn
-      if (i === 0) return true;
-      // Lebenslauf: nur wenn der Name der Autorin oder des Autors zusammen mit Lebenslauf-Wörtern vorkommt
-      if (names.some((n) => low.includes(n)) && DESC_BIO.test(t)) return false;
-      if (DESC_BIO_NONAME.test(t)) return false;
-      if (/^[»"„].*[«"“]\s*[–—-]?\s*\p{Lu}/u.test(t) && t.length < 260) return false; // Zitat mit Quellenangabe
-      return true;
+      const next = sentences[i + 1] || "";
+      const dependentNext = DESC_DEPENDENT.test(next);
+      let drop = false, bio = false;
+      if (DESC_HARD.test(t)) drop = true;
+      else if (i > 0) {
+        if (DESC_SOFT.test(t) && !dependentNext) drop = true;
+        else if (names.some((n) => low.includes(n)) && DESC_BIO.test(t)) { drop = true; bio = true; }
+        else if (DESC_BIO_NONAME.test(t)) { drop = true; bio = true; }
+        else if (/^[»"„].*[«"“]\s*[–—-]?\s*\p{Lu}/u.test(t) && t.length < 260) drop = true; // Zitat mit Quellenangabe
+        else if (bioChain && DESC_DEPENDENT.test(t) && DESC_BIO.test(t)) { drop = true; bio = true; }
+      }
+      bioChain = bio;
+      if (!drop) kept.push(t);
     });
     const out = kept.join(" ").replace(/\s*\.\s*\.(?!\.)/g, ".").trim();
+    // beginnt der Rest mit einem Bezugswort ("Zwar hat sie …"), fehlt der Einstieg: dann lieber den Originaltext
+    if (kept.length && kept[0] !== sentences[0] && DESC_DEPENDENT.test(kept[0])) return raw;
     return out.length >= 80 && out.length >= raw.length * 0.25 ? out : raw;
   } catch (e) { return String(text || ""); }
 }
