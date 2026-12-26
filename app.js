@@ -2473,6 +2473,71 @@ function notesSection(book) {
   return box;
 }
 
+// Fehlende Beschreibung nachladen: Google Books (ISBN, dann Titel und Autor:in), danach Open Library.
+// Gefundene Texte werden pro Gerät gemerkt. Shops wie Thalia lassen Abrufe aus der App nicht zu.
+const DESC_CACHE_KEY = "coread-desc-cache";
+const descMissing = new Set();
+function descCacheGet(id) {
+  try { return (JSON.parse(localStorage.getItem(DESC_CACHE_KEY) || "{}") || {})[id] || ""; } catch (e) { return ""; }
+}
+function descCacheSet(id, text) {
+  try {
+    const c = JSON.parse(localStorage.getItem(DESC_CACHE_KEY) || "{}") || {};
+    c[id] = text;
+    const ks = Object.keys(c);
+    if (ks.length > 150) for (const k of ks.slice(0, ks.length - 150)) delete c[k];
+    localStorage.setItem(DESC_CACHE_KEY, JSON.stringify(c));
+  } catch (e) {}
+}
+async function findDescription(book) {
+  const cached = descCacheGet(book.id);
+  if (cached) return cached;
+  if (descMissing.has(book.id)) return "";
+  const good = (t) => { const x = plainText(t).trim(); return x.length >= 60 ? x : ""; };
+  const lang = String((bookLang({ ...book, entry: null }) || "")).slice(0, 2);
+  const google = async (q, restrict, check) => {
+    try {
+      const p = new URLSearchParams({ q, maxResults: "10", printType: "books" });
+      if (restrict) p.set("langRestrict", restrict);
+      if (typeof GOOGLE_BOOKS_KEY !== "undefined" && GOOGLE_BOOKS_KEY) p.set("key", GOOGLE_BOOKS_KEY);
+      const res = await fetch(`${GOOGLE_BOOKS_URL}?${p}`);
+      if (!res.ok) return "";
+      const j = await res.json();
+      for (const it of j.items || []) {
+        const v = it.volumeInfo || {};
+        if (check && !check(v)) continue;
+        const d = good(v.description);
+        if (d) return d;
+      }
+    } catch (e) {}
+    return "";
+  };
+  const sameTitle = (v) => nameScore(book.title, v.title || "") >= 0.7;
+  const author = (book.authors || [])[0] || "";
+  let text = "";
+  if (book.isbn) text = await google(`isbn:${book.isbn}`);
+  if (!text) text = await google(`intitle:"${book.title}"${author ? ` inauthor:"${author}"` : ""}`, lang === "de" || lang === "en" ? lang : "", sameTitle);
+  if (!text && book.isbn) {
+    // Open Library: Ausgabe über die ISBN, Beschreibung steht meist beim Werk
+    try {
+      const ed = await fetch(`https://openlibrary.org/isbn/${book.isbn}.json`);
+      if (ed.ok) {
+        const e = await ed.json();
+        text = good(typeof e.description === "string" ? e.description : e.description && e.description.value);
+        const wk = e.works && e.works[0] && e.works[0].key;
+        if (!text && wk) {
+          const w = await (await fetch(`https://openlibrary.org${wk}.json`)).json();
+          text = good(typeof w.description === "string" ? w.description : w.description && w.description.value);
+        }
+      }
+    } catch (e) {}
+  }
+  if (!text) text = await google(`intitle:"${book.title}"${author ? ` inauthor:"${author}"` : ""}`, "", sameTitle);
+  if (text) descCacheSet(book.id, text);
+  else descMissing.add(book.id);
+  return text;
+}
+
 function showDetail(book, readOnly = false, preset = null, edit = false) {
   // Sprache im Steckbrief: zeigt die (ggf. korrigierte) Sprache, ändert sich live mit der Auswahl
   const bandFact = el("div", {});
@@ -2523,7 +2588,15 @@ function showDetail(book, readOnly = false, preset = null, edit = false) {
 
   // Beschreibungen von Google können HTML enthalten – wir zeigen nur reinen Text.
   const description = el("p", { className: "description" });
-  description.textContent = plainText(book.description) || "Keine Beschreibung vorhanden.";
+  description.textContent = plainText(book.description) || descCacheGet(book.id) || "Keine Beschreibung vorhanden.";
+  if (!plainText(book.description).trim() && !descCacheGet(book.id) && !descMissing.has(book.id)) {
+    description.textContent = "Beschreibung wird gesucht …";
+    findDescription(book).then((t) => {
+      if (!description.isConnected && !$("detail").open) return;
+      description.textContent = t || "Keine Beschreibung vorhanden.";
+      if (t) setTimeout(() => description.dispatchEvent(new Event("descfilled")), 0);
+    });
+  }
 
   const coverTools = el("div", { className: "cover-tools" });
   const descBox = el("div", { className: "desc-box" }, description);
@@ -2581,7 +2654,9 @@ function showDetail(book, readOnly = false, preset = null, edit = false) {
     const moreDesc = el("button", { className: "link-btn desc-more", type: "button", hidden: true }, "Mehr anzeigen");
     moreDesc.onclick = () => { const open = description.classList.toggle("clamped") === false; moreDesc.textContent = open ? "Weniger anzeigen" : "Mehr anzeigen"; };
     descBox.append(moreDesc);
-    setTimeout(() => { moreDesc.hidden = description.scrollHeight <= description.clientHeight + 2; }, 80);
+    const checkMore = () => { moreDesc.hidden = description.scrollHeight <= description.clientHeight + 2; };
+    setTimeout(checkMore, 80);
+    description.addEventListener("descfilled", checkMore);
     content.append(info);
   } else {
     const statusField = selectField(
