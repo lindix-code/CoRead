@@ -4435,7 +4435,7 @@ function currentScreenKind() {
 }
 // ---------- Pop-up "Next Read: Reihenfolge eintragen" (nur Zaza, ab 5.1.2027) ----------
 const NEXTREAD_FROM = "2027-01-05";
-const NEXTREAD_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 5.5l1.2-.8V8"/><path d="M3.8 13.2a1.2 1.2 0 1 1 2 .9L3.8 16h2.4"/><path d="M3.8 18.4h2l-.9 1.1a1 1 0 1 1-.9 1.6"/></svg>';
+const NEXTREAD_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 20V4"/><path d="M4 7l3-3 3 3"/><path d="M17 4v16"/><path d="M14 17l3 3 3-3"/></svg>';
 const addDaysIso = (iso, n) => { const d = new Date(iso + "T00:00:00"); d.setDate(d.getDate() + n); return d.toLocaleDateString("sv-SE"); };
 // Es gibt Vorschläge, und ich habe noch nicht alle einsortiert
 function nextReadOpen() {
