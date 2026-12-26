@@ -4501,8 +4501,6 @@ async function maybeStartScreens() {
     startOutlook();
   }
 }
-const nextReadTestBtn = $("nextread-test");
-if (nextReadTestBtn) nextReadTestBtn.onclick = () => startNextRead();
 document.addEventListener("visibilitychange", () => { if (!document.hidden) updateHomeButton(); });
 
 const coverRow = (books) => el("div", { className: "story-covers n" + Math.min(books.length, 5) }, ...books.slice(0, 5).map((b) => el("div", { className: "story-cover" }, coverElement(b))));
