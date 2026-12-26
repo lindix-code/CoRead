@@ -1782,7 +1782,7 @@ input.slider:focus, input.slider:focus-visible { outline: none; }
 
 .story-photo { display: block; width: 150px; height: 150px; margin: 6px auto 14px; border-radius: 50%; object-fit: cover; object-position: center; border: 4px solid var(--s-hi); box-sizing: border-box; background: var(--card); }
 .story-photo.ph { display: flex; align-items: center; justify-content: center; font-size: 3.2rem; font-weight: 800; color: var(--s-hi); }
-#recap-open, #outlook-test, #gift-test { margin-bottom: 10px; width: 100%; }
+#recap-open, #recap-friend, #outlook-test, #gift-test { margin-bottom: 10px; width: 100%; }
 
 /* Rückblick: lebendigere Animationen */
 .story-slide.lively { animation: none; }
@@ -1814,7 +1814,4 @@ input.slider:focus, input.slider:focus-visible { outline: none; }
 .story-top-i .story-rank-n { font-size: 2.2rem; }
 .story-top-c { width: 100%; }
 .story-top-c img, .story-top-c .cover-placeholder { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 8px; display: block; box-shadow: 0 6px 18px rgba(0,0,0,.3); }
-.story-top-i:nth-child(1) { order: 2; max-width: 132px; }
-.story-top-i:nth-child(2) { order: 1; }
-.story-top-i:nth-child(3) { order: 3; }
 .story-top-i small { font-size: .95rem; }

@@ -4148,33 +4148,34 @@ function authorCircle(name, url) {
 }
 
 // Jahresrückblick aus der eigenen Bibliothek (zählt das Datum "Beendet am")
-async function buildRecap() {
-  const books = booksReadIn(RECAP_YEAR);
+async function buildRecap(fv = false) {
+  const lib = fv ? buddy.friendLib || [] : myLibrary;
+  const books = booksReadIn(RECAP_YEAR, lib);
   if (!books.length) return null;
-  const name = (me.display_name || "").split(" ")[0];
+  const name = fv ? friendNick || "Deine Freundin" : (me.display_name || "").split(" ")[0];
   const pages = books.reduce((sum, b) => sum + (Number(b.pages) || 0), 0);
   const months = new Array(12).fill(0);
   for (const b of books) months[Number(b.entry.finishedAt.slice(5, 7)) - 1]++;
   const bestMonth = months.indexOf(Math.max(...months));
   const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
   const slides = [];
-  slides.push({ tone: "primary", sparkle: true, confetti: 2600, nodes: [storyP("story-small", "Dein Lesejahr"), el("div", { className: "story-big shine" }, RECAP_YEAR), el("div", { className: "story-title" }, "Bereit für deinen", el("br", {}), "Rückblick?"), storyP("story-line", `${name ? name + ", das" : "Das"} war dein Jahr in Büchern.`)] });
+  slides.push({ tone: "primary", sparkle: true, confetti: 2600, nodes: [storyP("story-small", fv ? `Das Lesejahr von ${name}` : "Dein Lesejahr"), el("div", { className: "story-big shine" }, RECAP_YEAR), el("div", { className: "story-title" }, fv ? "Bereit für den" : "Bereit für deinen", el("br", {}), "Rückblick?"), storyP("story-line", fv ? `Das war ${name}s Jahr in Büchern.` : `${name ? name + ", das" : "Das"} war dein Jahr in Büchern.`)] });
   slides.push({
     tone: "card",
-    nodes: [storyP("story-small", "Du hast dieses Jahr"), numNode(books.length, "story-big"), storyP("story-title", books.length === 1 ? "Buch gelesen" : "Bücher gelesen"), storyP("story-line", `Dein bester Lesemonat war: ${MONTHS[bestMonth]}.`)],
+    nodes: [storyP("story-small", fv ? `${name} hat dieses Jahr` : "Du hast dieses Jahr"), numNode(books.length, "story-big"), storyP("story-title", books.length === 1 ? "Buch gelesen" : "Bücher gelesen"), storyP("story-line", `${fv ? "Der beste" : "Dein bester"} Lesemonat war: ${MONTHS[bestMonth]}.`)],
   });
   if (pages > 0) {
     const withPages = books.filter((b) => Number(b.pages) > 0).length;
     slides.push({
       tone: "accent",
-      nodes: [storyP("story-small", "Wow! Du hast insgesamt"), numNode(pages, "story-big", "font-size:clamp(3.4rem,20vw,5.6rem)"), storyP("story-title", "Seiten gelesen!"), storyP("story-line", `Im Schnitt ${Math.round(pages / withPages).toLocaleString("de-DE")} Seiten pro Buch.`)],
+      nodes: [storyP("story-small", fv ? `Wow! ${name} hat insgesamt` : "Wow! Du hast insgesamt"), numNode(pages, "story-big", "font-size:clamp(3.4rem,20vw,5.6rem)"), storyP("story-title", "Seiten gelesen!"), storyP("story-line", `Im Schnitt ${Math.round(pages / withPages).toLocaleString("de-DE")} Seiten pro Buch.`)],
     });
   }
   const top = books.filter((b) => Number(b.entry.rating) > 0).sort((x, y) => Number(y.entry.rating) - Number(x.entry.rating) || (x.entry.finishedAt < y.entry.finishedAt ? -1 : 1)).slice(0, 3);
   if (top.length) {
     slides.push({
       tone: "bg",
-      nodes: [storyP("story-small", top.length === 1 ? "Dein Highlight" : `Deine Top ${top.length}`), el("div", { className: "story-top" }, ...top.map((b, i) => el("div", { className: "story-top-i" }, el("span", { className: "story-rank-n" }, String(i + 1)), el("div", { className: "story-top-c" }, coverElement(b)), el("small", {}, starNode(Number(b.entry.rating), "★")))))],
+      nodes: [storyP("story-small", top.length === 1 ? (fv ? "Highlight" : "Dein Highlight") : fv ? `Top ${top.length} von ${name}` : `Deine Top ${top.length}`), el("div", { className: "story-top" }, ...top.map((b, i) => el("div", { className: "story-top-i" }, el("span", { className: "story-rank-n" }, String(i + 1)), el("div", { className: "story-top-c" }, coverElement(b)), el("small", {}, starNode(Number(b.entry.rating), "★")))))],
     });
   }
   const genres = new Map();
@@ -4182,7 +4183,7 @@ async function buildRecap() {
   const topGenre = [...genres.entries()].sort((a, b) => b[1] - a[1])[0];
   if (topGenre) {
     const share = Math.round((topGenre[1] / books.length) * 100);
-    slides.push({ tone: "card", nodes: [storyP("story-small", "Dein Genre"), el("div", { className: "story-title big" }, topGenre[0]), storyP("story-line", `${share} % deiner Bücher.`)] });
+    slides.push({ tone: "card", nodes: [storyP("story-small", fv ? `Genre von ${name}` : "Dein Genre"), el("div", { className: "story-title big" }, topGenre[0]), storyP("story-line", `${share} % ${fv ? "der" : "deiner"} Bücher.`)] });
   }
   const authors = new Map();
   for (const b of books) for (const a of (b.authors || []).slice(0, 1)) authors.set(a, (authors.get(a) || 0) + 1);
@@ -4196,10 +4197,10 @@ async function buildRecap() {
   if (shared.length) {
     slides.push({
       tone: "accent",
-      nodes: [storyP("story-small", `Du und ${friendNick || "deine Freundin"}`), numNode(shared.length, "story-big"), storyP("story-title", shared.length === 1 ? "Buddy Read" : "Buddy Reads"), ...shared.slice(0, 3).map((r) => storyP("story-line", r.book.title))],
+      nodes: [storyP("story-small", fv ? `${name} und du` : `Du und ${friendNick || "deine Freundin"}`), numNode(shared.length, "story-big"), storyP("story-title", shared.length === 1 ? "Buddy Read" : "Buddy Reads"), ...shared.slice(0, 3).map((r) => storyP("story-line", r.book.title))],
     });
   }
-  const data = { name, books, pages, top, topGenre, topAuthor: topAuthor && topAuthor[1] >= 2 ? topAuthor : null, authorPhoto: slides.authorPhoto, sharedCount: shared.length };
+  const data = { title: fv ? `LESEJAHR VON ${name.toUpperCase()}` : "MEIN LESEJAHR", fv, name, books, pages, top, topGenre, topAuthor: topAuthor && topAuthor[1] >= 2 ? topAuthor : null, authorPhoto: slides.authorPhoto, sharedCount: shared.length };
   const saveMsg = el("p", { className: "story-line", role: "status", style: "font-size:.9rem;margin-top:6px" });
   const saveBtn = el("button", { className: "story-save", type: "button" }, el("span", { className: "story-save-ic" }), "Rückblick sichern");
   saveBtn.firstChild.innerHTML = SAVE_SVG;
@@ -4241,7 +4242,7 @@ async function saveRecapImage(d) {
   x.textAlign = "center";
   const font = 'system-ui, -apple-system, "Segoe UI", sans-serif';
   const text = (t, px, y, color, weight = 700) => { x.fillStyle = color; x.font = `${weight} ${px}px ${font}`; x.fillText(t, W / 2, y); };
-  text("MEIN LESEJAHR", 44, 150, "#f6f0e8", 600);
+  text(d.title || "MEIN LESEJAHR", 44, 150, "#f6f0e8", 600);
   text(RECAP_YEAR, 230, 360, hi, 800);
   const box = (cx, big, small) => {
     x.fillStyle = card; x.beginPath(); x.roundRect(cx - 230, 440, 460, 250, 36); x.fill();
@@ -4252,7 +4253,7 @@ async function saveRecapImage(d) {
   box(W / 2 + 250, d.pages ? d.pages.toLocaleString("de-DE") : "–", "Seiten");
   let y = 790;
   if (d.top.length) {
-    text(d.top.length === 1 ? "MEIN HIGHLIGHT" : `MEINE TOP ${d.top.length}`, 40, y, "#f6f0e8", 600);
+    text(d.top.length === 1 ? "HIGHLIGHT" : `TOP ${d.top.length}`, 40, y, "#f6f0e8", 600);
     y += 40;
     for (let i = 0; i < d.top.length; i++) {
       const b = d.top[i];
@@ -4299,12 +4300,12 @@ async function saveRecapImage(d) {
   return "Als Bild gespeichert.";
 }
 
-async function startRecap(manual = false) {
+async function startRecap(manual = false, fv = false) {
   try { await loadBuddy(true); } catch (e) {}
-  const built = await buildRecap();
+  const built = await buildRecap(fv);
   const slides = built && built.slides;
   if (!slides) {
-    if (manual) alert(`Für ${RECAP_YEAR} sind noch keine gelesenen Bücher mit Beendet-Datum eingetragen.`);
+    if (manual) alert(`Für ${RECAP_YEAR} sind noch keine gelesenen Bücher mit Beendet-Datum eingetragen${fv ? " (bei " + (friendNick || "der Freundin") + ")" : ""}.`);
     return false;
   }
   showStory(slides);
@@ -4413,6 +4414,8 @@ const giftTestBtn = $("gift-test");
 if (giftTestBtn) giftTestBtn.onclick = () => startGift();
 const recapTestBtn = $("recap-open");
 if (recapTestBtn) recapTestBtn.onclick = () => startRecap(true);
+const friendRecapBtn = $("recap-friend");
+if (friendRecapBtn) friendRecapBtn.onclick = () => startRecap(true, true);
 const outlookTestBtn = $("outlook-test");
 if (outlookTestBtn) outlookTestBtn.onclick = () => startOutlook();
 
