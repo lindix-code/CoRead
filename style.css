@@ -1817,3 +1817,6 @@ input.slider:focus, input.slider:focus-visible { outline: none; }
 .story-top-i small { font-size: .95rem; }
 
 .story-prev { display: block; width: 120px; margin: 10px auto 0; border-radius: 10px; }
+
+.goal-pick { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+.goal-pick-b[aria-pressed="true"] { background: var(--primary); color: #f6f0e8; border-color: var(--primary); }

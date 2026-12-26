@@ -4104,7 +4104,11 @@ function goalSlide(defaultN) {
       label: "Ziel speichern",
       onclick: async (btn) => {
         btn.disabled = true;
-        const { error } = await sb.from("reading_goals").insert({ period_start: `${GOAL_YEAR}-01-01`, period_end: `${GOAL_YEAR}-12-31`, target: st.value() });
+        // Gibt es für 2027 schon ein Ziel (z. B. von Hand in der Kachel eingetragen), wird es aktualisiert statt doppelt angelegt
+        const have = goals.find((g) => g.period_start === `${GOAL_YEAR}-01-01` && g.period_end === `${GOAL_YEAR}-12-31`);
+        const { error } = have
+          ? await sb.from("reading_goals").update({ target: st.value() }).eq("id", have.id)
+          : await sb.from("reading_goals").insert({ period_start: `${GOAL_YEAR}-01-01`, period_end: `${GOAL_YEAR}-12-31`, target: st.value() });
         if (error) {
           msg.textContent = "Speichern hat nicht geklappt: " + error.message;
           btn.disabled = false;
@@ -4792,8 +4796,8 @@ function renderYearTile() {
   $("year-count").textContent = booksReadIn(year).length;
 }
 
-function openGoalDialog() {
-  const goal = activeGoal();
+function openGoalDialog(pick) {
+  const goal = pick || activeGoal();
   const year = new Date().getFullYear();
   $("goal-title").textContent = goal ? "Meilenstein bearbeiten" : "Meilenstein hinzufügen";
   const from = makeDateField(goal ? goal.period_start : `${year}-01-01`);
@@ -4859,7 +4863,17 @@ function openGoalDialog() {
     };
     actions.append(del);
   }
+  // Gibt es mehrere Meilensteine (z. B. 2026 und 2027), lässt sich hier zwischen ihnen wechseln
+  const picker = goals.length > 1
+    ? el("div", { className: "goal-pick" }, ...[...goals].sort((a, b) => a.period_start.localeCompare(b.period_start)).map((g) => {
+        const b = el("button", { className: "btn secondary goal-pick-b", type: "button" }, goalLabel(g).replace("Gelesen ", "Ziel "));
+        b.setAttribute("aria-pressed", goal && g.id === goal.id ? "true" : "false");
+        b.onclick = () => openGoalDialog(g);
+        return b;
+      }))
+    : null;
   $("goal-content").replaceChildren(
+    ...(picker ? [picker] : []),
     el("div", { className: "field" }, "Zeitraum von", from.root),
     el("div", { className: "field" }, "Zeitraum bis", to.root),
     el("label", { className: "field" }, "Anzahl der Bücher", target),
