@@ -3962,7 +3962,17 @@ function showStory(slides) {
     const sl = slides[at];
     layer.className = "story tone-" + sl.tone;
     [...bars.children].forEach((b, k) => b.classList.toggle("on", k <= at));
-    stage.replaceChildren(el("div", { className: "story-slide" }, ...sl.nodes));
+    stage.replaceChildren(el("div", { className: "story-slide" + (sl.lively ? " lively" : "") }, ...sl.nodes));
+    layer.querySelectorAll(".story-spark, .story-confetti").forEach((n) => n.remove());
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    stage.querySelectorAll("[data-count]").forEach((n) => countUp(n, calm));
+    if (!calm && sl.sparkle) addSparkles(layer);
+    if (!calm && sl.confetti) {
+      const c = el("canvas", { className: "story-confetti" });
+      layer.append(c);
+      setTimeout(() => c.remove(), sl.confetti + 500);
+      rainConfetti(c, sl.confetti);
+    }
     foot.replaceChildren();
     if (sl.cta) {
       const b = el("button", { className: "story-btn", type: "button" }, sl.cta.label);
@@ -4004,6 +4014,36 @@ function showStory(slides) {
   }
 }
 const storyP = (cls, text) => el("p", { className: cls }, text);
+
+// Zahl, die beim Erscheinen hochzählt (Wert steht in data-count)
+function numNode(n, cls, extra = "") {
+  const node = el("div", { className: cls });
+  node.setAttribute("data-count", String(n));
+  if (extra) node.setAttribute("style", extra);
+  node.textContent = Number(n).toLocaleString("de-DE");
+  return node;
+}
+function countUp(node, calm) {
+  const to = Number(node.getAttribute("data-count"));
+  const show = (v) => (node.textContent = Math.round(v).toLocaleString("de-DE"));
+  if (calm || !(to > 0)) return show(to);
+  const t0 = performance.now(), dur = 1100;
+  show(0);
+  const tick = (t) => {
+    const k = Math.min(1, (t - t0) / dur);
+    show(to * (1 - Math.pow(1 - k, 3)));
+    if (k < 1 && node.isConnected) requestAnimationFrame(tick);
+    else show(to);
+  };
+  requestAnimationFrame(tick);
+}
+function addSparkles(layer) {
+  for (let i = 0; i < 16; i++) {
+    const st = el("span", { className: "story-spark" }, i % 3 ? "✦" : "✧");
+    st.style.cssText = `left:${Math.random() * 94}%;top:${6 + Math.random() * 84}%;font-size:${10 + Math.random() * 22}px;animation-delay:${(Math.random() * 2.4).toFixed(2)}s;animation-duration:${(1.6 + Math.random() * 1.8).toFixed(2)}s`;
+    layer.prepend(st);
+  }
+}
 // ---------- Weihnachtsscreen (Testversion, nur über die Einstellungen) ----------
 let giftPending = false; // gesetzt, solange das Buch aus dem Weihnachtsscreen noch eingetragen wird
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
@@ -4027,14 +4067,297 @@ function startGift() {
 }
 
 // Beim App-Start vom 26. bis 31.12. einmal pro Tag, bis das Geschenk eingetragen oder "Nichts bekommen" gewählt wurde
-function maybeStartGift() {
-  if (!me) return;
-  const today = todayLocal();
-  if (today < "2026-12-26" || today > "2026-12-31") return;
-  if (lsGet("coread-gift-done") || lsGet("coread-gift-day") === today) return;
-  lsSet("coread-gift-day", today);
-  startGift();
+// ---------- Jahresrückblick (28.–31.12.) und Ausblick 2027 (1.–4.1.) ----------
+const RECAP_YEAR = "2026";
+const GOAL_YEAR = "2027";
+const RECAP_FROM = "2026-12-28", RECAP_TO = "2026-12-31";
+const GIFT_FROM = "2026-12-26", GIFT_TO = "2026-12-27";
+const OUTLOOK_FROM = "2027-01-01", OUTLOOK_TO = "2027-01-04";
+const RECAP_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V11"/><path d="M10 20V5"/><path d="M16 20v-7"/><path d="M22 20H2"/></svg>';
+const OUTLOOK_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/></svg>';
+const GIFT_SVG_SM = GIFT_SVG.replace('width="76" height="76"', 'width="20" height="20"').replace('stroke-width="1.5"', 'stroke-width="1.7"');
+
+function has2027Goal() {
+  return goals.some((g) => g.period_start <= `${GOAL_YEAR}-12-31` && g.period_end >= `${GOAL_YEAR}-01-01`);
 }
+
+// Slide zum Eintragen des Leseziels (Anzahl Bücher für das ganze Jahr)
+function goalSlide(defaultN) {
+  const st = numberStepper(defaultN, 1, 300);
+  const msg = el("p", { className: "story-line", role: "status" });
+  return {
+    tone: "accent",
+    nodes: [storyP("story-small", `Ausblick ${GOAL_YEAR}`), el("div", { className: "story-title" }, "Wie viele Bücher", el("br", {}), "möchtest du lesen?"), st.node, msg],
+    cta: {
+      label: "Ziel speichern",
+      onclick: async (btn) => {
+        btn.disabled = true;
+        const { error } = await sb.from("reading_goals").insert({ period_start: `${GOAL_YEAR}-01-01`, period_end: `${GOAL_YEAR}-12-31`, target: st.value() });
+        if (error) {
+          msg.textContent = "Speichern hat nicht geklappt: " + error.message;
+          btn.disabled = false;
+          return false;
+        }
+        await loadGoals();
+        renderHome();
+      },
+    },
+    secondary: { label: "Später", onclick: () => {} },
+  };
+}
+
+function startOutlook() {
+  const n = booksReadIn(RECAP_YEAR).length;
+  showStory([goalSlide(Math.max(12, Math.ceil(n / 5) * 5))]);
+}
+
+// Foto der Autorin über Wikipedia (im Gerät gemerkt); ohne Treffer gibt es einen Kreis mit Initialen
+const AUTHOR_PHOTOS = { "kristina ohlsson": "assets/authors/kristina-ohlsson.jpg", "sarah j. maas": "assets/authors/sarah-j-maas.jpg" };
+async function authorPhoto(name) {
+  const local = AUTHOR_PHOTOS[name.trim().toLowerCase()];
+  if (local) return local;
+  const key = "coread-authimg-" + name;
+  const cached = lsGet(key);
+  if (cached !== null) return cached;
+  let url = "";
+  const find = async () => {
+    for (const lang of ["de", "en"]) {
+      try {
+        const res = await fetch(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(name.replace(/ /g, "_"))}?redirect=true`);
+        if (!res.ok) continue;
+        const j = await res.json();
+        const text = ((j.description || "") + " " + (j.extract || "").slice(0, 300)).toLowerCase();
+        if (j.type === "standard" && j.thumbnail && /schriftsteller|autorin|autor\b|writer|author|novelist|romancier/.test(text)) return j.thumbnail.source;
+      } catch (e) {}
+    }
+    return "";
+  };
+  url = await Promise.race([find(), new Promise((r) => setTimeout(() => r(null), 4000))]);
+  if (url === null) return ""; // zu langsam: nicht merken, beim nächsten Mal neu versuchen
+  lsSet(key, url);
+  return url;
+}
+
+function authorCircle(name, url) {
+  const initials = name.split(/\s+/).map((w) => w[0]).filter(Boolean).slice(0, 2).join("").toUpperCase();
+  const ph = () => el("div", { className: "story-photo ph" }, initials);
+  if (!url) return ph();
+  const img = el("img", { className: "story-photo", src: url, alt: name });
+  img.onerror = () => img.replaceWith(ph());
+  return img;
+}
+
+// Jahresrückblick aus der eigenen Bibliothek (zählt das Datum "Beendet am")
+async function buildRecap() {
+  const books = booksReadIn(RECAP_YEAR);
+  if (!books.length) return null;
+  const name = (me.display_name || "").split(" ")[0];
+  const pages = books.reduce((sum, b) => sum + (Number(b.pages) || 0), 0);
+  const months = new Array(12).fill(0);
+  for (const b of books) months[Number(b.entry.finishedAt.slice(5, 7)) - 1]++;
+  const bestMonth = months.indexOf(Math.max(...months));
+  const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+  const slides = [];
+  slides.push({ tone: "primary", sparkle: true, confetti: 2600, nodes: [storyP("story-small", "Dein Lesejahr"), el("div", { className: "story-big shine" }, RECAP_YEAR), el("div", { className: "story-title" }, "Bereit für deinen", el("br", {}), "Rückblick?"), storyP("story-line", `${name ? name + ", das" : "Das"} war dein Jahr in Büchern.`)] });
+  slides.push({
+    tone: "card",
+    nodes: [storyP("story-small", "Du hast gelesen"), numNode(books.length, "story-big"), storyP("story-title", books.length === 1 ? "Buch" : "Bücher"), storyP("story-line", `Dein Lesemonat: ${MONTHS[bestMonth]}.`)],
+  });
+  if (pages > 0) {
+    const withPages = books.filter((b) => Number(b.pages) > 0).length;
+    slides.push({
+      tone: "accent",
+      nodes: [storyP("story-small", `Alle Seiten aus ${RECAP_YEAR}`), numNode(pages, "story-big", "font-size:clamp(3.4rem,20vw,5.6rem)"), storyP("story-title", "Seiten"), storyP("story-line", `Im Schnitt ${Math.round(pages / withPages).toLocaleString("de-DE")} Seiten pro Buch.`)],
+    });
+  }
+  const top = books.filter((b) => Number(b.entry.rating) > 0).sort((x, y) => Number(y.entry.rating) - Number(x.entry.rating) || (x.entry.finishedAt < y.entry.finishedAt ? -1 : 1)).slice(0, 3);
+  if (top.length) {
+    slides.push({
+      tone: "bg",
+      nodes: [storyP("story-small", top.length === 1 ? "Dein Highlight" : `Deine Top ${top.length}`), ...top.map((b, i) => el("div", { className: "story-rank" }, el("span", { className: "story-rank-n" }, String(i + 1)), el("div", { className: "story-rank-c" }, coverElement(b)), el("span", { className: "story-rank-t" }, b.title, el("small", {}, starNode(Number(b.entry.rating), "★")))))],
+    });
+  }
+  const genres = new Map();
+  for (const b of books) for (const g of b.entry.genres || []) genres.set(g, (genres.get(g) || 0) + 1);
+  const topGenre = [...genres.entries()].sort((a, b) => b[1] - a[1])[0];
+  if (topGenre) {
+    const share = Math.round((topGenre[1] / books.length) * 100);
+    slides.push({ tone: "card", nodes: [storyP("story-small", "Dein Genre"), el("div", { className: "story-title big" }, topGenre[0]), storyP("story-line", `${share} % deiner Bücher.`)] });
+  }
+  const authors = new Map();
+  for (const b of books) for (const a of (b.authors || []).slice(0, 1)) authors.set(a, (authors.get(a) || 0) + 1);
+  const topAuthor = [...authors.entries()].sort((a, b) => b[1] - a[1])[0];
+  if (topAuthor && topAuthor[1] >= 2) {
+    const photo = await authorPhoto(topAuthor[0]);
+    slides.authorPhoto = photo;
+    slides.push({ tone: "primary", nodes: [storyP("story-small", "Am meisten gelesen von"), authorCircle(topAuthor[0], photo), el("div", { className: "story-title" }, topAuthor[0]), storyP("story-line", `${topAuthor[1]} Bücher in diesem Jahr.`)] });
+  }
+  const shared = (buddy.reads || []).filter((r) => r.status === "done" && [myLibrary, buddy.friendLib || []].some((lib) => { const l = libOf(lib, r.book); return l && l.entry && l.entry.finishedAt && l.entry.finishedAt.startsWith(RECAP_YEAR); }));
+  if (shared.length) {
+    slides.push({
+      tone: "accent",
+      nodes: [storyP("story-small", `Du und ${friendNick || "deine Freundin"}`), numNode(shared.length, "story-big"), storyP("story-title", shared.length === 1 ? "Buddy Read" : "Buddy Reads"), ...shared.slice(0, 3).map((r) => storyP("story-line", r.book.title))],
+    });
+  }
+  const data = { name, books, pages, top, topGenre, topAuthor: topAuthor && topAuthor[1] >= 2 ? topAuthor : null, authorPhoto: slides.authorPhoto, sharedCount: shared.length };
+  const saveMsg = el("p", { className: "story-line", role: "status", style: "font-size:.9rem;margin-top:6px" });
+  const saveBtn = el("button", { className: "story-save", type: "button" }, el("span", { className: "story-save-ic" }), "Rückblick sichern");
+  saveBtn.firstChild.innerHTML = SAVE_SVG;
+  saveBtn.onclick = async (e) => {
+    e.stopPropagation();
+    saveMsg.textContent = "Wird erstellt …";
+    try { saveMsg.textContent = (await saveRecapImage(data)) || ""; } catch (err) { saveMsg.textContent = "Das hat nicht geklappt: " + err.message; }
+  };
+  slides.push({
+    tone: "primary", sparkle: true, confetti: 3500,
+    nodes: [storyP("story-small", `Das war ${RECAP_YEAR}`), el("div", { className: "story-title" }, "Schauen wir, was", el("br", {}), `${GOAL_YEAR} bringt!`), storyP("story-line", "Einen guten Rutsch ins neue Jahr!"), saveBtn, saveMsg],
+    cta: { label: "Fertig", onclick: () => {} },
+  });
+  slides.forEach((x) => (x.lively = true));
+  return { slides, data };
+}
+
+const SAVE_SVG = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M7 11l5 5 5-5"/><path d="M5 20h14"/></svg>';
+
+const loadImg = (src, cors) => new Promise((resolve) => {
+  const im = new Image();
+  if (cors) im.crossOrigin = "anonymous";
+  im.onload = () => resolve(im);
+  im.onerror = () => resolve(null);
+  setTimeout(() => resolve(null), 5000);
+  im.src = src;
+});
+
+// Rückblick als Bild (1080 x 1920) erstellen: teilen (Handy) oder herunterladen
+async function saveRecapImage(d) {
+  const css = getComputedStyle(document.documentElement);
+  const col = (v, f) => css.getPropertyValue(v).trim() || f;
+  const bg = col("--primary", "#43435f"), hi = col("--accent", "#e4bc7f"), card = col("--card", "#383945");
+  const W = 1080, H = 1920;
+  const cv = document.createElement("canvas");
+  cv.width = W; cv.height = H;
+  const x = cv.getContext("2d");
+  x.fillStyle = bg; x.fillRect(0, 0, W, H);
+  x.textAlign = "center";
+  const font = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+  const text = (t, px, y, color, weight = 700) => { x.fillStyle = color; x.font = `${weight} ${px}px ${font}`; x.fillText(t, W / 2, y); };
+  text("MEIN LESEJAHR", 44, 150, "#f6f0e8", 600);
+  text(RECAP_YEAR, 230, 360, hi, 800);
+  const box = (cx, big, small) => {
+    x.fillStyle = card; x.beginPath(); x.roundRect(cx - 230, 440, 460, 250, 36); x.fill();
+    x.fillStyle = hi; x.font = `800 110px ${font}`; x.fillText(big, cx, 570);
+    x.fillStyle = "#f6f0e8"; x.font = `500 38px ${font}`; x.fillText(small, cx, 640);
+  };
+  box(W / 2 - 250, String(d.books.length), d.books.length === 1 ? "Buch" : "Bücher");
+  box(W / 2 + 250, d.pages ? d.pages.toLocaleString("de-DE") : "–", "Seiten");
+  let y = 790;
+  if (d.top.length) {
+    text(d.top.length === 1 ? "MEIN HIGHLIGHT" : `MEINE TOP ${d.top.length}`, 40, y, "#f6f0e8", 600);
+    y += 40;
+    for (let i = 0; i < d.top.length; i++) {
+      const b = d.top[i];
+      let img = null;
+      for (const u of coverCandidates(b).slice(0, 2)) { img = await loadImg(u, true); if (img) break; }
+      const top = y + i * 190;
+      x.textAlign = "left";
+      x.fillStyle = hi; x.font = `800 90px ${font}`; x.fillText(String(i + 1), 90, top + 125);
+      if (img) { x.save(); x.beginPath(); x.roundRect(210, top, 105, 158, 10); x.clip(); x.drawImage(img, 210, top, 105, 158); x.restore(); }
+      else { x.fillStyle = card; x.beginPath(); x.roundRect(210, top, 105, 158, 10); x.fill(); }
+      x.fillStyle = "#f6f0e8"; x.font = `700 44px ${font}`;
+      let t = b.title; while (x.measureText(t).width > 680 && t.length > 4) t = t.slice(0, -2);
+      if (t !== b.title) t = t.trim() + "…";
+      x.fillText(t, 350, top + 70);
+      x.fillStyle = hi; x.font = `600 40px ${font}`;
+      const r = Number(b.entry.rating);
+      x.fillText("★".repeat(Math.floor(r)) + (r % 1 ? "½" : ""), 350, top + 125);
+      x.textAlign = "center";
+    }
+    y += d.top.length * 190 + 30;
+  }
+  if (d.topAuthor) {
+    const ph = d.authorPhoto ? await loadImg(d.authorPhoto, true) : null;
+    const cy = y + 150;
+    x.save(); x.beginPath(); x.arc(W / 2, cy, 130, 0, Math.PI * 2); x.clip();
+    if (ph) x.drawImage(ph, W / 2 - 130, cy - 130, 260, 260); else { x.fillStyle = card; x.fillRect(W / 2 - 130, cy - 130, 260, 260); }
+    x.restore();
+    x.strokeStyle = hi; x.lineWidth = 8; x.beginPath(); x.arc(W / 2, cy, 130, 0, Math.PI * 2); x.stroke();
+    text("AM MEISTEN GELESEN VON", 32, cy - 160, "#f6f0e8", 600);
+    text(d.topAuthor[0], 58, cy + 215, "#f6f0e8", 800);
+    y = cy + 250;
+  }
+  if (d.topGenre) text(`Lieblingsgenre: ${d.topGenre[0]}`, 40, Math.min(y + 40, 1780), "#f6f0e8", 600);
+  text("BookClub", 36, 1860, hi, 700);
+  const blob = await new Promise((r) => cv.toBlob(r, "image/png"));
+  if (!blob) throw new Error("Bild konnte nicht erstellt werden");
+  const file = new File([blob], `Mein-Lesejahr-${RECAP_YEAR}.png`, { type: "image/png" });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: `Mein Lesejahr ${RECAP_YEAR}` }); return "Gesichert."; } catch (e) { if (e && e.name === "AbortError") return ""; }
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = file.name;
+  document.body.append(a); a.click(); a.remove();
+  return "Als Bild gespeichert.";
+}
+
+async function startRecap(manual = false) {
+  try { await loadBuddy(true); } catch (e) {}
+  const built = await buildRecap();
+  const slides = built && built.slides;
+  if (!slides) {
+    if (manual) alert(`Für ${RECAP_YEAR} sind noch keine gelesenen Bücher mit Beendet-Datum eingetragen.`);
+    return false;
+  }
+  showStory(slides);
+  return true;
+}
+
+// Welcher Startscreen gilt heute? Der runde Button auf der Startseite zeigt immer den aktuellen.
+function currentScreenKind() {
+  const t = todayLocal();
+  if (t >= GIFT_FROM && t <= GIFT_TO && !lsGet("coread-gift-done")) return "gift";
+  if (t >= RECAP_FROM && t <= RECAP_TO) return "recap";
+  if (t >= OUTLOOK_FROM && t <= OUTLOOK_TO) return "outlook";
+  return null;
+}
+const SCREEN_BTN = {
+  gift: { svg: GIFT_SVG_SM, label: "Weihnachtsscreen öffnen", run: () => startGift() },
+  recap: { svg: RECAP_SVG, label: "Jahresrückblick öffnen", run: () => startRecap(true) },
+  outlook: { svg: OUTLOOK_SVG, label: "Ausblick 2027 öffnen", run: () => startOutlook() },
+};
+function updateHomeButton() {
+  const btn = $("home-gift");
+  if (!btn) return;
+  const kind = me ? currentScreenKind() : null;
+  btn.hidden = !kind;
+  if (!kind) return;
+  btn.innerHTML = SCREEN_BTN[kind].svg;
+  btn.setAttribute("aria-label", SCREEN_BTN[kind].label);
+  btn.title = SCREEN_BTN[kind].label;
+  btn.onclick = SCREEN_BTN[kind].run;
+}
+
+// Beim App-Start: Weihnachtsgeschenk (26.–27.12., einmal am Tag), Jahresrückblick (28.–31.12., einmal),
+// Ausblick 2027 (1.–4.1., einmal am Tag, solange noch kein Ziel eingetragen ist)
+function maybeStartScreens() {
+  if (!me) return;
+  updateHomeButton();
+  const today = todayLocal();
+  const kind = currentScreenKind();
+  if (kind === "gift") {
+    if (lsGet("coread-gift-day") === today) return;
+    lsSet("coread-gift-day", today);
+    startGift();
+  } else if (kind === "recap") {
+    if (lsGet("coread-recap-" + RECAP_YEAR)) return;
+    lsSet("coread-recap-" + RECAP_YEAR, "1");
+    startRecap();
+  } else if (kind === "outlook") {
+    if (has2027Goal() || lsGet("coread-outlook-day") === today) return;
+    lsSet("coread-outlook-day", today);
+    startOutlook();
+  }
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) updateHomeButton(); });
 
 const coverRow = (books) => el("div", { className: "story-covers n" + Math.min(books.length, 5) }, ...books.slice(0, 5).map((b) => el("div", { className: "story-cover" }, coverElement(b))));
 
@@ -4088,8 +4411,10 @@ $("detail").addEventListener("close", () => { giftPending = false; });
 $("add-dialog").addEventListener("close", () => setTimeout(() => { if (!$("detail").open) giftPending = false; }, 150));
 const giftTestBtn = $("gift-test");
 if (giftTestBtn) giftTestBtn.onclick = () => startGift();
-const homeGiftBtn = $("home-gift");
-if (homeGiftBtn) homeGiftBtn.onclick = () => startGift();
+const recapTestBtn = $("recap-open");
+if (recapTestBtn) recapTestBtn.onclick = () => startRecap(true);
+const outlookTestBtn = $("outlook-test");
+if (outlookTestBtn) outlookTestBtn.onclick = () => startOutlook();
 
 function startParty(target) {
   const slide = el(
@@ -6924,7 +7249,7 @@ async function onSession(session) {
     syncBuddy();
     showTab(resumeView());
     scheduleImageOptimization();
-    setTimeout(maybeStartGift, 900);
+    setTimeout(maybeStartScreens, 900);
   } catch (err) {
     $("view-auth").hidden = false;
     authMessage("Konnte deine Daten nicht laden: " + err.message);

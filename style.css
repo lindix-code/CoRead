@@ -1773,8 +1773,38 @@ input.slider:focus, input.slider:focus-visible { outline: none; }
 
 /* Runder Geschenk-Button auf der Startseite (öffnet den Weihnachtsscreen) */
 .home-top { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; }
-.home-top .who-chip { margin: 0; }
+.home-top .who-chip { margin: 0 0 0 auto; }
+.home-gift[hidden] { display: none; }
 .home-gift { flex: none; width: 33px; height: 33px; padding: 0; border-radius: 50%; border: 0; background: var(--surface2, #ebe8ee); color: var(--accent); display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .home-gift:active { transform: scale(.94); }
 
 .update-toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(86px + env(safe-area-inset-bottom)); z-index: 9999; background: var(--accent); color: var(--on-accent, #1b1b1f); border: 0; border-radius: 999px; padding: 10px 16px; font: inherit; font-size: .9rem; font-weight: 600; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+
+.story-photo { display: block; width: 150px; height: 150px; margin: 6px auto 14px; border-radius: 50%; object-fit: cover; object-position: center; border: 4px solid var(--s-hi); box-sizing: border-box; background: var(--card); }
+.story-photo.ph { display: flex; align-items: center; justify-content: center; font-size: 3.2rem; font-weight: 800; color: var(--s-hi); }
+#recap-open, #outlook-test, #gift-test { margin-bottom: 10px; width: 100%; }
+
+/* Rückblick: lebendigere Animationen */
+.story-slide.lively { animation: none; }
+.story-slide.lively > * { animation: story-pop .75s cubic-bezier(.2,1.5,.4,1) both; }
+.story-slide.lively > *:nth-child(2) { animation-delay: .12s; }
+.story-slide.lively > *:nth-child(3) { animation-delay: .26s; }
+.story-slide.lively > *:nth-child(4) { animation-delay: .4s; }
+.story-slide.lively > *:nth-child(5) { animation-delay: .54s; }
+.story-slide.lively > *:nth-child(6) { animation-delay: .68s; }
+@keyframes story-pop { from { opacity: 0; transform: translateY(40px) scale(.6) rotate(-3deg); } to { opacity: 1; transform: none; } }
+.story-big.shine { background: linear-gradient(100deg, var(--s-hi) 20%, #fff 50%, var(--s-hi) 80%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: story-pop .9s cubic-bezier(.2,1.5,.4,1) both, story-shine 2.6s linear .9s infinite, story-beat 2.2s ease-in-out .9s infinite; }
+@keyframes story-shine { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+@keyframes story-beat { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+.story-spark { position: absolute; color: var(--s-hi); opacity: 0; pointer-events: none; animation: story-twinkle 2s ease-in-out infinite; }
+@keyframes story-twinkle { 0%, 100% { opacity: 0; transform: scale(.4) rotate(0); } 50% { opacity: .95; transform: scale(1.2) rotate(40deg); } }
+.story-confetti { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.story-rank-c { width: 46px; flex: none; }
+.story-rank-c img, .story-rank-c .cover-placeholder { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 5px; display: block; }
+.story-rank { gap: 12px; }
+.story-rank-n { font-size: 2.6rem; min-width: 30px; }
+.story-photo { animation: none; }
+.story-save { display: inline-flex; align-items: center; gap: 10px; margin-top: 16px; padding: 10px 18px; border-radius: 99px; border: 2px solid currentColor; background: none; color: inherit; font-size: 1rem; font-weight: 700; cursor: pointer; animation: story-pop .75s cubic-bezier(.2,1.5,.4,1) .68s both; }
+.story-save-ic { display: inline-flex; animation: story-bob 1.4s ease-in-out infinite; }
+@keyframes story-bob { 0%, 100% { transform: translateY(-2px); } 50% { transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { .story-slide.lively > *, .story-big.shine, .story-save, .story-save-ic, .story-spark { animation: none; opacity: 1; } .story-spark { display: none; } }
