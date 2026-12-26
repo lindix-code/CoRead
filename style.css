@@ -1846,3 +1846,6 @@ input.slider:focus, input.slider:focus-visible { outline: none; }
 /* Stift unter dem Schließen-X */
 #detail .detail-top { position: relative; }
 #detail .detail-top .detail-edit-row { position: absolute; top: 34px; right: 2px; margin: 0; }
+
+/* Kleine Formulare mit Tastatur: oben statt unten verankern, damit iOS nichts verschieben muss (Cursor saß sonst daneben) */
+dialog.sheet.top-sheet { margin: 6vh auto auto; margin-top: 6dvh; height: auto; max-height: 86dvh; overflow-y: auto; border-radius: 20px; }

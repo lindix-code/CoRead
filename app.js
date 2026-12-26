@@ -1851,7 +1851,7 @@ function switchEditionDialog(book, done) {
 
 // Reihe bearbeiten (Name, Bände, Prequels, Bonus) direkt auf der Reihen-Seite
 function editSeriesDialog(name) {
-  const dlg = el("dialog", { className: "sheet series-pick series-edit" });
+  const dlg = el("dialog", { className: "sheet series-pick series-edit top-sheet" });
   const close = () => { dlg.close(); dlg.remove(); };
   const ex = seriesExtrasOf(name);
   const nameIn = el("input", { type: "text", maxLength: 80, value: name });
@@ -1898,7 +1898,7 @@ function editSeriesDialog(name) {
 }
 
 function newSeriesDialog() {
-  const dlg = el("dialog", { className: "sheet series-pick" });
+  const dlg = el("dialog", { className: "sheet series-pick top-sheet" });
   const close = () => { dlg.close(); dlg.remove(); };
   const nameIn = el("input", { type: "text", maxLength: 80, placeholder: "Name der Reihe, z. B. Panem" });
   const totalIn = el("input", { type: "number", min: "1", max: "99", placeholder: "Anzahl Bände (optional)" });
