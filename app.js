@@ -4221,7 +4221,7 @@ async function buildRecap(fv = false) {
         if (err && err.name === "AbortError") return;
         why = err ? `${err.name || "Fehler"}: ${err.message || ""}` : "nicht verfügbar";
       }
-      saveMsg.textContent = `Teilen geht hier nicht (${why}). Das Video steht unten, du kannst es dort abspielen.`;
+      saveMsg.textContent = `Teilen geht hier nicht (${why}). `;
       const url = URL.createObjectURL(videoFile);
       const a = document.createElement("a");
       a.href = url; a.download = videoFile.name;
@@ -4235,8 +4235,6 @@ async function buildRecap(fv = false) {
       videoFile = await recordRecapVideo(data, (k) => (saveMsg.textContent = `${Math.round(k * 100)} % – bitte die App geöffnet lassen`));
       saveText.textContent = "Video speichern";
       saveMsg.textContent = `Fertig (${(videoFile.size / 1048576).toFixed(1)} MB, ${videoFile.type.split("/")[1]}). Tippe auf „Video speichern“.`;
-      const pv = el("video", { controls: true, playsInline: true, muted: true, src: URL.createObjectURL(videoFile), className: "story-prev" });
-      saveMsg.after(pv);
     } catch (err) {
       saveText.textContent = "Rückblick als Video";
       saveMsg.textContent = "Das hat nicht geklappt: " + err.message;
