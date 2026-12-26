@@ -4073,7 +4073,7 @@ const GOAL_YEAR = "2027";
 const RECAP_FROM = "2026-12-28", RECAP_TO = "2026-12-31";
 const GIFT_FROM = "2026-12-26", GIFT_TO = "2026-12-27";
 const OUTLOOK_FROM = "2027-01-01", OUTLOOK_TO = "2027-01-04";
-const RECAP_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V11"/><path d="M10 20V5"/><path d="M16 20v-7"/><path d="M22 20H2"/></svg>';
+const RECAP_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h2"/><path d="M5 4v2"/><path d="M11.5 4l-.5 2"/><path d="M18 5h2"/><path d="M19 4v2"/><path d="M15 9l-1 1"/><path d="M18 13l2-.5"/><path d="M18 19h2"/><path d="M19 18v2"/><path d="M14 16.518l-6.518-6.518-4.39 9.58a1.003 1.003 0 0 0 1.329 1.329l9.579-4.39z"/></svg>';
 const OUTLOOK_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/></svg>';
 const GIFT_SVG_SM = GIFT_SVG.replace('width="76" height="76"', 'width="20" height="20"').replace('stroke-width="1.5"', 'stroke-width="1.7"');
 
