@@ -4520,8 +4520,6 @@ function askGiftPost(books) {
 // Wird das Buch-Fenster oder die Buchsuche geschlossen, ohne dass gespeichert wurde, gilt der Weihnachtsscreen nicht mehr
 $("detail").addEventListener("close", () => { giftPending = false; });
 $("add-dialog").addEventListener("close", () => setTimeout(() => { if (!$("detail").open) giftPending = false; }, 150));
-const outlookTestBtn = $("outlook-test");
-if (outlookTestBtn) outlookTestBtn.onclick = () => startOutlook();
 
 function startParty(target) {
   const slide = el(
