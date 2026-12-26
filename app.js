@@ -7485,6 +7485,8 @@ initVersionInfo();
 // Meldungen aus dem Repo (news.json): "for" = "all" oder ein Teil des Namens (z. B. "zaza"); gelesen wird pro Gerät gemerkt
 let repoNews = [];
 const NEWS_SEEN_KEY = "coread-news-seen";
+const DAY_MS = 864e5;
+const newsRecent = (n) => !n.at || Date.now() - Date.parse(n.at) <= DAY_MS;
 
 async function checkNews() {
   try {
@@ -7508,7 +7510,7 @@ function unreadRepoNews() {
   const seen = newsSeen();
   const name = String(me.display_name || "").toLowerCase();
   return repoNews
-    .filter((n) => n && n.id && n.text && !seen.has(n.id) && (!n.for || n.for === "all" || name.includes(String(n.for).toLowerCase())))
+    .filter((n) => n && n.id && n.text && !seen.has(n.id) && newsRecent(n) && (!n.for || n.for === "all" || name.includes(String(n.for).toLowerCase())))
     .sort((a, b) => String(b.at || "").localeCompare(String(a.at || "")));
 }
 
@@ -7532,7 +7534,7 @@ function visibleRepoNews() {
   if (!me) return [];
   const name = String(me.display_name || "").toLowerCase();
   return repoNews
-    .filter((n) => n && n.id && n.text && bellRead("news:" + n.id) < 2 && (!n.for || n.for === "all" || name.includes(String(n.for).toLowerCase())))
+    .filter((n) => n && n.id && n.text && (!n.for || n.for === "all" || name.includes(String(n.for).toLowerCase())))
     .sort((a, b) => String(b.at || "").localeCompare(String(a.at || "")));
 }
 
@@ -7561,11 +7563,24 @@ let bellPosts = 0;
 let bellPostRows = [];
 let bellEvents = 0;
 
-async function countEvents(table, extra) {
-  let q = sb.from(table).select("user_id", { count: "exact", head: true }).eq("user_id", friend.id).gt("created_at", me.events_seen_at);
+async function countEvents(table, extra, since) {
+  let q = sb.from(table).select("user_id", { count: "exact", head: true }).eq("user_id", friend.id).gt("created_at", since || me.events_seen_at);
   if (extra) q = q.eq("kind", extra);
   const { count, error } = await q;
   return error ? 0 : count || 0;
+}
+
+// Neue Reihen der anderen Person (ab Migration 055: Zeitpunkt, wann eine Reihe angelegt wurde)
+async function friendNewSeries() {
+  if (!friend) return [];
+  const { data, error } = await sb.from("library_entries").select("series, series_set_at").eq("user_id", friend.id).not("series", "is", null);
+  if (error || !data) return [];
+  const first = new Map();
+  for (const r of data) {
+    const t = r.series_set_at ? Date.parse(r.series_set_at) : 0;
+    if (!first.has(r.series) || t < first.get(r.series)) first.set(r.series, t);
+  }
+  return [...first].filter(([, t]) => t > Date.now() - 3 * DAY_MS).map(([name, t]) => ({ name, at: t }));
 }
 
 async function refreshBell() {
@@ -7588,29 +7603,25 @@ async function refreshBell() {
       .limit(20);
     if (npErr) throw npErr;
     bellPostRows = np || [];
-    // Rote Zahl: nur Beiträge, die noch nie im Glöckchen gezeigt wurden
-    bellPosts = bellPostRows.filter((r) => bellRead("post:" + r.id) < 1).length;
+    // Rote Zahl: neue Beiträge der letzten 24 Stunden
+    bellPosts = bellPostRows.filter((r) => Date.now() - Date.parse(r.created_at) <= DAY_MS).length;
   } catch (e) {
     console.warn("Pinnwand-Meldungen konnten nicht geladen werden", e);
   }
-  // Neue Lieblingsbücher und abgehakte Klassiker der anderen Person (ab Migration 016)
+  // Alles andere zählt nur, wenn es neu ist (seit dem letzten Öffnen) und nicht älter als 24 Stunden
   bellEvents = 0;
   if (friend && me.events_seen_at) {
-    bellEvents = (await countEvents("profile_books", "favorite")) + (await countEvents("profile_books", "recommendation")) + (await countEvents("classic_reads"));
-    const { count: proposalCount, error: proposalError } = await sb
-      .from("buddy_reads")
-      .select("id", { count: "exact", head: true })
-      .eq("proposed_by", friend.id)
-      .eq("status", "proposed")
-      .gt("created_at", me.events_seen_at);
-    if (!proposalError) bellEvents += proposalCount || 0;
-  }
-  // Neuigkeiten der App (ab Migration 026), unabhängig von der Freundin
-  if (me.events_seen_at) {
-    const { count: newsCount, error: newsError } = await sb
-      .from("app_news")
-      .select("id", { count: "exact", head: true })
-      .gt("created_at", me.events_seen_at);
+    const cut = new Date(Math.max(Date.parse(me.events_seen_at), Date.now() - DAY_MS)).toISOString();
+    bellEvents = (await countEvents("profile_books", "favorite", cut)) + (await countEvents("profile_books", "recommendation", cut));
+    const [prop, com, ser] = await Promise.all([
+      sb.from("buddy_reads").select("id", { count: "exact", head: true }).eq("proposed_by", friend.id).eq("status", "proposed").gt("created_at", cut),
+      sb.from("post_comments").select("id", { count: "exact", head: true }).neq("user_id", me.id).gt("created_at", cut),
+      friendNewSeries(),
+    ]);
+    if (!prop.error) bellEvents += prop.count || 0;
+    if (!com.error) bellEvents += com.count || 0;
+    bellEvents += ser.filter((x) => x.at > Date.parse(cut)).length;
+    const { count: newsCount, error: newsError } = await sb.from("app_news").select("id", { count: "exact", head: true }).gt("created_at", cut);
     if (!newsError) bellEvents += newsCount || 0;
   }
   setBell(bellPosts + bellEvents);
@@ -7626,53 +7637,45 @@ async function markFeedSeen(newestIso) {
   await sb.from("profiles").update({ feed_seen_at: newestIso }).eq("id", me.id);
 }
 
-// Neuigkeiten-Liste: Pinnwand, neue Lieblingsbücher, abgehakte Klassiker
+// Neuigkeiten-Liste: neueste oben. Erscheint 24 Stunden lang nichts Neues, wird die Liste leer.
 $("bell").onclick = async () => {
   const nick = friendNick || "Deine Freundin";
-  const rows = [];
-  if (updateInfo) {
-    rows.push({ text: "Update verfügbar: " + (updateInfo.notes || "Neue Version der App.") + " Tippe hier zum Neuladen.", action: reloadApp, fresh: true });
-  }
+  const now = Date.now();
+  const ts = (x) => { const t = Date.parse(x); return isNaN(t) ? 0 : t; };
+  const since3 = new Date(now - 3 * DAY_MS).toISOString();
+  const items = [];
+  const seenNews = newsSeen();
   const repoUnread = unreadRepoNews();
-  const repoShown = visibleRepoNews();
-  const unreadIds = new Set(repoUnread.map((n) => n.id));
-  for (const n of repoShown) rows.push({ text: n.text, go: null, fresh: unreadIds.has(n.id), key: "news:" + n.id });
-  // Pinnwand: jeder neue Beitrag einzeln, bis zweimal gelesen oder die Pinnwand geöffnet wurde
-  const postShown = bellPostRows.filter((r) => bellRead("post:" + r.id) < 2);
-  postShown.slice(0, 3).forEach((r) => {
-    rows.push({ text: `Neuer Beitrag von ${nick} auf der Pinnwand`, go: "feed", fresh: bellRead("post:" + r.id) < 1, key: "post:" + r.id });
-  });
-  if (postShown.length > 3) {
-    rows.push({ text: `… und ${postShown.length - 3} weitere neue Beiträge von ${nick}`, go: "feed", fresh: true });
-    for (const r of postShown.slice(3)) rows.push({ hidden: true, key: "post:" + r.id });
-  }
-  let newest = null;
-  const events = [];
+  for (const n of visibleRepoNews()) items.push({ text: n.text, at: ts(n.at), fresh: !seenNews.has(n.id) });
+  let newest = 0;
+  const evItem = (it) => { items.push(it); if (it.at > newest) newest = it.at; };
+  const feedSeen = me.feed_seen_at ? ts(me.feed_seen_at) : 0;
+  const evSeen = me.events_seen_at ? ts(me.events_seen_at) : 0;
+  const [pr, cr, series] = await Promise.all([
+    sb.from("posts").select("id, created_at").neq("user_id", me.id).gt("created_at", since3).order("created_at", { ascending: false }).limit(10),
+    sb.from("post_comments").select("id, created_at").neq("user_id", me.id).gt("created_at", since3).order("created_at", { ascending: false }).limit(10),
+    friendNewSeries(),
+  ]);
+  for (const r of pr.data || []) items.push({ text: `Neuer Beitrag von ${nick} auf der Pinnwand`, at: ts(r.created_at), go: "feed", fresh: ts(r.created_at) > feedSeen });
+  for (const r of cr.data || []) evItem({ text: `${nick} hat auf der Pinnwand kommentiert`, at: ts(r.created_at), go: "feed", fresh: ts(r.created_at) > evSeen });
+  for (const x of series) evItem({ text: `${nick} hat eine neue Reihe hinzugefügt: ${x.name}`, at: x.at, go: "series", fresh: x.at > evSeen });
   if (me.events_seen_at) {
-    // Alle ungelesenen Neuigkeiten zeigen, sie summieren sich; erst nach dem Öffnen des Glöckchens verschwinden sie
-    const since = new Date(Date.now() - 30 * 864e5).toISOString();
-    const { data: news, error: newsError } = await sb.from("app_news").select("created_at, text").gt("created_at", since).order("created_at", { ascending: false }).limit(30);
-    if (!newsError && news) for (const n of news) events.push({ at: n.created_at, text: n.text, go: null });
-  }
-  if (friend && me.events_seen_at) {
-    const [fav, cls, rec, prop] = await Promise.all([
-      sb.from("profile_books").select("created_at, books(title)").eq("user_id", friend.id).eq("kind", "favorite").gt("created_at", new Date(Date.now() - 30 * 864e5).toISOString()).order("created_at", { ascending: false }).limit(8),
-      sb.from("classic_reads").select("created_at, classic_id").eq("user_id", friend.id).order("created_at", { ascending: false }).limit(8),
-      sb.from("profile_books").select("created_at, books(title)").eq("user_id", friend.id).eq("kind", "recommendation").gt("created_at", new Date(Date.now() - 30 * 864e5).toISOString()).order("created_at", { ascending: false }).limit(8),
-      sb.from("buddy_reads").select("created_at, books(title)").eq("proposed_by", friend.id).eq("status", "proposed").order("created_at", { ascending: false }).limit(8),
+    const [news, fav, rec, prop] = await Promise.all([
+      sb.from("app_news").select("created_at, text").gt("created_at", since3).order("created_at", { ascending: false }).limit(10),
+      friend ? sb.from("profile_books").select("created_at, books(title)").eq("user_id", friend.id).eq("kind", "favorite").gt("created_at", since3).order("created_at", { ascending: false }).limit(8) : { data: [] },
+      friend ? sb.from("profile_books").select("created_at, books(title)").eq("user_id", friend.id).eq("kind", "recommendation").gt("created_at", since3).order("created_at", { ascending: false }).limit(8) : { data: [] },
+      friend ? sb.from("buddy_reads").select("created_at").eq("proposed_by", friend.id).eq("status", "proposed").gt("created_at", since3).order("created_at", { ascending: false }).limit(8) : { data: [] },
     ]);
-    for (const r of rec.data || []) events.push({ at: r.created_at, text: `${nick} hat dir eine Buchempfehlung eingetragen: ${r.books ? r.books.title : ""}`, go: "friend" });
-    // Next Read und Klassiker sind vorübergehend aus der App genommen: keine Hinweise dazu
-    for (const r of fav.data || []) events.push({ at: r.created_at, text: `${nick} hat ein neues Lieblingsbuch markiert: ${r.books ? r.books.title : ""}`, go: "friend" });
+    for (const n of news.data || []) evItem({ text: n.text, at: ts(n.created_at), fresh: ts(n.created_at) > evSeen });
+    for (const r of rec.data || []) evItem({ text: `${nick} hat dir eine Buchempfehlung eingetragen: ${r.books ? r.books.title : ""}`, at: ts(r.created_at), go: "friend", fresh: ts(r.created_at) > evSeen });
+    for (const r of fav.data || []) evItem({ text: `${nick} hat ein neues Lieblingsbuch markiert: ${r.books ? r.books.title : ""}`, at: ts(r.created_at), go: "friend", fresh: ts(r.created_at) > evSeen });
+    for (const r of prop.data || []) evItem({ text: `${nick} hat einen neuen Buddy-Read vorgeschlagen`, at: ts(r.created_at), go: "buddy", fresh: ts(r.created_at) > evSeen });
   }
-  if (me.events_seen_at) {
-    events.sort((a, b) => (a.at < b.at ? 1 : -1));
-    // erst nach zweimaligem Lesen verschwinden die Meldungen
-    for (const e of events) { e.key = "ev:" + e.at + ":" + e.text; if (bellRead(e.key) < 2) rows.push({ ...e, fresh: e.at > me.events_seen_at }); }
-    if (events.length) newest = events[0].at;
-  }
-  // Übersichtlich halten: ungelesene (neue) Meldungen und die letzten zwei schon gesehenen sofort zeigen,
-  // der Rest steckt hinter „Ältere anzeigen“. „Alle ausblenden“ räumt die Liste auf.
+  items.sort((a, b) => b.at - a.at);
+  const list = items.length && now - items[0].at <= DAY_MS ? items.filter((x) => now - x.at <= 3 * DAY_MS).slice(0, 8) : [];
+  const rows = [];
+  if (updateInfo) rows.push({ text: "Update verfügbar: " + (updateInfo.notes || "Neue Version der App.") + " Tippe hier zum Neuladen.", action: reloadApp, fresh: true });
+  rows.push(...list);
   const mkRow = (r) => {
     const b = el("button", { className: "bell-row" + (r.fresh ? " fresh" : ""), type: "button" }, r.text);
     b.onclick = () => {
@@ -7682,39 +7685,14 @@ $("bell").onclick = async () => {
     };
     return b;
   };
-  let seenShown = 0;
-  const head = [], older = [];
-  for (const r of rows.filter((x) => !x.hidden)) {
-    if (r.fresh || r.action || r.go === "feed") head.push(r);
-    else if (seenShown++ < 2) head.push(r);
-    else older.push(r);
-  }
-  const olderBox = el("div", { className: "bell-list", hidden: true }, ...older.map(mkRow));
-  const extras = [];
-  if (older.length) {
-    const more = el("button", { className: "btn secondary small", type: "button" }, `Ältere anzeigen (${older.length})`);
-    more.onclick = () => { olderBox.hidden = !olderBox.hidden; more.textContent = olderBox.hidden ? `Ältere anzeigen (${older.length})` : "Ältere ausblenden"; };
-    extras.push(more, olderBox);
-  }
-  const clearable = rows.filter((r) => r.key);
-  if (clearable.length) {
-    const clear = el("button", { className: "btn secondary small", type: "button" }, "Alle ausblenden");
-    clear.onclick = () => {
-      try { const r = bellReads(); for (const x of clearable) r[x.key] = 2; localStorage.setItem(BELL_READS_KEY, JSON.stringify(r)); } catch (e) {}
-      $("bell-list").replaceChildren(el("p", { className: "meta" }, "Aktuell keine Neuigkeiten oder Änderungen."));
-    };
-    extras.push(clear);
-  }
-  $("bell-list").replaceChildren(
-    ...(rows.length ? [...head.map(mkRow), ...extras] : [el("p", { className: "meta" }, "Aktuell keine Neuigkeiten oder Änderungen.")])
-  );
+  $("bell-list").replaceChildren(...(rows.length ? rows.map(mkRow) : [el("p", { className: "meta" }, "Aktuell keine Neuigkeiten.")]));
   $("bell-dialog").showModal();
-  bumpBellReads(rows.filter((r) => r.key).map((r) => r.key));
   markRepoNewsSeen(repoUnread);
-  if (newest && newest > me.events_seen_at) {
-    me.events_seen_at = newest;
+  if (newest && newest > evSeen) {
+    const iso = new Date(newest).toISOString();
+    me.events_seen_at = iso;
     bellEvents = 0;
-    await sb.from("profiles").update({ events_seen_at: newest }).eq("id", me.id);
+    await sb.from("profiles").update({ events_seen_at: iso }).eq("id", me.id);
   }
   bellPosts = 0;
   setBell(bellPosts + bellEvents);
