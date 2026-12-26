@@ -2512,7 +2512,7 @@ async function findDescription(book) {
   const cached = descCacheGet(book.id);
   if (cached) return cached;
   if (descMissing.has(book.id)) return "";
-  const lang = String((bookLang({ ...book, entry: null }) || "de")).slice(0, 2);
+  const lang = String((bookLang({ ...book, entry: null, description: "" }) || "de")).slice(0, 2);
   // nur Beschreibungen in der Sprache des Buchs; ist die Sprache nicht sicher erkennbar, wird sie nicht genommen
   const good = (t) => { const x = plainText(t).trim(); return x.length >= 60 && textLang(x) === lang ? x : ""; };
   const google = async (q, restrict, check) => {
@@ -2609,8 +2609,14 @@ function showDetail(book, readOnly = false, preset = null, edit = false) {
 
   // Beschreibungen von Google können HTML enthalten – wir zeigen nur reinen Text.
   const description = el("p", { className: "description" });
-  description.textContent = plainText(book.description) || descCacheGet(book.id) || "Keine Beschreibung vorhanden.";
-  if (!plainText(book.description).trim() && !descCacheGet(book.id) && !descMissing.has(book.id)) {
+  // Gespeicherte Beschreibung in falscher Sprache (z. B. englischer Werbetext) zählt als fehlend und wird neu gesucht
+  const curDesc = plainText(book.description).trim();
+  const bkLang = String(bookLang({ ...book, entry, description: "" }) || "").slice(0, 2);
+  const guessed = curDesc ? textLang(curDesc) : "";
+  const wrongLang = !!curDesc && !(entry && entry.customDescription) && !!bkLang && !!guessed && guessed !== bkLang;
+  const hasDesc = !!curDesc && !wrongLang;
+  description.textContent = hasDesc ? curDesc : descCacheGet(book.id) || "Keine Beschreibung vorhanden.";
+  if (!hasDesc && !descCacheGet(book.id) && !descMissing.has(book.id)) {
     description.textContent = "Beschreibung wird gesucht …";
     findDescription(book).then((t) => {
       if (!description.isConnected && !$("detail").open) return;
