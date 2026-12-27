@@ -1868,3 +1868,7 @@ dialog.sheet.top-sheet[open] { animation: pop-in .16s ease-out; }
 /* Links unter der Beschreibung: jeder in einer eigenen Zeile */
 .desc-box .desc-orig, .desc-box .desc-more, .desc-box .desc-thalia { display: block; margin: 8px 0 0; }
 .desc-box .desc-orig[hidden], .desc-box .desc-more[hidden], .desc-box .desc-thalia[hidden] { display: none; }
+
+/* Dunkle Themes: Lesefortschritt besser sichtbar (heller Balken auf dunkler Schiene) */
+:root[data-theme="dark"] .bar-fill, :root[data-theme="flieder-dunkel"] .bar-fill { background: var(--mint); }
+:root[data-theme="dark"] .bar, :root[data-theme="flieder-dunkel"] .bar { background: #24252a; box-shadow: inset 0 0 0 1px var(--line); }
