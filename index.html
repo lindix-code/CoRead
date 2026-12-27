@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>BookClub</title>
-  <link rel="stylesheet" href="style.css?v=353">
+  <link rel="stylesheet" href="style.css?v=354">
   <link id="fav-link" rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=2">
   <link id="touch-link" rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=2">
   <link rel="manifest" href="manifest.webmanifest?v=3">
@@ -234,36 +234,32 @@
 
       <div class="settings">
         <details class="settings-item">
-          <summary><span class="sum-left"><svg class="sum-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Statistik</span></summary>
+          <summary><span class="sum-left"><svg class="sum-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>Konto</span></summary>
           <div class="settings-body">
-            <label class="toggle-row"><span>Hörbücher in die Seitenstatistik einbeziehen</span><input id="set-audio-pages" type="checkbox" class="slider" checked></label>
-            <p class="meta">Gilt für die Statistik „Gelesene Seiten“ auf diesem Gerät. Die Bücherzahl pro Jahr zählt immer alle Bücher.</p>
-          </div>
-        </details>
-
-        <details class="settings-item">
-          <summary><span class="sum-left"><svg class="sum-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Passwort ändern</span></summary>
-          <form id="pw-form" class="settings-body">
+<h4 class="sub-h">Passwort ändern</h4>
+<form id="pw-form" class="settings-body sub">
             <input id="pw-new" type="password" placeholder="Neues Passwort (mind. 8 Zeichen)" minlength="8" autocomplete="new-password" required>
             <input id="pw-repeat" type="password" placeholder="Neues Passwort wiederholen" minlength="8" autocomplete="new-password" required>
             <button type="submit" class="btn">Passwort speichern</button>
             <p id="pw-status" class="meta" role="status"></p>
           </form>
-        </details>
-
-        <details class="settings-item">
-          <summary><span class="sum-left"><svg class="sum-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>E-Mail ändern</span></summary>
-          <form id="mail-form" class="settings-body">
+        
+<h4 class="sub-h">E-Mail ändern</h4>
+<form id="mail-form" class="settings-body sub">
             <input id="mail-new" type="email" placeholder="Neue E-Mail-Adresse" autocomplete="email" required>
             <button type="submit" class="btn">E-Mail speichern</button>
             <p id="mail-status" class="meta" role="status"></p>
           </form>
+        
+<button id="logout" class="btn secondary" type="button" hidden>Abmelden</button>
+          </div>
         </details>
 
         <details class="settings-item">
-          <summary><span class="sum-left"><svg class="sum-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.2 0 2-.8 2-1.8 0-.6-.3-1-.6-1.4-.3-.4-.4-.7-.4-1.1 0-.9.7-1.7 1.7-1.7H17a4 4 0 0 0 4-4C21 6.5 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7.5" r="1"/><circle cx="14.5" cy="7.5" r="1"/></svg>Erscheinungsbild</span></summary>
+          <summary><span class="sum-left"><svg class="sum-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.2 0 2-.8 2-1.8 0-.6-.3-1-.6-1.4-.3-.4-.4-.7-.4-1.1 0-.9.7-1.7 1.7-1.7H17a4 4 0 0 0 4-4C21 6.5 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7.5" r="1"/><circle cx="14.5" cy="7.5" r="1"/></svg>Darstellung</span></summary>
           <div class="settings-body">
-            <div class="meta">Farbe</div>
+<h4 class="sub-h">Farbwelt</h4>
+<div class="meta">Farbe</div>
             <div class="swatches">
               <button type="button" class="swatch" data-theme-pick="petrol" aria-pressed="false"><span style="background:#345457"></span>Petrol hell</button>
               <button type="button" class="swatch" data-theme-pick="dark" aria-pressed="false"><span class="two" style="--a:#2d2e34;--b:#345457"></span>Petrol dunkel</button>
@@ -271,68 +267,65 @@
               <button type="button" class="swatch" data-theme-pick="flieder-dunkel" aria-pressed="false"><span class="two" style="--a:#2d2e34;--b:#44435d"></span>Flieder dunkel</button>
               <button type="button" class="swatch" data-theme-pick="pastel" aria-pressed="false"><span class="two" style="--a:#ad91a9;--b:#c4d3d8"></span>Pastel</button>
             </div>
-          </div>
-        </details>
-
-        <details class="settings-item">
-          <summary><span class="sum-left"><svg class="sum-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3h.393a7.5 7.5 0 0 0 7.92 12.446A9 9 0 1 1 12 3z"/><path d="M17 4a2 2 0 0 0 2 2a2 2 0 0 0-2 2a2 2 0 0 0-2-2a2 2 0 0 0 2-2"/><path d="M19 11h2m-1-1v2"/></svg>Kinderbücher</span></summary>
-          <div class="settings-body">
-            <label class="toggle-row"><span>Thea's Library anzeigen</span><input id="kids-toggle" type="checkbox" class="slider"></label>
+          
+<h4 class="sub-h">Statistik</h4>
+<label class="toggle-row"><span>Hörbücher in die Seitenstatistik einbeziehen</span><input id="set-audio-pages" type="checkbox" class="slider" checked></label>
+            <p class="meta">Gilt für die Statistik „Gelesene Seiten“ auf diesem Gerät. Die Bücherzahl pro Jahr zählt immer alle Bücher.</p>
+          
+<h4 class="sub-h">Kinderbücher</h4>
+<label class="toggle-row"><span>Thea's Library anzeigen</span><input id="kids-toggle" type="checkbox" class="slider"></label>
             <p class="meta">Blendet den Reiter mit dem Mond und den Haken „Theas Bücherregal hinzufügen“ ein oder aus. Deine Einträge bleiben erhalten.</p>
+          
           </div>
         </details>
 
         <details class="settings-item">
-          <summary><span class="sum-left"><svg class="sum-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14M5 9h14M5 14h9M5 19h6"/></svg>Daten nachladen</span></summary>
+          <summary><span class="sum-left"><svg class="sum-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1"/></svg>Bibliothek</span></summary>
           <div class="settings-body">
-            <div class="tool-sec">
+<h4 class="sub-h">Genres verwalten</h4>
+<p class="meta">Genres umbenennen, zusammenlegen (gleichen Namen eingeben) oder löschen.</p>
+            <div id="genre-manage"></div>
+          
+<h4 class="sub-h">Daten nachladen</h4>
+<div class="tool-sec">
               <p class="meta"><strong>Seitenzahlen:</strong> Sucht für alle deine Bücher ohne Seitenzahl die Seiten über die ISBN, sonst über Titel und Autor, und trägt sie ein. Die Zahlen sind dann auch bei der anderen Person sichtbar und fließen in die Statistik ein. Eigene Eingaben bleiben unverändert.</p>
               <button id="pages-fill" class="btn" type="button">Seitenzahlen nachladen</button>
               <p id="pages-fill-status" class="meta" role="status"></p>
             <div id="pages-missing"></div>
             </div>
             <div id="volume-tool"></div>
+          
           </div>
         </details>
 
         <details class="settings-item">
-          <summary><span class="sum-left"><svg class="sum-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 22V4"/><path d="M4 4h13l-2.5 4L17 12H4"/></svg>Fehler &amp; Meldungen</span></summary>
+          <summary><span class="sum-left"><svg class="sum-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5"/><circle cx="12" cy="16.5" r=".6"/></svg>Hilfe</span></summary>
           <div class="settings-body">
-            <p class="meta">Hier erscheinen Fehler, die dir gemeldet werden, und deine eigenen Meldungen. Deine Markierungen findest du in der Bibliothek unter „Markiert“.</p>
-            <div id="flag-tool"></div>
-          </div>
-        </details>
-
-        <details class="settings-item">
-          <summary><span class="sum-left"><svg class="sum-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1"/></svg>Genres verwalten</span></summary>
-          <div class="settings-body">
-            <p class="meta">Genres umbenennen, zusammenlegen (gleichen Namen eingeben) oder löschen.</p>
-            <div id="genre-manage"></div>
-          </div>
-        </details>
-
-        <details class="settings-item">
-          <summary><span class="sum-left"><svg class="sum-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5"/><circle cx="12" cy="16.5" r=".6"/></svg>Support / Problem melden</span></summary>
-          <div class="settings-body">
-            <p>Etwas hakt oder du hast eine Idee? Schreib mir, ich kümmere mich darum.</p>
+<h4 class="sub-h">Support / Problem melden</h4>
+<p>Etwas hakt oder du hast eine Idee? Schreib mir, ich kümmere mich darum.</p>
             <a id="support-link" class="btn" href="#" target="_blank" rel="noopener" hidden>Per WhatsApp schreiben</a>
             <a id="support-link-web" class="meta" href="#" target="_blank" rel="noopener" hidden>Öffnet sich nicht? Hier tippen.</a>
             <p id="support-status" class="meta"></p>
+          
+<h4 class="sub-h">Fehler & Meldungen</h4>
+<p class="meta">Hier erscheinen Fehler, die dir gemeldet werden, und deine eigenen Meldungen. Deine Markierungen findest du in der Bibliothek unter „Markiert“.</p>
+            <div id="flag-tool"></div>
+          
+<div class="app-version-box"><p id="app-version" class="meta"></p><button id="app-update" class="btn secondary" type="button">Nach Update suchen</button><p id="app-update-msg" class="meta" role="status"></p></div>
           </div>
         </details>
 
         <details class="settings-item">
-          <summary><span class="sum-left"><svg class="sum-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>Impressum</span></summary>
+          <summary><span class="sum-left"><svg class="sum-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>Info</span></summary>
           <div class="settings-body">
-            <p id="impressum-address" class="pre"></p>
+<p id="impressum-address" class="pre"></p>
             <p id="impressum-note" class="pre"></p>
-          </div>
+                    </div>
         </details>
+
       </div>
 
-      <div class="app-version-box"><p id="app-version" class="meta"></p><button id="app-update" class="btn secondary" type="button">Nach Update suchen</button><p id="app-update-msg" class="meta" role="status"></p></div>
-      <button id="logout" class="btn secondary" type="button" hidden>Abmelden</button>
-    </section>
+      </section>
 
     <!-- Bibliothek -->
     <section id="view-library" hidden>
@@ -609,7 +602,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=353"></script>
+  <script src="app.js?v=354"></script>
   <script src="import.js?v=3"></script>
 </body>
 </html>

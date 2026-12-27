@@ -1871,4 +1871,11 @@ dialog.sheet.top-sheet[open] { animation: pop-in .16s ease-out; }
 
 /* Dunkle Themes: Lesefortschritt besser sichtbar (heller Balken auf dunkler Schiene) */
 :root[data-theme="dark"] .bar-fill, :root[data-theme="flieder-dunkel"] .bar-fill { background: var(--mint); }
-:root[data-theme="dark"] .bar, :root[data-theme="flieder-dunkel"] .bar { background: #24252a; box-shadow: inset 0 0 0 1px var(--line); }
+:root[data-theme="dark"] .bar, :root[data-theme="flieder-dunkel"] .bar { background: #24252a; }
+
+/* Einstellungen: gruppierte Oberpunkte */
+.settings-body.sub { padding: 0; width: 100%; }
+.settings-body .sub-h { margin: 8px 0 0; font-size: 0.95rem; color: var(--text2); }
+.settings-body .sub-h:first-child { margin-top: 0; }
+.settings-body > .sub-h ~ .sub-h { padding-top: 14px; border-top: 1px solid var(--line); align-self: stretch; }
+.settings-body .app-version-box { margin: 6px 0 0; align-self: stretch; }
