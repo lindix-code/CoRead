@@ -9223,8 +9223,8 @@ async function renderSettings() {
       try { localStorage.setItem(STATS_AUDIO_KEY, audioSet.checked ? "1" : "0"); } catch (e) {}
     };
   }
-  $("impressum-address").textContent = appInfo.impressum_address || "Die Angaben sind noch nicht eingetragen.";
   $("impressum-note").textContent = appInfo.impressum_note || "";
+  $("impressum-item").hidden = !appInfo.impressum_note;
 }
 
 $("pw-form").onsubmit = async (event) => {

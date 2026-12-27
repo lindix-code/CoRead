@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>BookClub</title>
-  <link rel="stylesheet" href="style.css?v=354">
+  <link rel="stylesheet" href="style.css?v=355">
   <link id="fav-link" rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=2">
   <link id="touch-link" rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=2">
   <link rel="manifest" href="manifest.webmanifest?v=3">
@@ -255,7 +255,16 @@
           </div>
         </details>
 
-        <details class="settings-item">
+                <details class="settings-item">
+          <summary><span class="sum-left"><svg class="sum-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>Statistik</span></summary>
+          <div class="settings-body">
+<label class="toggle-row"><span>Hörbücher in die Seitenstatistik einbeziehen</span><input id="set-audio-pages" type="checkbox" class="slider" checked></label>
+            <p class="meta">Gilt für die Statistik „Gelesene Seiten“ auf diesem Gerät. Die Bücherzahl pro Jahr zählt immer alle Bücher.</p>
+          
+          </div>
+        </details>
+
+<details class="settings-item">
           <summary><span class="sum-left"><svg class="sum-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.2 0 2-.8 2-1.8 0-.6-.3-1-.6-1.4-.3-.4-.4-.7-.4-1.1 0-.9.7-1.7 1.7-1.7H17a4 4 0 0 0 4-4C21 6.5 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7.5" r="1"/><circle cx="14.5" cy="7.5" r="1"/></svg>Darstellung</span></summary>
           <div class="settings-body">
 <h4 class="sub-h">Farbwelt</h4>
@@ -267,10 +276,6 @@
               <button type="button" class="swatch" data-theme-pick="flieder-dunkel" aria-pressed="false"><span class="two" style="--a:#2d2e34;--b:#44435d"></span>Flieder dunkel</button>
               <button type="button" class="swatch" data-theme-pick="pastel" aria-pressed="false"><span class="two" style="--a:#ad91a9;--b:#c4d3d8"></span>Pastel</button>
             </div>
-          
-<h4 class="sub-h">Statistik</h4>
-<label class="toggle-row"><span>Hörbücher in die Seitenstatistik einbeziehen</span><input id="set-audio-pages" type="checkbox" class="slider" checked></label>
-            <p class="meta">Gilt für die Statistik „Gelesene Seiten“ auf diesem Gerät. Die Bücherzahl pro Jahr zählt immer alle Bücher.</p>
           
 <h4 class="sub-h">Kinderbücher</h4>
 <label class="toggle-row"><span>Thea's Library anzeigen</span><input id="kids-toggle" type="checkbox" class="slider"></label>
@@ -315,10 +320,9 @@
           </div>
         </details>
 
-        <details class="settings-item">
-          <summary><span class="sum-left"><svg class="sum-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>Info</span></summary>
+        <details class="settings-item" id="impressum-item">
+          <summary><span class="sum-left"><svg class="sum-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>Impressum</span></summary>
           <div class="settings-body">
-<p id="impressum-address" class="pre"></p>
             <p id="impressum-note" class="pre"></p>
                     </div>
         </details>
@@ -602,7 +606,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=354"></script>
+  <script src="app.js?v=355"></script>
   <script src="import.js?v=3"></script>
 </body>
 </html>
