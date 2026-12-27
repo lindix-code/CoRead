@@ -7896,7 +7896,8 @@ $("bell").onclick = async () => {
   let lastView = 0;
   try { lastView = Number(localStorage.getItem(BELL_VIEW_KEY)) || 0; } catch (e) {}
   const hasFresh = items.some((x) => x.fresh);
-  const list = items.filter((x) => x.fresh || now - lastView <= DAY_MS).slice(0, 25);
+  // Gesehenes bleibt nur 24 Stunden nach seinem eigenen Zeitpunkt stehen, Älteres verschwindet
+  const list = items.filter((x) => x.fresh || now - x.at <= DAY_MS).slice(0, 25);
   if (hasFresh) { try { localStorage.setItem(BELL_VIEW_KEY, String(now)); } catch (e) {} }
   const rows = [];
   if (updateInfo) rows.push({ text: "Update verfügbar: " + (updateInfo.notes || "Neue Version der App.") + " Tippe hier zum Neuladen.", action: reloadApp, fresh: true });
