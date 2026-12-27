@@ -1861,3 +1861,6 @@ dialog.sheet.top-sheet[open] { animation: pop-in .16s ease-out; }
 .auto-info .post-stars { margin: 3px 0 2px; font-size: 1.05rem; }
 .auto-text { margin: 5px 0 0; line-height: 1.3; font-size: 0.9rem; }
 .auto-chip { margin-bottom: 2px; }
+
+.desc-thalia { display: inline-block; margin-top: 6px; }
+.desc-thalia[hidden] { display: none; }

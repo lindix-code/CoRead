@@ -2659,8 +2659,12 @@ function showDetail(book, readOnly = false, preset = null, edit = false, suggest
   // Anzeige: aufgeräumter Text (nur Handlung); „Originaltext“ zeigt den vollen Klappentext
   let fullDesc = hasDesc ? curDesc : descCacheGet(book.id) || "";
   let cleanedOn = true;
+  let searching = !hasDesc && !descCacheGet(book.id) && !descMissing.has(book.id);
+  // Keine Beschreibung gefunden: Link zur Thalia-Suche (über die ISBN), Text kann dann über den Stift selbst eingetragen werden
+  const thaliaLink = el("a", { className: "link-btn desc-thalia", href: `https://www.thalia.de/suche?sq=${encodeURIComponent(book.isbn || `${book.title} ${(book.authors || [])[0] || ""}`)}`, target: "_blank", rel: "noopener", hidden: true }, "Beschreibung bei Thalia suchen");
   const origToggle = el("button", { className: "link-btn desc-orig", type: "button", hidden: true }, "Originaltext anzeigen");
   const showDesc = () => {
+    thaliaLink.hidden = !!fullDesc || searching;
     if (!fullDesc) { description.textContent = "Keine Beschreibung vorhanden."; origToggle.hidden = true; return; }
     const cl = cleanDescription(fullDesc, book.authors);
     description.textContent = cleanedOn ? cl : fullDesc;
@@ -2675,12 +2679,13 @@ function showDetail(book, readOnly = false, preset = null, edit = false, suggest
     findDescription(book).then((t) => {
       if (!description.isConnected && !$("detail").open) return;
       fullDesc = t || "";
+      searching = false;
       showDesc();
     });
   }
 
   const coverTools = el("div", { className: "cover-tools" });
-  const descBox = el("div", { className: "desc-box" }, description, origToggle);
+  const descBox = el("div", { className: "desc-box" }, description, origToggle, thaliaLink);
   const content = el("div", { className: "detail" }, top, coverTools, descBox);
 
   // Beschreibung auf 6 Zeilen kürzen, „Mehr anzeigen“ klappt den Rest auf
@@ -5309,10 +5314,11 @@ function saveBuddyLayout(layout) {
 let buddyCuts = null;
 function applyBuddyLayout() {
   const box = $("buddy");
-  if (!box || !buddyCuts) return;
+  if (!box) return;
   const kids = [...box.children].filter((n) => !n.classList.contains("buddy-block"));
   const blocks = new Map([...box.querySelectorAll(":scope > .buddy-block")].map((n) => [n.dataset.key, n]));
-  if (kids.length) {
+  if (!blocks.size && !(kids.length && buddyCuts)) return; // Seite noch nicht aufgebaut
+  if (kids.length && buddyCuts) {
     const cuts = [0, ...buddyCuts, kids.length];
     BUDDY_BLOCKS.forEach(([key], i) => {
       const w = el("div", { className: "buddy-block" });
