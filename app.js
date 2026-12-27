@@ -2600,7 +2600,7 @@ async function findDescription(book) {
   return text;
 }
 
-function showDetail(book, readOnly = false, preset = null, edit = false) {
+function showDetail(book, readOnly = false, preset = null, edit = false, suggest = false) {
   // Sprache im Steckbrief: zeigt die (ggf. korrigierte) Sprache, ändert sich live mit der Auswahl
   const bandFact = el("div", {});
   const showBandFact = (v) => {
@@ -2641,7 +2641,7 @@ function showDetail(book, readOnly = false, preset = null, edit = false) {
           fact("Erschienen", book.publishedDate),
           fact("Seiten", book.pages),
           langFact,
-          fact("Genre", entry && entry.genres && entry.genres.length ? entry.genres.join(", ") : book.categories.join(", ")),
+          suggest && !entry ? null : fact("Genre", entry && entry.genres && entry.genres.length ? entry.genres.join(", ") : book.categories.join(", ")),
           fact("ISBN", book.isbn),
         ].filter(Boolean)
       )
@@ -2683,7 +2683,35 @@ function showDetail(book, readOnly = false, preset = null, edit = false) {
   const descBox = el("div", { className: "desc-box" }, description, origToggle);
   const content = el("div", { className: "detail" }, top, coverTools, descBox);
 
-  if (readOnly) {
+  // Beschreibung auf 6 Zeilen kürzen, „Mehr anzeigen“ klappt den Rest auf
+  const makeClamped = () => {
+    description.classList.add("clamped");
+    const moreDesc = el("button", { className: "link-btn desc-more", type: "button", hidden: true }, "Mehr anzeigen");
+    moreDesc.onclick = () => { const open = description.classList.toggle("clamped") === false; moreDesc.textContent = open ? "Weniger anzeigen" : "Mehr anzeigen"; };
+    descBox.append(moreDesc);
+    const checkMore = () => { moreDesc.hidden = description.scrollHeight <= description.clientHeight + 2; };
+    setTimeout(checkMore, 80);
+    description.addEventListener("descfilled", checkMore);
+  };
+  if (suggest && !entry) {
+    // Empfehlung („Das könnte dir auch gefallen“): fester Steckbrief mit Beschreibung und einem Knopf
+    makeClamped();
+    const addBtn = el("button", { className: "btn", type: "button" }, "Auf die Merkliste setzen");
+    addBtn.onclick = async () => {
+      addBtn.disabled = true;
+      try {
+        await saveEntry(book, { status: "want", owned: false, audiobook: false, startedAt: null, finishedAt: null, progress: null, rating: null, customCover: null });
+        await reloadMyLibrary();
+        renderHome();
+        $("detail").close();
+      } catch (err) {
+        addBtn.disabled = false;
+        addBtn.textContent = "Fehler, nochmal";
+      }
+    };
+    content.append(el("div", { className: "actions" }, addBtn));
+  } else if (readOnly) {
+    if (book.entry && book.entry.status === "want" && !book.entry.owned) makeClamped();
     // Meinung der anderen: Spoiler erst nach Tipp
     if (book.entry && book.entry.opinion) {
       const spoil = book.entry.opinionSpoiler === true;
@@ -2731,13 +2759,7 @@ function showDetail(book, readOnly = false, preset = null, edit = false) {
     pen.onclick = () => showDetail(book, false, preset, true);
     // Stift klein neben den Angaben, Beschreibung auf wenige Zeilen gekürzt (mit „Mehr anzeigen“)
     top.lastElementChild.append(el("div", { className: "detail-edit-row" }, pen));
-    description.classList.add("clamped");
-    const moreDesc = el("button", { className: "link-btn desc-more", type: "button", hidden: true }, "Mehr anzeigen");
-    moreDesc.onclick = () => { const open = description.classList.toggle("clamped") === false; moreDesc.textContent = open ? "Weniger anzeigen" : "Mehr anzeigen"; };
-    descBox.append(moreDesc);
-    const checkMore = () => { moreDesc.hidden = description.scrollHeight <= description.clientHeight + 2; };
-    setTimeout(checkMore, 80);
-    description.addEventListener("descfilled", checkMore);
+    makeClamped();
     content.append(info);
   } else {
     const statusField = selectField(
@@ -8830,7 +8852,7 @@ function renderRecs() {
     const card = el("div", { className: "rec" });
     const cover = el("button", { className: "rec-cover", type: "button" }, coverElement(b));
     cover.setAttribute("aria-label", b.title + " ansehen");
-    cover.onclick = () => showDetail(b, false, { status: "want" });
+    cover.onclick = () => showDetail(b, false, { status: "want" }, false, true);
     const add = el("button", { className: "btn small", type: "button" }, "+ Merken");
     add.onclick = async () => {
       add.disabled = true;
