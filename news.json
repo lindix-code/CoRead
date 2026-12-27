@@ -100,5 +100,11 @@
     "at": "2026-12-24T11:34:00Z",
     "for": "zaza",
     "text": "NEU: Bücher lassen sich jetzt mit Fähnchen markieren. (Nur für dich sichtbar) und filtern. Bspw. Fehlerhafte Bücher markieren."
+  },
+  {
+    "id": "2026-12-27-bugfix-fehlermelden",
+    "at": "2026-12-27T18:35:00Z",
+    "for": "zaza",
+    "text": "Bug-Fix: Fehlermelden an Lindi sollte jetzt funktionieren!"
   }
 ]

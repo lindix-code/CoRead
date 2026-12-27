@@ -2664,7 +2664,7 @@ function showDetail(book, readOnly = false, preset = null, edit = false, suggest
   const thaliaLink = el("a", { className: "link-btn desc-thalia", href: `https://www.thalia.de/suche?sq=${encodeURIComponent(book.isbn || `${book.title} ${(book.authors || [])[0] || ""}`)}`, target: "_blank", rel: "noopener", hidden: true }, "Beschreibung bei Thalia suchen");
   const origToggle = el("button", { className: "link-btn desc-orig", type: "button", hidden: true }, "Originaltext anzeigen");
   const showDesc = () => {
-    thaliaLink.hidden = !!fullDesc || searching;
+    thaliaLink.hidden = readOnly || suggest || !!fullDesc || searching;
     if (!fullDesc) { description.textContent = "Keine Beschreibung vorhanden."; origToggle.hidden = true; return; }
     const cl = cleanDescription(fullDesc, book.authors);
     description.textContent = cleanedOn ? cl : fullDesc;
