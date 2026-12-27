@@ -7917,12 +7917,19 @@ $("bell").onclick = async () => {
   // Beiträge in der Liste gelten damit als gesehen: die rote Zahl verschwindet
   const newestPost = Math.max(0, ...(pr.data || []).map((r) => ts(r.created_at)));
   if (newestPost > feedSeen) await markFeedSeen(new Date(newestPost).toISOString());
-  if (newest && newest > evSeen) {
-    const iso = new Date(newest).toISOString();
+  let saveErr = null;
+  // Gelesen-Zeitpunkt: mindestens jetzt, damit nichts als neu übrig bleibt, was die Liste nicht zeigt
+  if (items.some((x) => x.fresh) || (newest && newest > evSeen)) {
+    const iso = new Date(Math.max(now, newest)).toISOString();
     me.events_seen_at = iso;
     bellEvents = 0;
-    await sb.from("profiles").update({ events_seen_at: iso }).eq("id", me.id);
+    const { error: seenErr } = await sb.from("profiles").update({ events_seen_at: iso }).eq("id", me.id);
+    if (seenErr) saveErr = seenErr.message;
   }
+  // Kleine Fußzeile: App-Stand und Fehler beim Speichern von „gelesen“
+  const script = document.querySelector('script[src*="app.js"]');
+  const build = script && /v=(\d+)/.exec(script.getAttribute("src") || "");
+  $("bell-list").append(el("p", { className: "meta bell-foot" }, `App-Stand ${build ? build[1] : "?"}${saveErr ? " · Speichern fehlgeschlagen: " + saveErr : ""}`));
   bellPosts = 0;
   setBell(bellPosts + bellEvents);
 };
