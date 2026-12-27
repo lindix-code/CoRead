@@ -1864,3 +1864,7 @@ dialog.sheet.top-sheet[open] { animation: pop-in .16s ease-out; }
 
 .desc-thalia { display: inline-block; margin-top: 6px; }
 .desc-thalia[hidden] { display: none; }
+
+/* Links unter der Beschreibung: jeder in einer eigenen Zeile */
+.desc-box .desc-orig, .desc-box .desc-more, .desc-box .desc-thalia { display: block; margin: 8px 0 0; }
+.desc-box .desc-orig[hidden], .desc-box .desc-more[hidden], .desc-box .desc-thalia[hidden] { display: none; }
