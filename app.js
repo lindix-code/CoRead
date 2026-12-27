@@ -7863,7 +7863,7 @@ $("bell").onclick = async () => {
   const items = [];
   const seenNews = newsSeen();
   const repoUnread = unreadRepoNews();
-  for (const n of visibleRepoNews()) items.push({ text: n.text, at: ts(n.at), fresh: !seenNews.has(n.id) && isRecentNews(n) });
+  for (const n of visibleRepoNews().filter(isRecentNews)) items.push({ text: n.text, at: ts(n.at), fresh: !seenNews.has(n.id) && isRecentNews(n) });
   let newest = 0;
   const evItem = (it) => { items.push(it); if (it.at > newest) newest = it.at; };
   const feedSeen = me.feed_seen_at ? ts(me.feed_seen_at) : 0;
@@ -7913,6 +7913,9 @@ $("bell").onclick = async () => {
   $("bell-list").replaceChildren(...(rows.length ? rows.map(mkRow) : [el("p", { className: "meta" }, "Aktuell keine Neuigkeiten.")]));
   $("bell-dialog").showModal();
   markRepoNewsSeen(repoUnread);
+  // Beiträge in der Liste gelten damit als gesehen: die rote Zahl verschwindet
+  const newestPost = Math.max(0, ...(pr.data || []).map((r) => ts(r.created_at)));
+  if (newestPost > feedSeen) await markFeedSeen(new Date(newestPost).toISOString());
   if (newest && newest > evSeen) {
     const iso = new Date(newest).toISOString();
     me.events_seen_at = iso;
