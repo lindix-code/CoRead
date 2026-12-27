@@ -7718,12 +7718,14 @@ function newsSeen() {
   }
 }
 
+// Ältere Hinweise gelten nie als neu, auch wenn dieses Gerät noch nichts als gesehen gespeichert hat
+const isRecentNews = (n) => { const t = Date.parse(n.at); return !t || Date.now() - t < 14 * DAY_MS; };
 function unreadRepoNews() {
   if (!me) return [];
   const seen = newsSeen();
   const name = String(me.display_name || "").toLowerCase();
   return repoNews
-    .filter((n) => n && n.id && n.text && !seen.has(n.id) && (!n.for || n.for === "all" || name.includes(String(n.for).toLowerCase())))
+    .filter((n) => n && n.id && n.text && !seen.has(n.id) && isRecentNews(n) && (!n.for || n.for === "all" || name.includes(String(n.for).toLowerCase())))
     .sort((a, b) => String(b.at || "").localeCompare(String(a.at || "")));
 }
 
@@ -7861,7 +7863,7 @@ $("bell").onclick = async () => {
   const items = [];
   const seenNews = newsSeen();
   const repoUnread = unreadRepoNews();
-  for (const n of visibleRepoNews()) items.push({ text: n.text, at: ts(n.at), fresh: !seenNews.has(n.id) });
+  for (const n of visibleRepoNews()) items.push({ text: n.text, at: ts(n.at), fresh: !seenNews.has(n.id) && isRecentNews(n) });
   let newest = 0;
   const evItem = (it) => { items.push(it); if (it.at > newest) newest = it.at; };
   const feedSeen = me.feed_seen_at ? ts(me.feed_seen_at) : 0;
