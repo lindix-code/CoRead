@@ -106,5 +106,11 @@
     "at": "2026-12-27T18:35:00Z",
     "for": "zaza",
     "text": "Bug-Fix: Fehlermelden an Lindi sollte jetzt funktionieren!"
+  },
+  {
+    "id": "2026-12-28-reading-tracker",
+    "at": "2026-12-28T21:40:00Z",
+    "for": "zaza",
+    "text": "NEU: Reading Tracker als Übersicht."
   }
 ]

@@ -5392,11 +5392,11 @@ function logReadingPages(pages, mark) {
   const day = ymd(new Date());
   setReadingDay(day, (readingDays.get(day) || 0) + pages, true).then(() => renderTracker());
 }
-function readingStreak() {
+function readingStreak(days = readingDays) {
   let n = 0;
   const d = new Date();
-  if (!readingDays.has(ymd(d))) d.setDate(d.getDate() - 1); // heute noch offen zählt die Serie nicht ab
-  while (readingDays.has(ymd(d))) { n++; d.setDate(d.getDate() - 1); }
+  if (!days.has(ymd(d))) d.setDate(d.getDate() - 1); // heute noch offen zählt die Serie nicht ab
+  while (days.has(ymd(d))) { n++; d.setDate(d.getDate() - 1); }
   return n;
 }
 async function renderTracker() {
@@ -5411,19 +5411,23 @@ async function renderTracker() {
     await loadReadingDays();
     if (!readingDaysLoaded) { box.hidden = true; return; }
   }
+  drawTracker(box, readingDays, TRACKER_OPEN_KEY, renderTracker);
+}
+
+function drawTracker(box, days, openKey, redraw) {
   let open = true;
-  try { open = localStorage.getItem(TRACKER_OPEN_KEY) !== "0"; } catch (e) {}
+  try { open = localStorage.getItem(openKey) !== "0"; } catch (e) {}
   const now = new Date();
   const todayKey = ymd(now);
-  const streak = readingStreak();
+  const streak = readingStreak(days);
   const sub = el("span", { className: "tracker-sub" }, streak ? `${streak} ${streak === 1 ? "Tag" : "Tage"} in Folge` : "Heute noch nichts gelesen");
   const head = el("button", { className: "tracker-head", type: "button", "aria-expanded": String(open) },
     el("span", { className: "tracker-title" }, "Lese-Tracker"),
     sub,
     el("span", { className: "tracker-chev" + (open ? " open" : "") }, "›"));
   head.onclick = () => {
-    try { localStorage.setItem(TRACKER_OPEN_KEY, open ? "0" : "1"); } catch (e) {}
-    renderTracker();
+    try { localStorage.setItem(openKey, open ? "0" : "1"); } catch (e) {}
+    redraw();
   };
   const parts = [head];
   {
@@ -5432,8 +5436,8 @@ async function renderTracker() {
     monday.setDate(now.getDate() - ((now.getDay() + 6) % 7));
     const tileFor = (d, small) => {
       const key = ymd(d);
-      const has = readingDays.has(key);
-      const pages = readingDays.get(key) || 0;
+      const has = days.has(key);
+      const pages = days.get(key) || 0;
       const future = key > todayKey;
       const t = el("span", { className: "ttile" + (has ? " on" : "") + (key === todayKey ? " today" : "") + (future ? " future" : "") + (small ? " small" : ""), role: "img",
         "aria-label": `${d.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}: ${has ? (pages ? pages + " Seiten" : "gelesen") : "nicht gelesen"}` });
@@ -5449,7 +5453,7 @@ async function renderTracker() {
       for (let i = 0; i < (first.getDay() + 6) % 7; i++) grid.append(el("span"));
       for (let day = 1; day <= daysIn; day++) {
         const d = new Date(now.getFullYear(), now.getMonth(), day);
-        if (readingDays.has(ymd(d))) monthRead++;
+        if (days.has(ymd(d))) monthRead++;
         grid.append(tileFor(d, true));
       }
       sub.textContent = `${now.toLocaleDateString("de-DE", { month: "long" })}: ${monthRead} von ${now.getDate()} Tagen` + (streak > 1 ? ` · ${streak} in Folge` : "");
@@ -5463,6 +5467,23 @@ async function renderTracker() {
     parts.push(grid);
   }
   box.replaceChildren(...parts);
+}
+
+
+let friendReadingDays = new Map();
+async function renderFriendTracker() {
+  const box = $("friend-tracker");
+  if (!box || !friend) return;
+  try {
+    const from = new Date(); from.setDate(from.getDate() - 70);
+    const { data, error } = await sb.from("reading_days").select("day, pages").eq("user_id", friend.id).gte("day", ymd(from));
+    if (error) throw error;
+    friendReadingDays = new Map((data || []).map((r) => [r.day, r.pages]));
+  } catch (err) { box.hidden = true; return; }
+  box.hidden = friendReadingDays.size === 0;
+  if (box.hidden) return;
+  const redraw = () => drawTracker(box, friendReadingDays, TRACKER_OPEN_KEY + "-friend", redraw);
+  redraw();
 }
 
 function renderHome() {
@@ -9126,6 +9147,7 @@ async function renderFriendShelves() {
     .map((b, i) => ({ b, i, k: b.entry.startedAt || "9999-12-31" }))
     .sort((x, y) => (x.k < y.k ? 1 : x.k > y.k ? -1 : x.i - y.i))
     .map((x) => x.b);
+  renderFriendTracker();
   const hero = $("friend-hero");
   if (!reading.length) {
     hero.replaceChildren(
