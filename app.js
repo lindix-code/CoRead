@@ -1801,6 +1801,65 @@ function seriesTotalOf(name) {
 
 // Neue Reihe anlegen: Name und Anzahl, dann das erste Buch aus der Bibliothek wählen oder neu suchen/scannen
 // Ausgabe wechseln: andere Ausgabe desselben Buchs wählen (Verlag, Jahr, Seiten, ISBN, Cover, Sprache)
+// Cover eines Buchs direkt ändern (Suche, Upload oder Standard) und sofort speichern, ohne das Bearbeiten-Formular
+function changeCoverDialog(book, entry, done) {
+  const dlg = el("dialog", { className: "sheet series-pick top-sheet" });
+  const close = () => { dlg.close(); dlg.remove(); };
+  const msg = el("p", { className: "meta", role: "status" });
+  const choices = el("div", { className: "cover-choices" });
+  const save = async (url) => {
+    msg.textContent = "Speichere …";
+    try {
+      await saveEntry(book, { status: entry.status, owned: entry.owned, audiobook: entry.audiobook, ebook: entry.ebook, customCover: url, startedAt: entry.startedAt, finishedAt: entry.finishedAt, progress: entry.progress, rating: entry.rating });
+      await reloadMyLibrary();
+      close();
+      renderLibrary();
+      renderHome();
+      done(book.id);
+    } catch (err) { msg.textContent = "Konnte nicht gespeichert werden."; }
+  };
+  const find = el("button", { className: "btn", type: "button" }, "Cover suchen");
+  find.onclick = async () => {
+    find.disabled = true;
+    msg.textContent = "Suche Cover …";
+    choices.replaceChildren();
+    const urls = await coverChoices(book);
+    const loaded = await Promise.all(urls.map((url) => new Promise((resolve) => {
+      const probe = new Image();
+      probe.onload = () => resolve(probe.naturalWidth >= 60 ? url : null);
+      probe.onerror = () => resolve(null);
+      probe.src = url;
+      setTimeout(() => resolve(null), 8000);
+    })));
+    const usable = loaded.filter(Boolean);
+    find.disabled = false;
+    msg.textContent = usable.length ? "Tippe auf das passende Cover." : "Leider nichts gefunden. Du kannst ein eigenes Cover hochladen.";
+    for (const url of usable) {
+      const img = el("img", { src: url, alt: "Cover-Vorschlag", width: 80, height: 120 });
+      img.onclick = () => save(url);
+      choices.append(img);
+    }
+  };
+  const fileInput = el("input", { type: "file", accept: "image/*", hidden: true });
+  const upload = el("button", { className: "btn secondary", type: "button" }, "Eigenes Cover hochladen");
+  upload.onclick = () => fileInput.click();
+  fileInput.onchange = async () => {
+    const file = fileInput.files[0];
+    if (!file) return;
+    msg.textContent = "Lade hoch …";
+    try { save(await uploadCover(book, file)); } catch (err) { msg.textContent = "Upload hat nicht geklappt: " + err.message; }
+  };
+  const reset = el("button", { className: "btn secondary", type: "button" }, "Standard-Cover");
+  reset.hidden = !entry.customCover;
+  reset.onclick = () => save(null);
+  const cancel = el("button", { className: "btn secondary", type: "button" }, "Schließen");
+  cancel.onclick = close;
+  dlg.addEventListener("cancel", () => dlg.remove());
+  dlg.append(el("h3", {}, "Cover ändern"), find, upload, fileInput, msg, choices, reset, cancel);
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
 function switchEditionDialog(book, done) {
   const dlg = el("dialog", { className: "sheet series-pick edition-dlg" });
   const close = () => { dlg.close(); dlg.remove(); };
@@ -2800,7 +2859,16 @@ function showDetail(book, readOnly = false, preset = null, edit = false, suggest
       shelfBtn.disabled = true;
       try { await persist({ owned: true }); $("detail").close(); } catch (err) { shelfBtn.disabled = false; shelfBtn.textContent = "Fehler, nochmal"; }
     };
-    info.append(shelfBtn);
+    const afterChange = (id) => {
+      const nb = myLibrary.find((x) => x.id === id) || myKids.find((x) => x.id === id);
+      if (nb) showDetail(nb, false, preset);
+      if ($("view-want") && !$("view-want").hidden) renderWantPage();
+    };
+    const coverBtn = el("button", { className: "btn secondary small", type: "button" }, "Cover ändern");
+    coverBtn.onclick = () => changeCoverDialog(book, entry, afterChange);
+    const editionBtn2 = el("button", { className: "btn secondary small", type: "button" }, "Ausgabe wechseln");
+    editionBtn2.onclick = () => switchEditionDialog(book, afterChange);
+    info.append(el("div", { className: "fixed-cover-row" }, coverBtn, editionBtn2), shelfBtn);
     const readNow = el("button", { className: "btn", type: "button" }, "Jetzt lesen");
     readNow.onclick = async () => {
       readNow.disabled = true;

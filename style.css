@@ -2018,3 +2018,5 @@ dialog button:focus, dialog button:focus-visible, dialog .btn:focus-visible { ou
 .drop-row { text-align: center; margin-top: 10px; }
 .drop-link { font-size: 0.8rem; color: var(--muted); text-decoration: underline; background: none; border: 0; padding: 4px 8px; cursor: pointer; }
 .to-shelf-btn { width: 100%; margin-top: 4px; }
+.fixed-cover-row { display: flex; gap: 8px; }
+.fixed-cover-row .btn { flex: 1 1 0; }
