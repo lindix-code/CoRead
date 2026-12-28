@@ -2706,8 +2706,8 @@ function showDetail(book, readOnly = false, preset = null, edit = false, suggest
     description.addEventListener("descfilled", checkMore);
   };
   if (suggest && !entry) {
-    // Empfehlung („Das könnte dir auch gefallen“): fester Steckbrief mit Beschreibung und einem Knopf
-    makeClamped();
+    // Empfehlung („Das könnte dir auch gefallen“) oder Treffer der Merkliste-Suche: fester Steckbrief mit Beschreibung und einem Knopf
+    makeClamped(suggest === "search" ? 10 : undefined);
     const addBtn = el("button", { className: "btn", type: "button" }, "Auf die Merkliste setzen");
     addBtn.onclick = async () => {
       addBtn.disabled = true;
@@ -2716,6 +2716,7 @@ function showDetail(book, readOnly = false, preset = null, edit = false, suggest
         await reloadMyLibrary();
         renderHome();
         $("detail").close();
+        if (suggest === "search") $("add-dialog").close();
       } catch (err) {
         addBtn.disabled = false;
         addBtn.textContent = "Fehler, nochmal";
@@ -2786,14 +2787,39 @@ function showDetail(book, readOnly = false, preset = null, edit = false, suggest
       const vol = entry.volume != null && entry.volume !== "" ? (String(entry.volume) === "0" ? " · Prequel" : ` · Band ${entry.volume}`) : "";
       add("Reihe", entry.series + vol + (entry.seriesTotal ? ` von ${entry.seriesTotal}` : ""));
     }
-    add("Format", [entry.audiobook ? "Hörbuch" : "", entry.ebook ? "E-Book" : ""].filter(Boolean).join(", "));
+    const persist = async (patch) => {
+      await saveEntry(book, { status: "want", owned: entry.owned, audiobook: entry.audiobook, ebook: entry.ebook, customCover: entry.customCover, startedAt: entry.startedAt, finishedAt: entry.finishedAt, progress: entry.progress, rating: entry.rating, ...patch });
+      await reloadMyLibrary();
+      renderLibrary();
+      renderHome();
+      if ($("view-want") && !$("view-want").hidden) renderWantPage();
+    };
+    const toggle = (label, value, key, leaves) => {
+      const box = el("input", { type: "checkbox", checked: !!value });
+      box.onchange = async () => {
+        box.disabled = true;
+        try { await persist({ [key]: box.checked }); if (leaves) $("detail").close(); } catch (err) { box.checked = !box.checked; }
+        box.disabled = false;
+      };
+      return el("label", { className: "check" }, box, " " + label);
+    };
+    info.append(el("div", { className: "fixed-toggles" }, toggle("Bücherregal", entry.owned, "owned", true), toggle("Hörbuch", entry.audiobook, "audiobook"), toggle("E-Book", entry.ebook, "ebook")));
+    const readNow = el("button", { className: "btn", type: "button" }, "Jetzt lesen");
+    readNow.onclick = async () => {
+      readNow.disabled = true;
+      try {
+        await persist({ status: "reading", startedAt: ymd(new Date()), finishedAt: null });
+        $("detail").close();
+        showTab("home");
+      } catch (err) { readNow.disabled = false; readNow.textContent = "Fehler, nochmal"; }
+    };
     const pen = el("button", { className: "detail-edit", type: "button", title: "Bearbeiten", "aria-label": "Bearbeiten" });
     pen.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3z"/><path d="M13.5 6.5l3 3"/></svg>';
     pen.onclick = () => showDetail(book, false, preset, true);
     // Stift klein neben den Angaben, Beschreibung auf wenige Zeilen gekürzt (mit „Mehr anzeigen“)
     top.lastElementChild.append(el("div", { className: "detail-edit-row" }, pen));
     makeClamped();
-    content.append(info);
+    content.append(info, el("div", { className: "actions" }, readNow));
   } else {
     const statusField = selectField(
       "Status",
@@ -3687,13 +3713,23 @@ $("lib-add").onclick = () => {
 };
 $("add-close").onclick = () => $("add-dialog").close();
 $("add-dialog").addEventListener("close", () => { addKind = null; addFrom = null; seriesTarget = null; });
+let addSearchToken = 0;
+let addLiveTimer = null;
+$("add-query").addEventListener("input", () => {
+  clearTimeout(addLiveTimer);
+  if ($("add-query").value.trim().length < 3) return;
+  addLiveTimer = setTimeout(() => $("add-form").onsubmit(new Event("submit", { cancelable: true })), 450);
+});
 $("add-form").onsubmit = async (event) => {
   event.preventDefault();
+  clearTimeout(addLiveTimer);
+  const myToken = ++addSearchToken;
   const preset = addFrom === "series" && seriesTarget ? { owned: false, status: "", series: seriesTarget.name, volume: String(seriesTarget.vol) } : (PRESETS[addFrom || libList] || PRESETS.shelf);
   $("add-status").textContent = "Suche läuft …";
   $("add-results").replaceChildren();
   try {
     let books = await searchBooks($("add-query").value, $("add-lang").value);
+    if (myToken !== addSearchToken) return;
     let ownCount = 0;
     if (addKind) {
       // Profil-Listen: zuerst die eigene Bibliothek (inkl. geändertem Cover), dann weitere Treffer
@@ -3708,7 +3744,7 @@ $("add-form").onsubmit = async (event) => {
     $("add-results").replaceChildren(
       ...books.map((book) => {
         const card = bookCard(book, false);
-        card.onclick = () => (addKind ? addProfileBook(addKind, book) : showDetail(book, false, preset));
+        card.onclick = () => (addKind ? addProfileBook(addKind, book) : showDetail(book, false, preset, false, addFrom === "want" ? "search" : false));
         return card;
       })
     );
