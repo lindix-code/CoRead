@@ -1889,3 +1889,16 @@ dialog.sheet.top-sheet[open] { animation: pop-in .16s ease-out; }
 :root:not([data-theme="dark"]):not([data-theme="flieder-dunkel"]) .post.auto.gift { background: var(--tint-toggle); }
 :root:not([data-theme="dark"]):not([data-theme="flieder-dunkel"]) .auto-chip.chip-done { background: #dcebe3; color: #25503c; }
 :root:not([data-theme="dark"]):not([data-theme="flieder-dunkel"]) .auto-chip.chip-gift { background: var(--primary); color: #fff; }
+
+/* Geschenk-Kachel: weiß wie Abgeschlossen, aber deutlich schmaler */
+:root:not([data-theme="dark"]):not([data-theme="flieder-dunkel"]) .post.auto.gift { background: var(--card); }
+.post.auto.gift { padding: 8px 12px; }
+.post.auto.gift .post-head { margin-bottom: 4px; }
+.post.auto.gift .auto-cover { width: min(16vw, 58px); }
+.post.auto.gift .auto-body { gap: 10px; align-items: center; }
+.post.auto.gift .auto-info h3 { font-size: 0.95rem; margin: 2px 0; }
+.post.auto.gift .auto-info .author { font-size: 0.8rem; }
+.post.auto.gift .auto-text { font-size: 0.8rem; margin: 2px 0 0; }
+.post.auto.gift .gift-covers { gap: 6px; margin: 4px 0 6px; }
+.post.auto.gift .gift-cover { width: 50px; }
+.post.auto.gift .gift-list { font-size: 0.8rem; margin-top: 4px; }
