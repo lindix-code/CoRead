@@ -2008,3 +2008,7 @@ dialog.tracker-dlg { height: auto; max-height: 88dvh; }
 /* Merkliste: keine goldene Umrandung um die Buttons in Dialogen, Regal/Hörbuch/E-Book im Steckbrief */
 dialog button:focus, dialog button:focus-visible, dialog .btn:focus-visible { outline: none; box-shadow: none; }
 .fixed-toggles { display: flex; flex-wrap: wrap; gap: 6px 18px; border-top: 1px solid var(--hair, #eee); padding-top: 10px; }
+
+/* Buch-Suche: feste Fensterhöhe, oben verankert, damit nichts springt */
+#add-dialog { height: 88vh; height: 88dvh; max-height: 88dvh; margin-top: 4vh; margin-top: 4dvh; overflow-y: auto; overscroll-behavior: contain; }
+#add-status { min-height: 1.4em; }

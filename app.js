@@ -3725,8 +3725,8 @@ $("add-form").onsubmit = async (event) => {
   clearTimeout(addLiveTimer);
   const myToken = ++addSearchToken;
   const preset = addFrom === "series" && seriesTarget ? { owned: false, status: "", series: seriesTarget.name, volume: String(seriesTarget.vol) } : (PRESETS[addFrom || libList] || PRESETS.shelf);
-  $("add-status").textContent = "Suche läuft …";
-  $("add-results").replaceChildren();
+  // Treffer bleiben stehen, bis die neuen da sind (sonst springt das Fenster bei jeder Eingabe)
+  if (!$("add-results").children.length) $("add-status").textContent = "Suche läuft …";
   try {
     let books = await searchBooks($("add-query").value, $("add-lang").value);
     if (myToken !== addSearchToken) return;
