@@ -2002,3 +2002,5 @@ dialog.tracker-dlg { height: 88vh; height: 88dvh; overflow-y: auto; }
 .tr-mini b { background: transparent; }
 .tr-mini i.on { background: var(--primary); }
 .tr-mini i.today:not(.on) { box-shadow: inset 0 0 0 1px var(--text); }
+
+dialog.tracker-dlg { height: auto; max-height: 88dvh; }
