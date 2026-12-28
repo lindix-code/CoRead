@@ -1883,3 +1883,9 @@ dialog.sheet.top-sheet[open] { animation: pop-in .16s ease-out; }
 /* Pinnwand: Kachel antippbar, Reihe unter dem Titel */
 .auto-body.tappable { cursor: pointer; }
 .auto-info .series-line { font-weight: 600; color: var(--gold-text); margin-top: 2px; }
+
+/* Pinnwand, helle Farbwelten: Abgeschlossen = weiß mit grünem Etikett, Geschenk = Farbton des Themes (Flieder bei Flieder hell) */
+:root:not([data-theme="dark"]):not([data-theme="flieder-dunkel"]) .post.auto { background: var(--card); }
+:root:not([data-theme="dark"]):not([data-theme="flieder-dunkel"]) .post.auto.gift { background: var(--tint-toggle); }
+:root:not([data-theme="dark"]):not([data-theme="flieder-dunkel"]) .auto-chip.chip-done { background: #dcebe3; color: #25503c; }
+:root:not([data-theme="dark"]):not([data-theme="flieder-dunkel"]) .auto-chip.chip-gift { background: var(--primary); color: #fff; }

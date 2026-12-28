@@ -5714,7 +5714,7 @@ function finishedBlock(post, stars, period, message) {
   const infoBox = el(
     "div",
     { className: "auto-info" },
-    post.auto ? el("span", { className: "auto-chip" }, post.auto_kind === "gift" ? "Geschenk" : "Abgeschlossen") : "",
+    post.auto ? el("span", { className: post.auto_kind === "gift" ? "auto-chip chip-gift" : "auto-chip chip-done" }, post.auto_kind === "gift" ? "Geschenk" : "Abgeschlossen") : "",
     el("h3", {}, post.books.title),
     seriesLine ? el("div", { className: "meta series-line" }, seriesLine) : "",
     el("div", { className: "author" }, (post.books.authors || []).join(", ")),
@@ -5740,7 +5740,7 @@ function giftBlock(post, books, mine) {
     return el("div", { className: "gift-cover" }, coverElement(c));
   }));
   const list = el("ul", { className: "gift-list" }, ...books.map((b) => el("li", {}, [b.title, (b.authors || []).join(", ")].filter(Boolean).join(", "))));
-  return el("div", { className: "gift-body" }, el("span", { className: "auto-chip" }, "Geschenk"), covers, el("p", { className: "auto-text" }, post.body), list);
+  return el("div", { className: "gift-body" }, el("span", { className: "auto-chip chip-gift" }, "Geschenk"), covers, el("p", { className: "auto-text" }, post.body), list);
 }
 
 // Lange Texte: nur die ersten 8 Zeilen zeigen, Rest aufklappbar
@@ -5915,7 +5915,7 @@ function postCard(post, urls, comments = [], reactions = []) {
   const authorName = mine ? me.display_name : (post.profiles && post.profiles.display_name) || "Freundin";
   const card = el(
     "article",
-    { className: post.auto ? "post auto" : "post" },
+    { className: post.auto ? (post.auto_kind === "gift" ? "post auto gift" : "post auto") : "post" },
     el("div", { className: "post-head" }, el("strong", {}, name), el("span", { className: "post-head-right" }, el("span", { className: "meta" }, formatDateTime(post.created_at))))
   );
   const stars = post.rating
