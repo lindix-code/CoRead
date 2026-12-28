@@ -1960,3 +1960,7 @@ dialog.sheet.top-sheet[open] { animation: pop-in .16s ease-out; }
 .tmonth { grid-template-columns: repeat(7, 24px); justify-content: space-between; column-gap: 0; row-gap: 5px; }
 .tm-head { width: 24px; text-align: center; }
 .ttile { cursor: default; }
+
+/* Lese-Tracker: ohne Rahmen, gelesene Tage in der Hauptfarbe des Themes (dunkelgrün bzw. dunkellila) */
+.ttile.today { box-shadow: none; }
+.ttile.on { background: var(--primary); color: #fff; }
