@@ -5416,9 +5416,10 @@ async function renderTracker() {
   const now = new Date();
   const todayKey = ymd(now);
   const streak = readingStreak();
+  const sub = el("span", { className: "tracker-sub" }, streak ? `${streak} ${streak === 1 ? "Tag" : "Tage"} in Folge` : "Heute noch nichts gelesen");
   const head = el("button", { className: "tracker-head", type: "button", "aria-expanded": String(open) },
     el("span", { className: "tracker-title" }, "Lese-Tracker"),
-    el("span", { className: "tracker-sub" }, streak ? `${streak} ${streak === 1 ? "Tag" : "Tage"} in Folge` : "Heute noch nichts gelesen"),
+    sub,
     el("span", { className: "tracker-chev" + (open ? " open" : "") }, "›"));
   head.onclick = () => {
     try { localStorage.setItem(TRACKER_OPEN_KEY, open ? "0" : "1"); } catch (e) {}
@@ -5441,15 +5442,6 @@ async function renderTracker() {
       t.onclick = () => { trackerEditDay = trackerEditDay === key ? null : key; renderTracker(); };
       return t;
     };
-    const week = el("div", { className: "tweek" });
-    let weekPages = 0, weekDays = 0;
-    for (let i = 0; i < 7; i++) {
-      const d = new Date(monday); d.setDate(monday.getDate() + i);
-      const k = ymd(d);
-      if (readingDays.has(k)) { weekDays++; weekPages += readingDays.get(k) || 0; }
-      week.append(tileFor(d, false));
-    }
-    parts.push(week, el("div", { className: "tracker-meta" }, `${weekDays} ${weekDays === 1 ? "Tag" : "Tage"} gelesen${weekPages ? " · " + weekPages + " Seiten" : ""}`));
     // Monatsraster
     const first = new Date(now.getFullYear(), now.getMonth(), 1);
     const daysIn = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
@@ -5461,7 +5453,8 @@ async function renderTracker() {
       if (readingDays.has(ymd(d))) monthRead++;
       grid.append(tileFor(d, true));
     }
-    parts.push(el("div", { className: "tracker-month-head" }, el("strong", {}, now.toLocaleDateString("de-DE", { month: "long" })), el("span", { className: "meta" }, `${monthRead} von ${now.getDate()} Tagen gelesen`)), grid);
+    parts.push(grid);
+    sub.textContent = `${now.toLocaleDateString("de-DE", { month: "long" })}: ${monthRead} von ${now.getDate()} Tagen` + (streak > 1 ? ` · ${streak} in Folge` : "");
     // Eintragen / ändern für den angetippten Tag
     if (trackerEditDay) {
       const k = trackerEditDay;

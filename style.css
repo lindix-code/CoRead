@@ -1938,3 +1938,14 @@ dialog.sheet.top-sheet[open] { animation: pop-in .16s ease-out; }
 .tt-md { font-size: 0.68rem; }
 .tracker-edit { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 .tracker-edit input { width: 90px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 1rem; background: var(--card); color: var(--text); }
+
+/* Lese-Tracker: nur Kalender, sehr kompakt */
+.tracker { padding: 6px 12px 8px; margin: 8px 0; border-radius: 12px; }
+.tracker-title { font-size: 0.9rem; }
+.tracker-sub { font-size: 0.75rem; }
+.tracker-chev { font-size: 1.1rem; line-height: 1; }
+.tmonth { gap: 3px; margin-top: 6px; }
+.tm-head { font-size: 0.6rem; }
+.ttile.small { aspect-ratio: auto; height: 18px; border-radius: 5px; }
+.tt-md { font-size: 0.6rem; }
+.tracker-edit { margin-top: 6px; }
