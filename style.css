@@ -2020,3 +2020,5 @@ dialog button:focus, dialog button:focus-visible, dialog .btn:focus-visible { ou
 .to-shelf-btn { width: 100%; margin-top: 4px; }
 .fixed-cover-row { display: flex; gap: 8px; }
 .fixed-cover-row .btn { flex: 1 1 0; }
+.fixed-swap-row { display: flex; justify-content: flex-end; }
+.fixed-swap-row .facts-swap { margin: 0; }

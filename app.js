@@ -1801,28 +1801,37 @@ function seriesTotalOf(name) {
 
 // Neue Reihe anlegen: Name und Anzahl, dann das erste Buch aus der Bibliothek wählen oder neu suchen/scannen
 // Ausgabe wechseln: andere Ausgabe desselben Buchs wählen (Verlag, Jahr, Seiten, ISBN, Cover, Sprache)
-// Cover eines Buchs direkt ändern (Suche, Upload oder Standard) und sofort speichern, ohne das Bearbeiten-Formular
-function changeCoverDialog(book, entry, done) {
+// Cover eines Buchs direkt ändern (Suchen, Hochladen oder Standard) und sofort speichern, ohne das Bearbeiten-Formular
+async function saveCoverNow(book, entry, url) {
+  await saveEntry(book, { status: entry.status, owned: entry.owned, audiobook: entry.audiobook, ebook: entry.ebook, customCover: url, startedAt: entry.startedAt, finishedAt: entry.finishedAt, progress: entry.progress, rating: entry.rating });
+  await reloadMyLibrary();
+  renderLibrary();
+  renderHome();
+}
+function coverAction(action, book, entry, done) {
+  const finish = async (url) => { await saveCoverNow(book, entry, url); done(book.id); };
+  if (action === "reset") { finish(null).catch(() => {}); return; }
+  if (action === "upload") {
+    const fileInput = el("input", { type: "file", accept: "image/*" });
+    fileInput.onchange = async () => {
+      const file = fileInput.files[0];
+      if (!file) return;
+      try { await finish(await uploadCover(book, file)); } catch (err) { alert("Upload hat nicht geklappt: " + err.message); }
+    };
+    fileInput.click();
+    return;
+  }
   const dlg = el("dialog", { className: "sheet series-pick top-sheet" });
   const close = () => { dlg.close(); dlg.remove(); };
-  const msg = el("p", { className: "meta", role: "status" });
+  const msg = el("p", { className: "meta", role: "status" }, "Suche Cover …");
   const choices = el("div", { className: "cover-choices" });
-  const save = async (url) => {
-    msg.textContent = "Speichere …";
-    try {
-      await saveEntry(book, { status: entry.status, owned: entry.owned, audiobook: entry.audiobook, ebook: entry.ebook, customCover: url, startedAt: entry.startedAt, finishedAt: entry.finishedAt, progress: entry.progress, rating: entry.rating });
-      await reloadMyLibrary();
-      close();
-      renderLibrary();
-      renderHome();
-      done(book.id);
-    } catch (err) { msg.textContent = "Konnte nicht gespeichert werden."; }
-  };
-  const find = el("button", { className: "btn", type: "button" }, "Cover suchen");
-  find.onclick = async () => {
-    find.disabled = true;
-    msg.textContent = "Suche Cover …";
-    choices.replaceChildren();
+  const cancel = el("button", { className: "btn secondary", type: "button" }, "Schließen");
+  cancel.onclick = close;
+  dlg.addEventListener("cancel", () => dlg.remove());
+  dlg.append(el("h3", {}, "Cover suchen"), msg, choices, cancel);
+  document.body.append(dlg);
+  dlg.showModal();
+  (async () => {
     const urls = await coverChoices(book);
     const loaded = await Promise.all(urls.map((url) => new Promise((resolve) => {
       const probe = new Image();
@@ -1832,32 +1841,16 @@ function changeCoverDialog(book, entry, done) {
       setTimeout(() => resolve(null), 8000);
     })));
     const usable = loaded.filter(Boolean);
-    find.disabled = false;
     msg.textContent = usable.length ? "Tippe auf das passende Cover." : "Leider nichts gefunden. Du kannst ein eigenes Cover hochladen.";
     for (const url of usable) {
       const img = el("img", { src: url, alt: "Cover-Vorschlag", width: 80, height: 120 });
-      img.onclick = () => save(url);
+      img.onclick = async () => {
+        msg.textContent = "Speichere …";
+        try { close(); await finish(url); } catch (err) { alert("Konnte nicht gespeichert werden."); }
+      };
       choices.append(img);
     }
-  };
-  const fileInput = el("input", { type: "file", accept: "image/*", hidden: true });
-  const upload = el("button", { className: "btn secondary", type: "button" }, "Eigenes Cover hochladen");
-  upload.onclick = () => fileInput.click();
-  fileInput.onchange = async () => {
-    const file = fileInput.files[0];
-    if (!file) return;
-    msg.textContent = "Lade hoch …";
-    try { save(await uploadCover(book, file)); } catch (err) { msg.textContent = "Upload hat nicht geklappt: " + err.message; }
-  };
-  const reset = el("button", { className: "btn secondary", type: "button" }, "Standard-Cover");
-  reset.hidden = !entry.customCover;
-  reset.onclick = () => save(null);
-  const cancel = el("button", { className: "btn secondary", type: "button" }, "Schließen");
-  cancel.onclick = close;
-  dlg.addEventListener("cancel", () => dlg.remove());
-  dlg.append(el("h3", {}, "Cover ändern"), find, upload, fileInput, msg, choices, reset, cancel);
-  document.body.append(dlg);
-  dlg.showModal();
+  })();
 }
 
 function switchEditionDialog(book, done) {
@@ -2864,11 +2857,21 @@ function showDetail(book, readOnly = false, preset = null, edit = false, suggest
       if (nb) showDetail(nb, false, preset);
       if ($("view-want") && !$("view-want").hidden) renderWantPage();
     };
-    const coverBtn = el("button", { className: "btn secondary small", type: "button" }, "Cover ändern");
-    coverBtn.onclick = () => changeCoverDialog(book, entry, afterChange);
-    const editionBtn2 = el("button", { className: "btn secondary small", type: "button" }, "Ausgabe wechseln");
-    editionBtn2.onclick = () => switchEditionDialog(book, afterChange);
-    info.append(el("div", { className: "fixed-cover-row" }, coverBtn, editionBtn2), shelfBtn);
+    // Cover-Stift mit Menü und Ausgabe-Pfeil wie in der Bibliothek
+    const mkItem = (label, act) => { const b = el("button", { className: "cover-menu-item", type: "button" }, label); b.onclick = () => { menu.hidden = true; coverAction(act, book, entry, afterChange); }; return b; };
+    const menu = el("div", { className: "cover-menu", hidden: true }, mkItem(book.cover ? "Cover ändern" : "Cover hochladen", "upload"), mkItem("Cover suchen", "find"));
+    if (entry.customCover) menu.append(mkItem("Standard-Cover", "reset"));
+    const penBtn = el("button", { className: "cover-pen", type: "button", "aria-label": "Cover bearbeiten" });
+    penBtn.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17z"/><path d="M14 7l3 3"/></svg>';
+    penBtn.onclick = (ev) => { ev.stopPropagation(); menu.hidden = !menu.hidden; };
+    document.addEventListener("click", (ev) => { if (!menu.hidden && !menu.contains(ev.target)) menu.hidden = true; });
+    coverSlot.classList.add("has-pen");
+    coverSlot.append(penBtn, menu);
+    const swapBtn = el("button", { className: "facts-swap", type: "button", "aria-label": "Ausgabe wechseln", title: "Ausgabe wechseln" });
+    swapBtn.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h14M14 4l4 4-4 4"/><path d="M20 16H6M10 12l-4 4 4 4"/></svg>';
+    swapBtn.onclick = (ev) => { ev.stopPropagation(); switchEditionDialog(book, afterChange); };
+    info.prepend(el("div", { className: "fixed-swap-row" }, swapBtn));
+    info.append(shelfBtn);
     const readNow = el("button", { className: "btn", type: "button" }, "Jetzt lesen");
     readNow.onclick = async () => {
       readNow.disabled = true;
