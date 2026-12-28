@@ -1916,3 +1916,25 @@ dialog.sheet.top-sheet[open] { animation: pop-in .16s ease-out; }
 .dtab { border: 0; background: transparent; color: var(--muted); padding: 6px 14px; border-radius: 14px; font-size: 0.85rem; cursor: pointer; }
 .dtab.on { background: var(--card); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22); }
 .detail .desc-box[hidden], .detail .short-note[hidden] { display: none !important; }
+
+/* Lese-Tracker auf der Startseite */
+.tracker { background: var(--card); border-radius: 14px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1); padding: 10px 14px 12px; margin: 12px 0; }
+.tracker-head { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: baseline; gap: 10px; cursor: pointer; }
+.tracker-title { font-weight: 600; }
+.tracker-sub { flex: 1; font-size: 0.82rem; color: var(--muted); }
+.tracker-chev { font-size: 1.4rem; color: var(--muted); transition: transform 0.2s; }
+.tracker-chev.open { transform: rotate(90deg); }
+.tweek { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
+.ttile { border: 0; background: var(--surface2); color: var(--muted); border-radius: 10px; padding: 8px 0; display: flex; flex-direction: column; align-items: center; font: inherit; cursor: pointer; }
+.ttile.on { background: var(--mint); color: #1f3a36; }
+.ttile.today { box-shadow: inset 0 0 0 2px var(--gold-text); }
+.ttile.future { opacity: 0.5; cursor: default; }
+.tt-day { font-size: 0.7rem; } .tt-val { font-size: 1rem; font-weight: 600; line-height: 1.3; } .tt-unit { font-size: 0.62rem; }
+.tracker-meta { font-size: 0.78rem; color: var(--muted); margin-top: 8px; }
+.tracker-month-head { display: flex; justify-content: space-between; align-items: baseline; margin: 14px 0 6px; }
+.tmonth { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+.tm-head { text-align: center; font-size: 0.68rem; color: var(--muted); }
+.ttile.small { aspect-ratio: 1; padding: 0; border-radius: 7px; justify-content: center; font-size: 0.7rem; }
+.tt-md { font-size: 0.68rem; }
+.tracker-edit { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.tracker-edit input { width: 90px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 1rem; background: var(--card); color: var(--text); }

@@ -3979,6 +3979,11 @@ function buildProgressForm(book, opts = {}) {
     try {
       await saveEntry(book, { ...e, ...fields });
       try {
+        const before = Number(e.progress) || 0;
+        const after = fields.progress != null ? Number(fields.progress) : before;
+        logReadingPages(mode === "chapter" ? 0 : Math.max(0, after - before), mode === "chapter" || after > before);
+      } catch (err) {}
+      try {
         localStorage.setItem("coread-progress-mode", mode);
       } catch (err) {}
       await opts.onSaved();
@@ -5207,6 +5212,7 @@ function renderDeals() {
 // ---------- Startseite anordnen ----------
 const HOME_BLOCKS = [
   ["hero", "home-hero", "Ich lese gerade"],
+  ["tracker", "home-tracker", "Lese-Tracker"],
   ["tiles", "home-tiles", "Zahlen-Kacheln"],
   ["duo", "home-duo", "Statistik"],
   ["want", "home-genres", "Merkliste"],
@@ -5218,7 +5224,8 @@ function homeLayout() {
   let l = me && me.home_layout;
   if (!l) { try { l = JSON.parse(localStorage.getItem(HOME_LAYOUT_KEY)); } catch (e) {} }
   const ids = HOME_BLOCKS.map((b) => b[0]);
-  const order = [...new Set([...(l && Array.isArray(l.order) ? l.order : []).filter((k) => ids.includes(k)), ...ids])];
+  const order = (l && Array.isArray(l.order) ? l.order : []).filter((k) => ids.includes(k));
+  ids.forEach((k, i) => { if (!order.includes(k)) { const prev = ids.slice(0, i).reverse().find((p) => order.includes(p)); order.splice(prev ? order.indexOf(prev) + 1 : 0, 0, k); } });
   const hidden = (l && Array.isArray(l.hidden) ? l.hidden : []).filter((k) => ids.includes(k));
   return { order, hidden };
 }
@@ -5355,6 +5362,124 @@ function applyBuddyLayout() {
 }
 $("buddy-arrange").onclick = () => openArrangeDialog({ title: "Buddy-Seite anordnen", blocks: BUDDY_BLOCKS, layout: buddyLayout, save: saveBuddyLayout, apply: applyBuddyLayout });
 
+// ---- Lese-Tracker: kleine Kacheln pro Wochentag und Monatsraster (Tabelle reading_days, Migration 057) ----
+const TRACKER_OPEN_KEY = "coread-tracker-open";
+let readingDays = new Map(); // "2026-12-28" -> Seiten
+let readingDaysLoaded = false;
+let readingDaysTried = 0;
+let trackerEditDay = null;
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+async function loadReadingDays() {
+  if (!me) return;
+  const from = new Date(); from.setDate(from.getDate() - 70);
+  try {
+    const { data, error } = await sb.from("reading_days").select("day, pages").eq("user_id", me.id).gte("day", ymd(from));
+    if (error) throw error;
+    readingDays = new Map((data || []).map((r) => [r.day, r.pages]));
+    readingDaysLoaded = true;
+  } catch (err) { readingDaysLoaded = false; }
+}
+async function setReadingDay(day, pages, keep = true) {
+  if (keep) readingDays.set(day, pages); else readingDays.delete(day);
+  try {
+    if (keep) await sb.from("reading_days").upsert({ user_id: me.id, day, pages, updated_at: new Date().toISOString() }, { onConflict: "user_id,day" });
+    else await sb.from("reading_days").delete().eq("user_id", me.id).eq("day", day);
+  } catch (err) {}
+}
+// Beim Fortschritts-Update: heutigen Tag als gelesen markieren, Seiten dazuzählen
+function logReadingPages(pages, mark) {
+  if (!mark || !me) return;
+  const day = ymd(new Date());
+  setReadingDay(day, (readingDays.get(day) || 0) + pages, true).then(() => renderTracker());
+}
+function readingStreak() {
+  let n = 0;
+  const d = new Date();
+  if (!readingDays.has(ymd(d))) d.setDate(d.getDate() - 1); // heute noch offen zählt die Serie nicht ab
+  while (readingDays.has(ymd(d))) { n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+async function renderTracker() {
+  const box = $("home-tracker");
+  if (!box || !me) return;
+  const hasReading = myLibrary.some((b) => b.entry.status === "reading") || readingDays.size > 0;
+  box.hidden = !hasReading;
+  if (!hasReading) return;
+  if (!readingDaysLoaded) {
+    if (Date.now() - readingDaysTried < 60000) { box.hidden = true; return; }
+    readingDaysTried = Date.now();
+    await loadReadingDays();
+    if (!readingDaysLoaded) { box.hidden = true; return; }
+  }
+  let open = true;
+  try { open = localStorage.getItem(TRACKER_OPEN_KEY) !== "0"; } catch (e) {}
+  const now = new Date();
+  const todayKey = ymd(now);
+  const streak = readingStreak();
+  const head = el("button", { className: "tracker-head", type: "button", "aria-expanded": String(open) },
+    el("span", { className: "tracker-title" }, "Lese-Tracker"),
+    el("span", { className: "tracker-sub" }, streak ? `${streak} ${streak === 1 ? "Tag" : "Tage"} in Folge` : "Heute noch nichts gelesen"),
+    el("span", { className: "tracker-chev" + (open ? " open" : "") }, "›"));
+  head.onclick = () => {
+    try { localStorage.setItem(TRACKER_OPEN_KEY, open ? "0" : "1"); } catch (e) {}
+    renderTracker();
+  };
+  const parts = [head];
+  if (open) {
+    const names = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+    const monday = new Date(now);
+    monday.setDate(now.getDate() - ((now.getDay() + 6) % 7));
+    const tileFor = (d, small) => {
+      const key = ymd(d);
+      const has = readingDays.has(key);
+      const pages = readingDays.get(key) || 0;
+      const future = key > todayKey;
+      const t = el("button", { className: "ttile" + (has ? " on" : "") + (key === todayKey ? " today" : "") + (future ? " future" : "") + (small ? " small" : ""), type: "button", disabled: future,
+        "aria-label": `${d.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}: ${has ? (pages ? pages + " Seiten" : "gelesen") : "nicht gelesen"}` });
+      if (!small) t.append(el("span", { className: "tt-day" }, names[(d.getDay() + 6) % 7]), el("span", { className: "tt-val" }, has ? (pages ? String(pages) : "✓") : key === todayKey ? "+" : "–"), el("span", { className: "tt-unit" }, has && pages ? "Seiten" : key === todayKey ? "heute" : "\u00a0"));
+      else t.append(el("span", { className: "tt-md" }, String(d.getDate())));
+      t.onclick = () => { trackerEditDay = trackerEditDay === key ? null : key; renderTracker(); };
+      return t;
+    };
+    const week = el("div", { className: "tweek" });
+    let weekPages = 0, weekDays = 0;
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(monday); d.setDate(monday.getDate() + i);
+      const k = ymd(d);
+      if (readingDays.has(k)) { weekDays++; weekPages += readingDays.get(k) || 0; }
+      week.append(tileFor(d, false));
+    }
+    parts.push(week, el("div", { className: "tracker-meta" }, `${weekDays} ${weekDays === 1 ? "Tag" : "Tage"} gelesen${weekPages ? " · " + weekPages + " Seiten" : ""}`));
+    // Monatsraster
+    const first = new Date(now.getFullYear(), now.getMonth(), 1);
+    const daysIn = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    const grid = el("div", { className: "tmonth" }, ...names.map((n) => el("span", { className: "tm-head" }, n)));
+    for (let i = 0; i < (first.getDay() + 6) % 7; i++) grid.append(el("span"));
+    let monthRead = 0;
+    for (let day = 1; day <= daysIn; day++) {
+      const d = new Date(now.getFullYear(), now.getMonth(), day);
+      if (readingDays.has(ymd(d))) monthRead++;
+      grid.append(tileFor(d, true));
+    }
+    parts.push(el("div", { className: "tracker-month-head" }, el("strong", {}, now.toLocaleDateString("de-DE", { month: "long" })), el("span", { className: "meta" }, `${monthRead} von ${now.getDate()} Tagen gelesen`)), grid);
+    // Eintragen / ändern für den angetippten Tag
+    if (trackerEditDay) {
+      const k = trackerEditDay;
+      const input = el("input", { type: "number", inputMode: "numeric", min: "0", max: "5000", placeholder: "Seiten", value: readingDays.has(k) ? String(readingDays.get(k)) : "" });
+      const save = el("button", { className: "btn small", type: "button" }, "Speichern");
+      save.onclick = async () => { await setReadingDay(k, Math.max(0, Math.round(Number(input.value) || 0)), true); trackerEditDay = null; renderTracker(); };
+      const row = el("div", { className: "tracker-edit" }, el("span", { className: "meta" }, formatDate(k)), input, save);
+      if (readingDays.has(k)) {
+        const del = el("button", { className: "btn secondary small", type: "button" }, "Entfernen");
+        del.onclick = async () => { await setReadingDay(k, 0, false); trackerEditDay = null; renderTracker(); };
+        row.append(del);
+      }
+      parts.push(row);
+    }
+  }
+  box.replaceChildren(...parts);
+}
+
 function renderHome() {
   applyHomeLayout();
   if (dealsData) renderDeals();
@@ -5433,6 +5558,7 @@ function renderHome() {
 
   $("stack-count").textContent = stackBooks().length;
   renderHomeWant();
+  renderTracker();
   renderHomeSeries();
   renderGenreManage();
   renderSeriesManage();
