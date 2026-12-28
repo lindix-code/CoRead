@@ -2718,21 +2718,41 @@ function showDetail(book, readOnly = false, preset = null, edit = false, suggest
   } else if (readOnly) {
     if (book.entry && book.entry.status === "want" && !book.entry.owned) makeClamped();
     // Meinung der anderen: Spoiler erst nach Tipp
+    let opinionTabs = null;
     if (book.entry && book.entry.opinion) {
       const spoil = book.entry.opinionSpoiler === true;
       const txt = el("p", { hidden: spoil }, `„${book.entry.opinion}“`);
-      const box = el("div", { className: "short-note opinion-note" }, el("strong", {}, `Meinung von ${friend ? friend.display_name : ""}`));
+      const box = el("div", { className: "short-note opinion-note" });
       if (spoil) {
         const reveal = el("button", { className: "btn secondary small", type: "button" }, "⚠ Achtung Spoiler – Meinung anzeigen");
         reveal.onclick = () => { txt.hidden = !txt.hidden; reveal.textContent = txt.hidden ? "⚠ Achtung Spoiler – Meinung anzeigen" : "Meinung ausblenden"; };
         box.append(reveal);
       }
       box.append(txt);
+      // Umschalter: Handlung (Beschreibung und Satz) oder Meinung der anderen
+      const fname = friend ? friend.display_name : "";
+      const tabPlot = el("button", { className: "dtab on", type: "button" }, "Handlung");
+      const tabOpinion = el("button", { className: "dtab", type: "button" }, fname.endsWith("s") ? `${fname}’ Meinung` : `${fname}s Meinung`);
+      const tabs = el("div", { className: "detail-tabs", role: "tablist" }, tabPlot, tabOpinion);
+      const plotParts = [descBox];
+      const setTab = (opinion) => {
+        tabPlot.classList.toggle("on", !opinion);
+        tabOpinion.classList.toggle("on", opinion);
+        for (const p of plotParts) p.hidden = opinion;
+        box.hidden = !opinion;
+      };
+      tabPlot.onclick = () => setTab(false);
+      tabOpinion.onclick = () => setTab(true);
+      box.hidden = true;
+      descBox.before(tabs);
       descBox.after(box);
+      opinionTabs = { plotParts, setTab };
     }
     // Satz der anderen direkt unter der Beschreibung
     if (book.entry && book.entry.shortNote) {
-      descBox.after(el("div", { className: "short-note" }, el("strong", {}, "Die Geschichte in einem Satz:"), el("p", {}, book.entry.shortNote)));
+      const noteBox = el("div", { className: "short-note" }, el("strong", {}, "Die Geschichte in einem Satz:"), el("p", {}, book.entry.shortNote));
+      descBox.after(noteBox);
+      if (opinionTabs) opinionTabs.plotParts.push(noteBox);
     }
     const line = entryLine(book, undefined, true);
     const friendRated = book.entry && book.entry.rating ? starNode(Number(book.entry.rating), rateMark(book)) : null;
