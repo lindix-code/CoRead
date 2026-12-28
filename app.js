@@ -2794,7 +2794,7 @@ function showDetail(book, readOnly = false, preset = null, edit = false, suggest
       renderHome();
       if ($("view-want") && !$("view-want").hidden) renderWantPage();
     };
-    const shelfBtn = el("button", { className: "btn secondary shelf-add", type: "button" }, "Bücherregal hinzufügen");
+    const shelfBtn = el("button", { className: "btn secondary to-shelf-btn", type: "button" }, "Bücherregal hinzufügen");
     shelfBtn.onclick = async () => {
       if (!(await askConfirm("Dieses Buch ins Bücherregal legen? Es wandert in deine Bibliothek auf den Stapel „Ungelesen“ und verlässt die Merkliste."))) return;
       shelfBtn.disabled = true;
