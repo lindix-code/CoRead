@@ -2819,7 +2819,7 @@ function showDetail(book, readOnly = false, preset = null, edit = false, suggest
     // Stift klein neben den Angaben, Beschreibung auf wenige Zeilen gekürzt (mit „Mehr anzeigen“)
     top.lastElementChild.append(el("div", { className: "detail-edit-row" }, pen));
     makeClamped();
-    const dropBtn = el("button", { className: "btn secondary", type: "button" }, "Von der Merkliste entfernen");
+    const dropBtn = el("button", { className: "link-btn drop-link", type: "button" }, "Von der Merkliste entfernen");
     dropBtn.onclick = async () => {
       if (!(await askConfirm("Dieses Buch von der Merkliste entfernen?"))) return;
       dropBtn.disabled = true;
@@ -2832,7 +2832,7 @@ function showDetail(book, readOnly = false, preset = null, edit = false, suggest
         if ($("view-want") && !$("view-want").hidden) renderWantPage();
       } catch (err) { dropBtn.disabled = false; dropBtn.textContent = "Fehler, nochmal"; }
     };
-    content.append(info, el("div", { className: "actions" }, readNow, dropBtn));
+    content.append(info, el("div", { className: "actions" }, readNow), el("div", { className: "drop-row" }, dropBtn));
   } else {
     const statusField = selectField(
       "Status",

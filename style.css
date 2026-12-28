@@ -2012,3 +2012,8 @@ dialog button:focus, dialog button:focus-visible, dialog .btn:focus-visible { ou
 /* Buch-Suche: feste Fensterhöhe, oben verankert, damit nichts springt */
 #add-dialog { height: 88vh; height: 88dvh; max-height: 88dvh; margin-top: 4vh; margin-top: 4dvh; overflow-y: auto; overscroll-behavior: contain; }
 #add-status { min-height: 1.4em; }
+
+/* Merkliste-Steckbrief: Jetzt lesen auf voller Breite, Entfernen klein und unterstrichen darunter */
+.fixed-info + .actions .btn { flex: 1 1 100%; }
+.drop-row { text-align: center; margin-top: 10px; }
+.drop-link { font-size: 0.8rem; color: var(--muted); text-decoration: underline; background: none; border: 0; padding: 4px 8px; cursor: pointer; }
