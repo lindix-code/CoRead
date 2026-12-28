@@ -974,8 +974,6 @@ function coverElement(book) {
       upgraded = true;
       let best = { w: img.naturalWidth, url: null };
       const rest = list.slice(next);
-      const online = await findCoverOnline(book);
-      if (online && !rest.includes(online) && online !== src) rest.push(online);
       for (const u of rest.slice(0, 8)) {
         if (u === src) continue;
         const sz = await imgSize(u);
@@ -5644,8 +5642,19 @@ function formatDateTime(iso) {
 
 let feedFriendLib = new Map(); // Buch-ID -> Buch aus der Bibliothek der anderen (für Reihe und Detailfenster)
 let feedGift = {}; // Beitrags-ID -> Bücher eines Geschenk-Beitrags mit mehreren Büchern
+let feedFriendLibAt = 0;
+async function loadFriendLibForFeed() {
+  if (!friend || (feedFriendLib.size && Date.now() - feedFriendLibAt < 120000)) return;
+  try {
+    const m = new Map();
+    for (const b of await fetchLibrary(friend.id, "all")) m.set(b.id, b);
+    feedFriendLib = m;
+    feedFriendLibAt = Date.now();
+  } catch (err) {}
+}
 async function loadFeed() {
-  $("feed-status").textContent = "Lade …";
+  if (!$("feed").children.length) $("feed-status").textContent = "Lade …";
+  const friendLibPromise = loadFriendLibForFeed();
   const { data, error } = await sb
     .from("posts")
     .select("id, user_id, title, body, images, rating, auto, auto_kind, started_at, finished_at, created_at, books(id, title, authors, cover, isbn), profiles!user_id(display_name)")
@@ -5658,6 +5667,9 @@ async function loadFeed() {
   const hasMore = data.length > feedLimit;
   const posts = data.slice(0, feedLimit);
 
+  // Kommentare und Reaktionen gleichzeitig mit den Foto-Links anfragen (schneller, weniger Ruckeln)
+  const commentsPromise = posts.length ? sb.from("post_comments").select("id, post_id, user_id, body, created_at, profiles(display_name)").in("post_id", posts.map((p) => p.id)).order("created_at", { ascending: true }) : Promise.resolve({ data: [] });
+  const reactionsPromise = posts.length ? sb.from("post_reactions").select("post_id, user_id, emoji").in("post_id", posts.map((p) => p.id)) : Promise.resolve({ data: [] });
   // Fotos liegen in einem privaten Speicher: zeitlich begrenzte Links holen
   const urls = {};
   const paths = posts.flatMap((p) => p.images || []);
@@ -5669,14 +5681,14 @@ async function loadFeed() {
   // Kommentare zu allen angezeigten Beiträgen in einer Abfrage holen
   const commentsByPost = {};
   if (posts.length) {
-    const { data: cs } = await sb.from("post_comments").select("id, post_id, user_id, body, created_at, profiles(display_name)").in("post_id", posts.map((p) => p.id)).order("created_at", { ascending: true });
+    const { data: cs } = await commentsPromise;
     for (const c of cs || []) (commentsByPost[c.post_id] = commentsByPost[c.post_id] || []).push(c);
   }
 
   // Emoji-Reaktionen ebenfalls in einer Abfrage (falls Migration 024 noch fehlt: Feed läuft trotzdem)
   const reactionsByPost = {};
   if (posts.length) {
-    const { data: rs } = await sb.from("post_reactions").select("post_id, user_id, emoji").in("post_id", posts.map((p) => p.id));
+    const { data: rs } = await reactionsPromise;
     for (const r of rs || []) (reactionsByPost[r.post_id] = reactionsByPost[r.post_id] || []).push(r);
   }
 
@@ -5692,10 +5704,7 @@ async function loadFeed() {
       for (const p of multi) feedGift[p.id] = p.auto_books.map((id) => byId.get(id)).filter(Boolean);
     }
   }
-  feedFriendLib = new Map();
-  if (friend && posts.some((p) => p.user_id !== me.id && p.books)) {
-    try { for (const b of await fetchLibrary(friend.id, "all")) feedFriendLib.set(b.id, b); } catch (err) {}
-  }
+  await friendLibPromise;
   if (posts.length) markFeedSeen(posts[0].created_at);
   $("feed-status").textContent = posts.length ? "" : "Noch keine Einträge. Schreib den ersten!";
   $("feed").replaceChildren(...posts.map((p) => postCard(p, urls, commentsByPost[p.id] || [], reactionsByPost[p.id] || [])));
