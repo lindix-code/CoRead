@@ -1966,3 +1966,8 @@ dialog.sheet.top-sheet[open] { animation: pop-in .16s ease-out; }
 .ttile.on { background: var(--primary); color: #fff; }
 .description.clamped.clamp10 { -webkit-line-clamp: 10; }
 .gift-cover.tappable { cursor: pointer; }
+
+/* „Originaltext anzeigen“ erst nach „Mehr anzeigen“ (aufgeklappt), klein und grau */
+.desc-box.has-clamp .desc-orig { display: none; font-size: 0.8rem; color: var(--muted); }
+.desc-box.has-clamp.expanded .desc-orig, .desc-box.has-clamp.orig-free .desc-orig { display: block; }
+.desc-box.has-clamp .desc-orig[hidden] { display: none; }

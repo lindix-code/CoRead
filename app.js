@@ -2690,10 +2690,18 @@ function showDetail(book, readOnly = false, preset = null, edit = false, suggest
   const makeClamped = (lines) => {
     description.classList.add("clamped");
     if (lines === 10) description.classList.add("clamp10");
+    descBox.classList.add("has-clamp");
     const moreDesc = el("button", { className: "link-btn desc-more", type: "button", hidden: true }, "Mehr anzeigen");
-    moreDesc.onclick = () => { const open = description.classList.toggle("clamped") === false; moreDesc.textContent = open ? "Weniger anzeigen" : "Mehr anzeigen"; };
-    descBox.append(moreDesc);
-    const checkMore = () => { moreDesc.hidden = description.scrollHeight <= description.clientHeight + 2; };
+    moreDesc.onclick = () => {
+      const open = description.classList.toggle("clamped") === false;
+      moreDesc.textContent = open ? "Weniger anzeigen" : "Mehr anzeigen";
+      descBox.classList.toggle("expanded", open);
+    };
+    descBox.insertBefore(moreDesc, origToggle); // „Mehr anzeigen“ direkt unter dem Text
+    const checkMore = () => {
+      moreDesc.hidden = description.scrollHeight <= description.clientHeight + 2 && description.classList.contains("clamped");
+      descBox.classList.toggle("orig-free", moreDesc.hidden); // passt der Text komplett hin, ist „Originaltext“ gleich erreichbar
+    };
     setTimeout(checkMore, 80);
     description.addEventListener("descfilled", checkMore);
   };
