@@ -5381,7 +5381,7 @@ let trackerEditDay = null;
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 async function loadReadingDays() {
   if (!me) return;
-  const from = new Date(); from.setDate(from.getDate() - 70);
+  const from = new Date(new Date().getFullYear() - 1, 0, 1);
   try {
     const { data, error } = await sb.from("reading_days").select("day, pages").eq("user_id", me.id).gte("day", ymd(from));
     if (error) throw error;
@@ -5421,62 +5421,97 @@ async function renderTracker() {
     await loadReadingDays();
     if (!readingDaysLoaded) { box.hidden = true; return; }
   }
-  drawTracker(box, readingDays, TRACKER_OPEN_KEY, renderTracker);
+  drawTracker(box, readingDays);
 }
 
-function drawTracker(box, days, openKey, redraw) {
-  let open = true;
-  try { open = localStorage.getItem(openKey) !== "0"; } catch (e) {}
+function longestStreak(days, from, to) {
+  let best = 0, cur = 0;
+  for (const d = new Date(from); d <= to; d.setDate(d.getDate() + 1)) {
+    if (days.has(ymd(d))) { cur++; if (cur > best) best = cur; } else cur = 0;
+  }
+  return best;
+}
+const TR_NAMES = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+function trDayTile(days, d, todayKey, cls) {
+  const key = ymd(d);
+  const has = days.has(key);
+  const t = el("span", { className: "ttile " + cls + (has ? " on" : "") + (key === todayKey ? " today" : "") + (key > todayKey ? " future" : ""), role: "img",
+    "aria-label": `${d.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}: ${has ? "gelesen" : "nicht gelesen"}` }, String(d.getDate()));
+  return t;
+}
+function openTrackerSheet(days) {
+  const now = new Date();
+  const todayKey = ymd(now);
+  let mode = "month", year = now.getFullYear(), month = now.getMonth();
+  const dlg = el("dialog", { className: "sheet series-pick tracker-dlg" });
+  const body = el("div", { className: "tr-body" });
+  const close = () => { dlg.close(); dlg.remove(); };
+  const draw = () => {
+    const seg = el("div", { className: "detail-tabs tr-seg" },
+      el("button", { className: "dtab" + (mode === "month" ? " on" : ""), type: "button", onclick: () => { mode = "month"; draw(); } }, "Monat"),
+      el("button", { className: "dtab" + (mode === "year" ? " on" : ""), type: "button", onclick: () => { mode = "year"; draw(); } }, "Jahr"));
+    const x = el("button", { className: "tr-x", type: "button", "aria-label": "Schließen", onclick: close }, "✕");
+    const top = el("div", { className: "tr-top" }, el("span"), seg, x);
+    const nav = (label, prev, next) => el("div", { className: "tr-nav" },
+      el("button", { type: "button", "aria-label": "Zurück", onclick: prev }, "‹"), el("span", {}, label), el("button", { type: "button", "aria-label": "Weiter", onclick: next }, "›"));
+    const stat = (n, l) => el("div", {}, el("b", {}, String(n)), el("span", {}, l));
+    let head, stats, grid;
+    if (mode === "month") {
+      const first = new Date(year, month, 1);
+      const last = new Date(year, month + 1, 0);
+      let read = 0;
+      for (let d = 1; d <= last.getDate(); d++) if (days.has(ymd(new Date(year, month, d)))) read++;
+      head = nav(first.toLocaleDateString("de-DE", { month: "long", year: "numeric" }),
+        () => { month--; if (month < 0) { month = 11; year--; } draw(); },
+        () => { month++; if (month > 11) { month = 0; year++; } draw(); });
+      stats = el("div", { className: "tr-stats" }, stat(readingStreak(days), "Aktueller Streak"), stat(longestStreak(days, first, last), "Längster Streak"), stat(read, "Gelesene Tage"));
+      grid = el("div", { className: "tr-month" }, ...TR_NAMES.map((n) => el("span", { className: "tr-wd" }, n)));
+      for (let i = 0; i < (first.getDay() + 6) % 7; i++) grid.append(el("span"));
+      for (let d = 1; d <= last.getDate(); d++) grid.append(trDayTile(days, new Date(year, month, d), todayKey, "big"));
+    } else {
+      const from = new Date(year, 0, 1), to = new Date(year, 11, 31);
+      let read = 0, pages = 0;
+      for (const d = new Date(from); d <= to; d.setDate(d.getDate() + 1)) { const k = ymd(d); if (days.has(k)) { read++; pages += days.get(k) || 0; } }
+      head = nav(String(year), () => { year--; draw(); }, () => { year++; draw(); });
+      stats = el("div", { className: "tr-stats" }, stat(longestStreak(days, from, to), "Längster Streak"), stat(read, "Gelesene Tage"), stat(pages, "Seiten"));
+      grid = el("div", { className: "tr-year" });
+      for (let m = 0; m < 12; m++) {
+        const f = new Date(year, m, 1), n = new Date(year, m + 1, 0).getDate();
+        const g = el("div", { className: "tr-mini" });
+        for (let i = 0; i < (f.getDay() + 6) % 7; i++) g.append(el("b"));
+        for (let d = 1; d <= n; d++) { const dd = new Date(year, m, d); g.append(el("i", { className: (days.has(ymd(dd)) ? "on" : "") + (ymd(dd) === todayKey ? " today" : "") })); }
+        grid.append(el("div", {}, el("div", { className: "tr-mname" }, f.toLocaleDateString("de-DE", { month: "short" })), g));
+      }
+    }
+    body.replaceChildren(top, head, stats, grid);
+  };
+  dlg.append(body);
+  dlg.addEventListener("click", (e) => { if (e.target === dlg) close(); });
+  document.body.append(dlg);
+  draw();
+  dlg.showModal();
+}
+
+function drawTracker(box, days) {
   const now = new Date();
   const todayKey = ymd(now);
   const streak = readingStreak(days);
-  const sub = el("span", { className: "tracker-sub" }, streak ? `${streak} ${streak === 1 ? "Tag" : "Tage"} in Folge` : "Heute noch nichts gelesen");
-  const head = el("button", { className: "tracker-head", type: "button", "aria-expanded": String(open) },
-    el("span", { className: "tracker-title" }, "Lese-Tracker"),
-    sub,
-    el("span", { className: "tracker-chev" + (open ? " open" : "") }, "›"));
-  head.onclick = () => {
-    try { localStorage.setItem(openKey, open ? "0" : "1"); } catch (e) {}
-    redraw();
-  };
-  const parts = [head];
-  {
-    const names = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
-    const monday = new Date(now);
-    monday.setDate(now.getDate() - ((now.getDay() + 6) % 7));
-    const tileFor = (d, small) => {
-      const key = ymd(d);
-      const has = days.has(key);
-      const pages = days.get(key) || 0;
-      const future = key > todayKey;
-      const t = el("span", { className: "ttile" + (has ? " on" : "") + (key === todayKey ? " today" : "") + (future ? " future" : "") + (small ? " small" : ""), role: "img",
-        "aria-label": `${d.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}: ${has ? (pages ? pages + " Seiten" : "gelesen") : "nicht gelesen"}` });
-      if (!small) t.append(el("span", { className: "tt-day" }, names[(d.getDay() + 6) % 7]), el("span", { className: "tt-val" }, has ? (pages ? String(pages) : "✓") : key === todayKey ? "+" : "–"), el("span", { className: "tt-unit" }, has && pages ? "Seiten" : key === todayKey ? "heute" : "\u00a0"));
-      return t;
-    };
-    let monthRead = 0;
-    const grid = el("div", { className: "tmonth" }, ...names.map((n) => el("span", { className: "tm-head" }, n)));
-    if (open) {
-      // aufgeklappt: ganzer Monat
-      const first = new Date(now.getFullYear(), now.getMonth(), 1);
-      const daysIn = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-      for (let i = 0; i < (first.getDay() + 6) % 7; i++) grid.append(el("span"));
-      for (let day = 1; day <= daysIn; day++) {
-        const d = new Date(now.getFullYear(), now.getMonth(), day);
-        if (days.has(ymd(d))) monthRead++;
-        grid.append(tileFor(d, true));
-      }
-      sub.textContent = `${now.toLocaleDateString("de-DE", { month: "long" })}: ${monthRead} von ${now.getDate()} Tagen` + (streak > 1 ? ` · ${streak} in Folge` : "");
-    } else {
-      // zugeklappt: nur die Zeile der aktuellen Woche (Mo bis So)
-      for (let i = 0; i < 7; i++) {
-        const d = new Date(monday); d.setDate(monday.getDate() + i);
-        grid.append(tileFor(d, true));
-      }
-    }
-    parts.push(grid);
+  const monday = new Date(now);
+  monday.setDate(now.getDate() - ((now.getDay() + 6) % 7));
+  const row = el("div", { className: "tr-week" });
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(monday); d.setDate(monday.getDate() + i);
+    row.append(el("div", { className: "tr-col" }, el("span", { className: "tr-wd" }, TR_NAMES[i]), trDayTile(days, d, todayKey, "big")));
   }
-  box.replaceChildren(...parts);
+  const head = el("div", { className: "tracker-head" },
+    el("span", { className: "tracker-title" }, "Lese-Tracker"),
+    el("span", { className: "tracker-sub" }, streak ? `${streak} ${streak === 1 ? "Tag" : "Tage"} in Folge` : "Heute noch nichts gelesen"),
+    el("span", { className: "tracker-chev" }, "›"));
+  box.onclick = () => openTrackerSheet(days);
+  box.setAttribute("role", "button");
+  box.tabIndex = 0;
+  box.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openTrackerSheet(days); } };
+  box.replaceChildren(head, row);
 }
 
 
@@ -5485,15 +5520,14 @@ async function renderFriendTracker() {
   const box = $("friend-tracker");
   if (!box || !friend) return;
   try {
-    const from = new Date(); from.setDate(from.getDate() - 70);
+    const from = new Date(new Date().getFullYear() - 1, 0, 1);
     const { data, error } = await sb.from("reading_days").select("day, pages").eq("user_id", friend.id).gte("day", ymd(from));
     if (error) throw error;
     friendReadingDays = new Map((data || []).map((r) => [r.day, r.pages]));
   } catch (err) { box.hidden = true; return; }
   box.hidden = friendReadingDays.size === 0;
   if (box.hidden) return;
-  const redraw = () => drawTracker(box, friendReadingDays, TRACKER_OPEN_KEY + "-friend", redraw);
-  redraw();
+  drawTracker(box, friendReadingDays);
 }
 
 function renderHome() {
