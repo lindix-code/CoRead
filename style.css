@@ -1949,3 +1949,9 @@ dialog.sheet.top-sheet[open] { animation: pop-in .16s ease-out; }
 .ttile.small { aspect-ratio: auto; height: 18px; border-radius: 5px; }
 .tt-md { font-size: 0.6rem; }
 .tracker-edit { margin-top: 6px; }
+
+/* Lese-Tracker: kleine quadratische Felder ohne Datum */
+.tmonth { grid-template-columns: repeat(7, 24px); gap: 5px; justify-content: start; }
+.tm-head { width: 24px; }
+.ttile.small { width: 24px; height: 24px; aspect-ratio: 1; padding: 0; border-radius: 6px; }
+.tracker-head { margin-bottom: 0; }

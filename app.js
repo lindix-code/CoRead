@@ -5426,7 +5426,7 @@ async function renderTracker() {
     renderTracker();
   };
   const parts = [head];
-  if (open) {
+  {
     const names = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
     const monday = new Date(now);
     monday.setDate(now.getDate() - ((now.getDay() + 6) % 7));
@@ -5438,23 +5438,30 @@ async function renderTracker() {
       const t = el("button", { className: "ttile" + (has ? " on" : "") + (key === todayKey ? " today" : "") + (future ? " future" : "") + (small ? " small" : ""), type: "button", disabled: future,
         "aria-label": `${d.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}: ${has ? (pages ? pages + " Seiten" : "gelesen") : "nicht gelesen"}` });
       if (!small) t.append(el("span", { className: "tt-day" }, names[(d.getDay() + 6) % 7]), el("span", { className: "tt-val" }, has ? (pages ? String(pages) : "✓") : key === todayKey ? "+" : "–"), el("span", { className: "tt-unit" }, has && pages ? "Seiten" : key === todayKey ? "heute" : "\u00a0"));
-      else t.append(el("span", { className: "tt-md" }, String(d.getDate())));
       t.onclick = () => { trackerEditDay = trackerEditDay === key ? null : key; renderTracker(); };
       return t;
     };
-    // Monatsraster
-    const first = new Date(now.getFullYear(), now.getMonth(), 1);
-    const daysIn = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-    const grid = el("div", { className: "tmonth" }, ...names.map((n) => el("span", { className: "tm-head" }, n)));
-    for (let i = 0; i < (first.getDay() + 6) % 7; i++) grid.append(el("span"));
     let monthRead = 0;
-    for (let day = 1; day <= daysIn; day++) {
-      const d = new Date(now.getFullYear(), now.getMonth(), day);
-      if (readingDays.has(ymd(d))) monthRead++;
-      grid.append(tileFor(d, true));
+    const grid = el("div", { className: "tmonth" }, ...names.map((n) => el("span", { className: "tm-head" }, n)));
+    if (open) {
+      // aufgeklappt: ganzer Monat
+      const first = new Date(now.getFullYear(), now.getMonth(), 1);
+      const daysIn = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+      for (let i = 0; i < (first.getDay() + 6) % 7; i++) grid.append(el("span"));
+      for (let day = 1; day <= daysIn; day++) {
+        const d = new Date(now.getFullYear(), now.getMonth(), day);
+        if (readingDays.has(ymd(d))) monthRead++;
+        grid.append(tileFor(d, true));
+      }
+      sub.textContent = `${now.toLocaleDateString("de-DE", { month: "long" })}: ${monthRead} von ${now.getDate()} Tagen` + (streak > 1 ? ` · ${streak} in Folge` : "");
+    } else {
+      // zugeklappt: nur die Zeile der aktuellen Woche (Mo bis So)
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(monday); d.setDate(monday.getDate() + i);
+        grid.append(tileFor(d, true));
+      }
     }
     parts.push(grid);
-    sub.textContent = `${now.toLocaleDateString("de-DE", { month: "long" })}: ${monthRead} von ${now.getDate()} Tagen` + (streak > 1 ? ` · ${streak} in Folge` : "");
     // Eintragen / ändern für den angetippten Tag
     if (trackerEditDay) {
       const k = trackerEditDay;
