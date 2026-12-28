@@ -1964,3 +1964,4 @@ dialog.sheet.top-sheet[open] { animation: pop-in .16s ease-out; }
 /* Lese-Tracker: ohne Rahmen, gelesene Tage in der Hauptfarbe des Themes (dunkelgrün bzw. dunkellila) */
 .ttile.today { box-shadow: none; }
 .ttile.on { background: var(--primary); color: #fff; }
+.description.clamped.clamp10 { -webkit-line-clamp: 10; }

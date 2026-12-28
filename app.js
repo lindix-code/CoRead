@@ -2640,7 +2640,7 @@ function showDetail(book, readOnly = false, preset = null, edit = false, suggest
           fact("Seiten", book.pages),
           langFact,
           suggest && !entry ? null : fact("Genre", entry && entry.genres && entry.genres.length ? entry.genres.join(", ") : book.categories.join(", ")),
-          fact("ISBN", book.isbn),
+          readOnly && entry && entry.status === "read" ? null : fact("ISBN", book.isbn),
         ].filter(Boolean)
       )
     )
@@ -2687,8 +2687,9 @@ function showDetail(book, readOnly = false, preset = null, edit = false, suggest
   const content = el("div", { className: "detail" }, top, coverTools, descBox);
 
   // Beschreibung auf 6 Zeilen kürzen, „Mehr anzeigen“ klappt den Rest auf
-  const makeClamped = () => {
+  const makeClamped = (lines) => {
     description.classList.add("clamped");
+    if (lines === 10) description.classList.add("clamp10");
     const moreDesc = el("button", { className: "link-btn desc-more", type: "button", hidden: true }, "Mehr anzeigen");
     moreDesc.onclick = () => { const open = description.classList.toggle("clamped") === false; moreDesc.textContent = open ? "Weniger anzeigen" : "Mehr anzeigen"; };
     descBox.append(moreDesc);
@@ -2715,6 +2716,7 @@ function showDetail(book, readOnly = false, preset = null, edit = false, suggest
     content.append(el("div", { className: "actions" }, addBtn));
   } else if (readOnly) {
     if (book.entry && book.entry.status === "want" && !book.entry.owned) makeClamped();
+    else if (book.entry && book.entry.status === "read") makeClamped(10);
     // Meinung der anderen: Spoiler erst nach Tipp
     let opinionTabs = null;
     if (book.entry && book.entry.opinion) {
