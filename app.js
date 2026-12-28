@@ -2598,7 +2598,7 @@ async function findDescription(book) {
   return text;
 }
 
-function showDetail(book, readOnly = false, preset = null, edit = false, suggest = false) {
+function showDetail(book, readOnly = false, preset = null, edit = false, suggest = false, gift = false) {
   // Sprache im Steckbrief: zeigt die (ggf. korrigierte) Sprache, ändert sich live mit der Auswahl
   const bandFact = el("div", {});
   const showBandFact = (v) => {
@@ -2640,7 +2640,7 @@ function showDetail(book, readOnly = false, preset = null, edit = false, suggest
           fact("Seiten", book.pages),
           langFact,
           suggest && !entry ? null : fact("Genre", entry && entry.genres && entry.genres.length ? entry.genres.join(", ") : book.categories.join(", ")),
-          readOnly && entry && entry.status === "read" ? null : fact("ISBN", book.isbn),
+          readOnly && (gift || (entry && entry.status === "read")) ? null : fact("ISBN", book.isbn),
         ].filter(Boolean)
       )
     )
@@ -2715,11 +2715,11 @@ function showDetail(book, readOnly = false, preset = null, edit = false, suggest
     };
     content.append(el("div", { className: "actions" }, addBtn));
   } else if (readOnly) {
-    if (book.entry && book.entry.status === "want" && !book.entry.owned) makeClamped();
-    else if (book.entry && book.entry.status === "read") makeClamped(10);
+    if (gift || (book.entry && book.entry.status === "read")) makeClamped(10);
+    else if (book.entry && book.entry.status === "want" && !book.entry.owned) makeClamped();
     // Meinung der anderen: Spoiler erst nach Tipp
     let opinionTabs = null;
-    if (book.entry && book.entry.opinion) {
+    if (book.entry && book.entry.opinion && !gift) {
       const spoil = book.entry.opinionSpoiler === true;
       const txt = el("p", { hidden: spoil }, `„${book.entry.opinion}“`);
       const box = el("div", { className: "short-note opinion-note" });
@@ -5872,7 +5872,7 @@ function finishedBlock(post, stars, period, message) {
   const e = (libBook && libBook.entry) || {};
   const vol = libBook ? volumeOf(libBook) : null;
   const seriesLine = e.series ? e.series + (vol != null ? ` · ${volLabel(vol)}` : "") : "";
-  const opensDetail = !mineBook && !!libBook && !post.auto_kind;
+  const opensDetail = !mineBook && !!libBook && (!post.auto_kind || post.auto_kind === "gift");
   const coverBox = el("div", { className: "auto-cover" }, coverElement(cover));
   const infoBox = el(
     "div",
@@ -5890,7 +5890,7 @@ function finishedBlock(post, stars, period, message) {
     body.classList.add("tappable");
     body.setAttribute("role", "button");
     body.setAttribute("aria-label", `Details zu ${post.books.title}`);
-    body.onclick = () => showDetail(libBook, true);
+    body.onclick = () => showDetail(libBook, true, null, false, false, post.auto_kind === "gift");
   }
   return body;
 }
@@ -5900,7 +5900,15 @@ function giftBlock(post, books, mine) {
   const covers = el("div", { className: "gift-covers" }, ...books.map((b) => {
     const own = mine ? myLibrary.find((x) => x.id === b.id) : null;
     const c = own || { title: b.title, cover: b.cover, authors: b.authors || [], isbn: b.isbn || null, fallbackCover: b.isbn ? openLibraryCover(b.isbn) : null };
-    return el("div", { className: "gift-cover" }, coverElement(c));
+    const node = el("div", { className: "gift-cover" }, coverElement(c));
+    const fb = !mine ? feedFriendLib.get(b.id) : null;
+    if (fb) {
+      node.classList.add("tappable");
+      node.setAttribute("role", "button");
+      node.setAttribute("aria-label", `Details zu ${b.title}`);
+      node.onclick = () => showDetail(fb, true, null, false, false, true);
+    }
+    return node;
   }));
   const list = el("ul", { className: "gift-list" }, ...books.map((b) => el("li", {}, [b.title, (b.authors || []).join(", ")].filter(Boolean).join(", "))));
   return el("div", { className: "gift-body" }, el("span", { className: "auto-chip chip-gift" }, "Geschenk"), covers, el("p", { className: "auto-text" }, post.body), list);

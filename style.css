@@ -1965,3 +1965,4 @@ dialog.sheet.top-sheet[open] { animation: pop-in .16s ease-out; }
 .ttile.today { box-shadow: none; }
 .ttile.on { background: var(--primary); color: #fff; }
 .description.clamped.clamp10 { -webkit-line-clamp: 10; }
+.gift-cover.tappable { cursor: pointer; }
