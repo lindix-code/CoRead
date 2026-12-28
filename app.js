@@ -5622,6 +5622,7 @@ function formatDateTime(iso) {
   });
 }
 
+let feedFriendLib = new Map(); // Buch-ID -> Buch aus der Bibliothek der anderen (für Reihe und Detailfenster)
 let feedGift = {}; // Beitrags-ID -> Bücher eines Geschenk-Beitrags mit mehreren Büchern
 async function loadFeed() {
   $("feed-status").textContent = "Lade …";
@@ -5671,6 +5672,10 @@ async function loadFeed() {
       for (const p of multi) feedGift[p.id] = p.auto_books.map((id) => byId.get(id)).filter(Boolean);
     }
   }
+  feedFriendLib = new Map();
+  if (friend && posts.some((p) => p.user_id !== me.id && p.books)) {
+    try { for (const b of await fetchLibrary(friend.id, "all")) feedFriendLib.set(b.id, b); } catch (err) {}
+  }
   if (posts.length) markFeedSeen(posts[0].created_at);
   $("feed-status").textContent = posts.length ? "" : "Noch keine Einträge. Schreib den ersten!";
   $("feed").replaceChildren(...posts.map((p) => postCard(p, urls, commentsByPost[p.id] || [], reactionsByPost[p.id] || [])));
@@ -5697,23 +5702,34 @@ function postPeriod(post, mine) {
 
 // Großes Cover links, Angaben rechts: Titel, Autor:in, Sterne, Zeitraum, Nachricht
 function finishedBlock(post, stars, period, message) {
-  const own = post.user_id === me.id ? myLibrary.find((b) => b.id === post.books.id) : null;
+  const mineBook = post.user_id === me.id;
+  const own = mineBook ? myLibrary.find((b) => b.id === post.books.id) : null;
+  const libBook = own || (!mineBook ? feedFriendLib.get(post.books.id) : null) || null;
   const cover = own || { title: post.books.title, cover: post.books.cover, authors: post.books.authors || [], isbn: post.books.isbn || null, fallbackCover: post.books.isbn ? openLibraryCover(post.books.isbn) : null };
-  return el(
+  const e = (libBook && libBook.entry) || {};
+  const vol = libBook ? volumeOf(libBook) : null;
+  const seriesLine = e.series ? e.series + (vol != null ? ` · ${volLabel(vol)}` : "") : "";
+  const opensDetail = !mineBook && !!libBook && !post.auto_kind;
+  const coverBox = el("div", { className: "auto-cover" }, coverElement(cover));
+  const infoBox = el(
     "div",
-    { className: "auto-body" },
-    el("div", { className: "auto-cover" }, coverElement(cover)),
-    el(
-      "div",
-      { className: "auto-info" },
-      post.auto ? el("span", { className: "auto-chip" }, post.auto_kind === "gift" ? "Geschenk" : "Abgeschlossen") : "",
-      el("h3", {}, post.books.title),
-      el("div", { className: "author" }, (post.books.authors || []).join(", ")),
-      stars || "",
-      period ? el("div", { className: "meta" }, period) : "",
-      el("p", { className: "auto-text" }, message)
-    )
+    { className: "auto-info" },
+    post.auto ? el("span", { className: "auto-chip" }, post.auto_kind === "gift" ? "Geschenk" : "Abgeschlossen") : "",
+    el("h3", {}, post.books.title),
+    seriesLine ? el("div", { className: "meta series-line" }, seriesLine) : "",
+    el("div", { className: "author" }, (post.books.authors || []).join(", ")),
+    stars || "",
+    period ? el("div", { className: "meta" }, period) : "",
+    el("p", { className: "auto-text" }, message)
   );
+  const body = el("div", { className: "auto-body" }, coverBox, infoBox);
+  if (opensDetail) {
+    body.classList.add("tappable");
+    body.setAttribute("role", "button");
+    body.setAttribute("aria-label", `Details zu ${post.books.title}`);
+    body.onclick = () => showDetail(libBook, true);
+  }
+  return body;
 }
 
 // Geschenk-Beitrag mit mehreren Büchern: Etikett, Cover in einer Reihe, Satz, Aufzählung "Titel, Autor:in"

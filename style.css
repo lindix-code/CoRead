@@ -1879,3 +1879,7 @@ dialog.sheet.top-sheet[open] { animation: pop-in .16s ease-out; }
 .settings-body .sub-h:first-child { margin-top: 0; }
 .settings-body > .sub-h ~ .sub-h { padding-top: 14px; border-top: 1px solid var(--line); align-self: stretch; }
 .settings-body .app-version-box { margin: 6px 0 0; align-self: stretch; }
+
+/* Pinnwand: Kachel antippbar, Reihe unter dem Titel */
+.auto-body.tappable { cursor: pointer; }
+.auto-info .series-line { font-weight: 600; color: var(--gold-text); margin-top: 2px; }
