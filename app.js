@@ -3981,7 +3981,7 @@ function buildProgressForm(book, opts = {}) {
       try {
         const before = Number(e.progress) || 0;
         const after = fields.progress != null ? Number(fields.progress) : before;
-        logReadingPages(mode === "chapter" ? 0 : Math.max(0, after - before), mode === "chapter" || after > before);
+        logReadingPages(mode === "chapter" ? 0 : Math.max(0, after - before), true); // jedes Update markiert den Tag
       } catch (err) {}
       try {
         localStorage.setItem("coread-progress-mode", mode);
