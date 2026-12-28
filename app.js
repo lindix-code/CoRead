@@ -2794,16 +2794,13 @@ function showDetail(book, readOnly = false, preset = null, edit = false, suggest
       renderHome();
       if ($("view-want") && !$("view-want").hidden) renderWantPage();
     };
-    const toggle = (label, value, key, leaves) => {
-      const box = el("input", { type: "checkbox", checked: !!value });
-      box.onchange = async () => {
-        box.disabled = true;
-        try { await persist({ [key]: box.checked }); if (leaves) $("detail").close(); } catch (err) { box.checked = !box.checked; }
-        box.disabled = false;
-      };
-      return el("label", { className: "check" }, box, " " + label);
+    const shelfBtn = el("button", { className: "btn secondary shelf-add", type: "button" }, "Bücherregal hinzufügen");
+    shelfBtn.onclick = async () => {
+      if (!(await askConfirm("Dieses Buch ins Bücherregal legen? Es wandert in deine Bibliothek auf den Stapel „Ungelesen“ und verlässt die Merkliste."))) return;
+      shelfBtn.disabled = true;
+      try { await persist({ owned: true }); $("detail").close(); } catch (err) { shelfBtn.disabled = false; shelfBtn.textContent = "Fehler, nochmal"; }
     };
-    info.append(el("div", { className: "fixed-toggles" }, toggle("Bücherregal", entry.owned, "owned", true), toggle("Hörbuch", entry.audiobook, "audiobook"), toggle("E-Book", entry.ebook, "ebook")));
+    info.append(shelfBtn);
     const readNow = el("button", { className: "btn", type: "button" }, "Jetzt lesen");
     readNow.onclick = async () => {
       readNow.disabled = true;
