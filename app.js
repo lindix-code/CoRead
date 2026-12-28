@@ -5435,10 +5435,9 @@ async function renderTracker() {
       const has = readingDays.has(key);
       const pages = readingDays.get(key) || 0;
       const future = key > todayKey;
-      const t = el("button", { className: "ttile" + (has ? " on" : "") + (key === todayKey ? " today" : "") + (future ? " future" : "") + (small ? " small" : ""), type: "button", disabled: future,
+      const t = el("span", { className: "ttile" + (has ? " on" : "") + (key === todayKey ? " today" : "") + (future ? " future" : "") + (small ? " small" : ""), role: "img",
         "aria-label": `${d.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}: ${has ? (pages ? pages + " Seiten" : "gelesen") : "nicht gelesen"}` });
       if (!small) t.append(el("span", { className: "tt-day" }, names[(d.getDay() + 6) % 7]), el("span", { className: "tt-val" }, has ? (pages ? String(pages) : "✓") : key === todayKey ? "+" : "–"), el("span", { className: "tt-unit" }, has && pages ? "Seiten" : key === todayKey ? "heute" : "\u00a0"));
-      t.onclick = () => { trackerEditDay = trackerEditDay === key ? null : key; renderTracker(); };
       return t;
     };
     let monthRead = 0;
@@ -5462,20 +5461,6 @@ async function renderTracker() {
       }
     }
     parts.push(grid);
-    // Eintragen / ändern für den angetippten Tag
-    if (trackerEditDay) {
-      const k = trackerEditDay;
-      const input = el("input", { type: "number", inputMode: "numeric", min: "0", max: "5000", placeholder: "Seiten", value: readingDays.has(k) ? String(readingDays.get(k)) : "" });
-      const save = el("button", { className: "btn small", type: "button" }, "Speichern");
-      save.onclick = async () => { await setReadingDay(k, Math.max(0, Math.round(Number(input.value) || 0)), true); trackerEditDay = null; renderTracker(); };
-      const row = el("div", { className: "tracker-edit" }, el("span", { className: "meta" }, formatDate(k)), input, save);
-      if (readingDays.has(k)) {
-        const del = el("button", { className: "btn secondary small", type: "button" }, "Entfernen");
-        del.onclick = async () => { await setReadingDay(k, 0, false); trackerEditDay = null; renderTracker(); };
-        row.append(del);
-      }
-      parts.push(row);
-    }
   }
   box.replaceChildren(...parts);
 }

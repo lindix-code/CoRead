@@ -1959,3 +1959,4 @@ dialog.sheet.top-sheet[open] { animation: pop-in .16s ease-out; }
 /* Lese-Tracker: über die ganze Breite verteilt, Quadrate bleiben gleich groß */
 .tmonth { grid-template-columns: repeat(7, 24px); justify-content: space-between; column-gap: 0; row-gap: 5px; }
 .tm-head { width: 24px; text-align: center; }
+.ttile { cursor: default; }
