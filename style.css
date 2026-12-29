@@ -2029,3 +2029,7 @@ dialog button:focus, dialog button:focus-visible, dialog .btn:focus-visible { ou
 .drop-row { margin-top: 6px; }
 .fixed-actions { flex-direction: column; gap: 8px; }
 .fixed-actions .btn { flex: none; width: 100%; }
+
+/* "Ich lese gerade": Cover immer im Buchformat 2:3, nicht mehr auf die Höhe des Textblocks gezogen und beschnitten */
+.hero.compact .hero-cover { align-items: flex-start; }
+.hero.compact .hero-cover img, .hero.compact .hero-cover .cover-placeholder { height: auto; aspect-ratio: 2 / 3; align-self: flex-start; object-fit: cover; }
