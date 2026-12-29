@@ -4198,7 +4198,7 @@ function heroCard(book) {
   const showFinish = info.pct >= 90;
   const authors = el("div", { className: "author" }, book.authors.join(", "));
   const body = compact
-    ? el("div", { className: "hero-info" }, labelRow, el("div", { className: "hero-title-btn" }, book.title), authors, bar, progressText, form, msg, ...(showFinish ? [finishBtn] : []))
+    ? el("div", { className: "hero-info" }, labelRow, el("div", { className: "hero-title-btn" }, book.title), authors, bar, progressText, ...(info.pct >= 100 ? [] : [form]), msg, ...(showFinish ? [finishBtn] : []))
     : el("div", { className: "hero-info" }, labelRow, el("h2", {}, book.title), authors, bar, progressText, form, msg, ...(showFinish ? [finishBtn] : []));
   return el("div", { className: compact ? "hero compact" : "hero" }, cover, body);
 }

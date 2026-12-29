@@ -2033,3 +2033,8 @@ dialog button:focus, dialog button:focus-visible, dialog .btn:focus-visible { ou
 /* "Ich lese gerade": Cover immer im Buchformat 2:3, nicht mehr auf die Höhe des Textblocks gezogen und beschnitten */
 .hero.compact .hero-cover { align-items: flex-start; }
 .hero.compact .hero-cover img, .hero.compact .hero-cover .cover-placeholder { height: auto; aspect-ratio: 2 / 3; align-self: flex-start; object-fit: cover; }
+
+/* Startseite-Slides: alle Karten gleich hoch; bei 100 % ersetzt der Abschließen-Knopf das Eingabefeld */
+.carousel .slide { display: flex; }
+.carousel .slide > .hero { flex: 1 1 auto; min-width: 0; }
+.hero.compact .finish-btn { margin-top: 12px; }
