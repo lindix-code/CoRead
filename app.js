@@ -5339,6 +5339,7 @@ function renderDeals() {
 const HOME_BLOCKS = [
   ["hero", "home-hero", "Ich lese gerade"],
   ["tracker", "home-tracker", "Lese-Tracker"],
+  ["countdown", "home-countdown", "Countdown"],
   ["tiles", "home-tiles", "Zahlen-Kacheln"],
   ["duo", "home-duo", "Statistik"],
   ["want", "home-genres", "Merkliste"],
@@ -5525,6 +5526,109 @@ function readingStreak(days = readingDays) {
   while (days.has(ymd(d))) { n++; d.setDate(d.getDate() - 1); }
   return n;
 }
+// Countdown bis zum Erscheinen eines Buchs: ein Countdown pro Konto, die Freundin sieht ihn mit
+let countdownRows = [];
+let countdownFetched = 0;
+const daysUntil = (dateStr) => Math.round((Date.parse(dateStr + "T00:00:00") - Date.parse(ymd(new Date()) + "T00:00:00")) / 86400000);
+async function renderCountdown(force) {
+  const box = $("home-countdown");
+  if (!box || !me) return;
+  if (force || Date.now() - countdownFetched > 60000) {
+    try {
+      const ids = [me.id].concat(friend ? [friend.id] : []);
+      const { data, error } = await sb.from("release_countdown").select("user_id, title, author, release_date, cover").in("user_id", ids);
+      if (error) throw error;
+      countdownRows = data || [];
+      countdownFetched = Date.now();
+    } catch (err) { countdownFetched = Date.now(); box.hidden = true; return; }
+  }
+  box.hidden = false;
+  const mine = countdownRows.find((r) => r.user_id === me.id);
+  const theirs = countdownRows.find((r) => friend && r.user_id === friend.id);
+  const head = el("div", { className: "cd-head" }, el("span", { className: "cd-title" }, "Countdown"));
+  if (!mine) {
+    const add = el("button", { className: "cd-plus", type: "button", "aria-label": "Countdown anlegen" }, "+");
+    add.onclick = () => openCountdownDialog(null);
+    head.append(add);
+  }
+  const rows = [mine, theirs].filter(Boolean).map((r) => {
+    const own = r.user_id === me.id;
+    const n = daysUntil(r.release_date);
+    const cover = r.cover ? el("img", { className: "cd-cover", src: r.cover, alt: "" }) : el("div", { className: "cd-cover cd-nocover" });
+    const right = el("div", { className: "cd-right" });
+    if (n > 0) right.append(el("b", {}, String(n)), el("span", {}, n === 1 ? "Tag" : "Tage"));
+    else right.append(el("span", { className: "cd-today" }, n === 0 ? "Erscheint heute" : "Erschienen"));
+    right.append(el("em", {}, new Date(r.release_date + "T00:00:00").toLocaleDateString("de-DE")));
+    const info = el("div", { className: "cd-info" }, el("p", { className: "cd-book" }, r.title), el("p", { className: "cd-author" }, [r.author, own ? "" : (friendNick || friend.display_name) ].filter(Boolean).join(" · ")));
+    const row = el("div", { className: "cd-row" + (own ? " own" : "") }, cover, info, right);
+    if (own) {
+      row.onclick = () => openCountdownDialog(r);
+      if (n <= 0) {
+        const toWant = el("button", { className: "btn small cd-want", type: "button" }, "Auf die Merkliste");
+        toWant.onclick = async (ev) => {
+          ev.stopPropagation();
+          toWant.disabled = true;
+          try {
+            const found = (await searchBooks(`${r.title} ${r.author || ""}`.trim(), "de"))[0];
+            if (!found) throw new Error("nicht gefunden");
+            await saveEntry(found, { status: "want", owned: false, audiobook: false, startedAt: null, finishedAt: null, progress: null, rating: null, customCover: null });
+            await sb.from("release_countdown").delete().eq("user_id", me.id);
+            await reloadMyLibrary();
+            renderHome();
+            renderCountdown(true);
+          } catch (err) { toWant.disabled = false; toWant.textContent = "Nicht gefunden, nochmal"; }
+        };
+        info.append(toWant);
+      }
+    }
+    return row;
+  });
+  if (!rows.length) rows.push(el("p", { className: "cd-empty" }, "Noch kein Countdown. Tippe auf das Plus."));
+  box.replaceChildren(head, ...rows);
+}
+function openCountdownDialog(existing) {
+  const dlg = el("dialog", { className: "sheet series-pick top-sheet" });
+  const close = () => { dlg.close(); dlg.remove(); };
+  const title = el("input", { type: "text", placeholder: "Titel", value: existing ? existing.title : "", autocomplete: "off" });
+  const author = el("input", { type: "text", placeholder: "Autor:in", value: existing ? existing.author || "" : "", autocomplete: "off" });
+  const date = el("input", { type: "date", value: existing ? existing.release_date : "" });
+  const msg = el("p", { className: "meta", role: "status" }, "Das Cover wird über Titel und Autor:in automatisch gesucht.");
+  const save = el("button", { className: "btn", type: "button" }, "Speichern");
+  save.onclick = async () => {
+    if (!title.value.trim() || !date.value) { msg.textContent = "Bitte Titel und Erscheinungsdatum eintragen."; return; }
+    save.disabled = true;
+    msg.textContent = "Suche Cover …";
+    try {
+      let cover = existing && existing.title === title.value.trim() && (existing.author || "") === author.value.trim() ? existing.cover : null;
+      if (!cover) {
+        try { const hit = (await searchBooks(`${title.value.trim()} ${author.value.trim()}`, "de")).find((b) => b.cover); cover = hit ? hit.cover : null; } catch (err) {}
+      }
+      const { error } = await sb.from("release_countdown").upsert({ user_id: me.id, title: title.value.trim(), author: author.value.trim() || null, release_date: date.value, cover, updated_at: new Date().toISOString() });
+      if (error) throw error;
+      close();
+      renderCountdown(true);
+    } catch (err) { save.disabled = false; msg.textContent = "Konnte nicht gespeichert werden."; }
+  };
+  const nodes = [el("h3", {}, existing ? "Countdown bearbeiten" : "Neuer Countdown"), title, author, date, msg, save];
+  if (existing) {
+    const del = el("button", { className: "link-btn drop-link", type: "button" }, "Countdown löschen");
+    del.onclick = async () => {
+      if (!(await askConfirm("Diesen Countdown löschen?"))) return;
+      await sb.from("release_countdown").delete().eq("user_id", me.id);
+      close();
+      renderCountdown(true);
+    };
+    nodes.push(el("div", { className: "drop-row" }, del));
+  }
+  const cancel = el("button", { className: "btn secondary", type: "button" }, "Schließen");
+  cancel.onclick = close;
+  nodes.push(cancel);
+  dlg.addEventListener("cancel", () => dlg.remove());
+  dlg.append(...nodes);
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
 async function renderTracker() {
   const box = $("home-tracker");
   if (!box || !me) return;
@@ -5727,6 +5831,7 @@ function renderHome() {
   $("stack-count").textContent = stackBooks().length;
   renderHomeWant();
   renderTracker();
+  renderCountdown();
   renderHomeSeries();
   renderGenreManage();
   renderSeriesManage();
