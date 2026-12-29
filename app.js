@@ -2692,7 +2692,7 @@ function showDetail(book, readOnly = false, preset = null, edit = false, suggest
           fact("Seiten", book.pages),
           langFact,
           suggest && !entry ? null : fact("Genre", entry && entry.genres && entry.genres.length ? entry.genres.join(", ") : book.categories.join(", ")),
-          readOnly && (gift || (entry && entry.status === "read")) ? null : fact("ISBN", book.isbn),
+          readOnly && (gift || (entry && entry.status === "read")) ? null : !readOnly && !edit && entry && entry.status === "want" && !entry.owned && !entry.thea ? null : fact("ISBN", book.isbn),
         ].filter(Boolean)
       )
     )
@@ -2846,7 +2846,7 @@ function showDetail(book, readOnly = false, preset = null, edit = false, suggest
       renderHome();
       if ($("view-want") && !$("view-want").hidden) renderWantPage();
     };
-    const shelfBtn = el("button", { className: "btn secondary to-shelf-btn", type: "button" }, "Bücherregal hinzufügen");
+    const shelfBtn = el("button", { className: "btn secondary small to-shelf-btn", type: "button" }, "Bücherregal hinzufügen");
     shelfBtn.onclick = async () => {
       if (!(await askConfirm("Dieses Buch ins Bücherregal legen? Es wandert in deine Bibliothek auf den Stapel „Ungelesen“ und verlässt die Merkliste."))) return;
       shelfBtn.disabled = true;
@@ -2870,9 +2870,8 @@ function showDetail(book, readOnly = false, preset = null, edit = false, suggest
     const swapBtn = el("button", { className: "facts-swap", type: "button", "aria-label": "Ausgabe wechseln", title: "Ausgabe wechseln" });
     swapBtn.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h14M14 4l4 4-4 4"/><path d="M20 16H6M10 12l-4 4 4 4"/></svg>';
     swapBtn.onclick = (ev) => { ev.stopPropagation(); switchEditionDialog(book, afterChange); };
-    info.prepend(el("div", { className: "fixed-swap-row" }, swapBtn));
-    info.append(shelfBtn);
-    const readNow = el("button", { className: "btn", type: "button" }, "Jetzt lesen");
+    top.querySelector(".facts").append(swapBtn);
+    const readNow = el("button", { className: "btn small", type: "button" }, "Jetzt lesen");
     readNow.onclick = async () => {
       readNow.disabled = true;
       try {
@@ -2900,7 +2899,7 @@ function showDetail(book, readOnly = false, preset = null, edit = false, suggest
         if ($("view-want") && !$("view-want").hidden) renderWantPage();
       } catch (err) { dropBtn.disabled = false; dropBtn.textContent = "Fehler, nochmal"; }
     };
-    content.append(info, el("div", { className: "actions" }, readNow), el("div", { className: "drop-row" }, dropBtn));
+    content.append(info, el("div", { className: "actions fixed-actions" }, shelfBtn, readNow), el("div", { className: "drop-row" }, dropBtn));
   } else {
     const statusField = selectField(
       "Status",

@@ -2022,3 +2022,8 @@ dialog button:focus, dialog button:focus-visible, dialog .btn:focus-visible { ou
 .fixed-cover-row .btn { flex: 1 1 0; }
 .fixed-swap-row { display: flex; justify-content: flex-end; }
 .fixed-swap-row .facts-swap { margin: 0; }
+.facts .facts-swap { margin: 6px 0 0 auto; width: 34px; height: 30px; }
+.fixed-actions { display: flex; gap: 8px; margin-top: 10px; }
+.fixed-actions .btn { flex: 1 1 0; width: auto; margin: 0; padding: 9px 8px; font-size: 0.9rem; }
+.fixed-actions .btn.small { padding: 9px 8px; }
+.drop-row { margin-top: 6px; }
