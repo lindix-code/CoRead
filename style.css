@@ -2044,3 +2044,6 @@ dialog button:focus, dialog button:focus-visible, dialog .btn:focus-visible { ou
 .hero.compact .hero-info.has-finish .finish-btn { margin-top: auto; padding: 6px 12px; font-size: 0.85rem; border-radius: 10px; }
 
 .picker-btn { width: 100%; text-align: left; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); font: inherit; }
+.tr-mini i.fin { position: relative; }
+.tr-mini i.fin::after { content: "✓"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 8px; font-weight: 700; line-height: 1; font-style: normal; color: var(--text); }
+.tr-mini i.fin.on::after { color: #fff; }

@@ -5537,7 +5537,7 @@ async function renderTracker() {
     await loadReadingDays();
     if (!readingDaysLoaded) { box.hidden = true; return; }
   }
-  drawTracker(box, readingDays);
+  drawTracker(box, readingDays, finishedDaysOf(myLibrary));
 }
 
 function longestStreak(days, from, to) {
@@ -5555,7 +5555,7 @@ function trDayTile(days, d, todayKey, cls) {
     "aria-label": `${d.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}: ${has ? "gelesen" : "nicht gelesen"}` }, String(d.getDate()));
   return t;
 }
-function openTrackerSheet(days) {
+function openTrackerSheet(days, finished = new Set()) {
   const now = new Date();
   const todayKey = ymd(now);
   let mode = "month", year = now.getFullYear(), month = now.getMonth();
@@ -5595,7 +5595,7 @@ function openTrackerSheet(days) {
         const f = new Date(year, m, 1), n = new Date(year, m + 1, 0).getDate();
         const g = el("div", { className: "tr-mini" });
         for (let i = 0; i < (f.getDay() + 6) % 7; i++) g.append(el("b"));
-        for (let d = 1; d <= n; d++) { const dd = new Date(year, m, d); g.append(el("i", { className: (days.has(ymd(dd)) ? "on" : "") + (ymd(dd) === todayKey ? " today" : "") })); }
+        for (let d = 1; d <= n; d++) { const dd = new Date(year, m, d); g.append(el("i", { className: (days.has(ymd(dd)) ? "on" : "") + (ymd(dd) === todayKey ? " today" : "") + (finished.has(ymd(dd)) ? " fin" : "") })); }
         grid.append(el("div", {}, el("div", { className: "tr-mname" }, f.toLocaleDateString("de-DE", { month: "short" })), g));
       }
     }
@@ -5608,7 +5608,7 @@ function openTrackerSheet(days) {
   dlg.showModal();
 }
 
-function drawTracker(box, days) {
+function drawTracker(box, days, finished) {
   const now = new Date();
   const todayKey = ymd(now);
   const streak = readingStreak(days);
@@ -5623,16 +5623,18 @@ function drawTracker(box, days) {
     el("span", { className: "tracker-title" }, "Lese-Tracker"),
     el("span", { className: "tracker-sub" }, streak ? `${streak} ${streak === 1 ? "Tag" : "Tage"} in Folge` : "Heute noch nichts gelesen"),
     el("span", { className: "tracker-chev" }, "›"));
-  box.onclick = () => openTrackerSheet(days);
+  box.onclick = () => openTrackerSheet(days, finished);
   box.setAttribute("role", "button");
   box.tabIndex = 0;
-  box.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openTrackerSheet(days); } };
+  box.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openTrackerSheet(days, finished); } };
   box.replaceChildren(head, row);
 }
 
 
 let friendReadingDays = new Map();
-async function renderFriendTracker() {
+// Tage, an denen ein Buch abgeschlossen wurde (für das Häkchen in der Jahresübersicht)
+const finishedDaysOf = (lib) => new Set((lib || []).filter((b) => b.entry.status === "read" && b.entry.finishedAt).map((b) => String(b.entry.finishedAt).slice(0, 10)));
+async function renderFriendTracker(lib) {
   const box = $("friend-tracker");
   if (!box || !friend) return;
   try {
@@ -5643,7 +5645,7 @@ async function renderFriendTracker() {
   } catch (err) { box.hidden = true; return; }
   box.hidden = friendReadingDays.size === 0;
   if (box.hidden) return;
-  drawTracker(box, friendReadingDays);
+  drawTracker(box, friendReadingDays, finishedDaysOf(lib));
 }
 
 function renderHome() {
@@ -9345,7 +9347,7 @@ async function renderFriendShelves() {
     .map((b, i) => ({ b, i, k: b.entry.startedAt || "9999-12-31" }))
     .sort((x, y) => (x.k < y.k ? 1 : x.k > y.k ? -1 : x.i - y.i))
     .map((x) => x.b);
-  renderFriendTracker();
+  renderFriendTracker(lib);
   const hero = $("friend-hero");
   if (!reading.length) {
     hero.replaceChildren(
