@@ -2027,3 +2027,5 @@ dialog button:focus, dialog button:focus-visible, dialog .btn:focus-visible { ou
 .fixed-actions .btn { flex: 1 1 0; width: auto; margin: 0; padding: 9px 8px; font-size: 0.9rem; }
 .fixed-actions .btn.small { padding: 9px 8px; }
 .drop-row { margin-top: 6px; }
+.fixed-actions { flex-direction: column; gap: 8px; }
+.fixed-actions .btn { flex: none; width: 100%; }
