@@ -2038,3 +2038,7 @@ dialog button:focus, dialog button:focus-visible, dialog .btn:focus-visible { ou
 .carousel .slide { display: flex; }
 .carousel .slide > .hero { flex: 1 1 auto; min-width: 0; }
 .hero.compact .finish-btn { margin-top: 12px; }
+
+/* Kompakte Karte: Abschliessen-Knopf schlank und buendig mit der Unterkante des Covers */
+.hero.compact .hero-info.has-finish { display: flex; flex-direction: column; }
+.hero.compact .hero-info.has-finish .finish-btn { margin-top: auto; padding: 6px 12px; font-size: 0.85rem; border-radius: 10px; }
