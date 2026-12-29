@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>BookClub</title>
-  <link rel="stylesheet" href="style.css?v=387">
+  <link rel="stylesheet" href="style.css?v=388">
   <link id="fav-link" rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=2">
   <link id="touch-link" rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=2">
   <link rel="manifest" href="manifest.webmanifest?v=3">
@@ -473,7 +473,8 @@
       <input id="post-title" type="text" maxlength="120" placeholder="Titel (optional)" autocomplete="off">
       <textarea id="post-body" rows="5" maxlength="5000" placeholder="Was gibt's Neues? Z. B. Buch abgeschlossen, neue Bücher bestellt …" required></textarea>
       <label class="field">Buch verknüpfen (optional)
-        <select id="post-book"></select>
+        <select id="post-book" hidden></select>
+        <button id="post-book-btn" class="picker-btn" type="button">– kein Buch –</button>
       </label>
       <div class="actions">
         <button id="post-photo-btn" class="btn secondary" type="button">Fotos hinzufügen</button>
@@ -608,7 +609,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=390"></script>
+  <script src="app.js?v=391"></script>
   <script src="import.js?v=3"></script>
 </body>
 </html>

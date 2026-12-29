@@ -6386,7 +6386,37 @@ $("post-new").onclick = () => {
   for (const b of [...myLibrary].sort((a, c) => collator.compare(a.title, c.title))) {
     select.append(el("option", { value: b.id }, b.title));
   }
+  $("post-book-btn").textContent = "– kein Buch –";
   $("post-dialog").showModal();
+};
+// Buch zum Eintrag verknüpfen: Suchfeld mit kurzer Trefferliste statt endlos langer Auswahl
+$("post-book-btn").onclick = () => {
+  const dlg = el("dialog", { className: "sheet series-pick top-sheet" });
+  const close = () => { dlg.close(); dlg.remove(); };
+  const q = el("input", { type: "search", placeholder: "Titel oder Autor:in suchen", autocomplete: "off" });
+  const list = el("div", { className: "edition-list" });
+  const pick = (id, title) => { $("post-book").value = id; $("post-book-btn").textContent = title; close(); };
+  const render = () => {
+    const needle = q.value.trim().toLowerCase();
+    const hits = [...myLibrary].filter((b) => !needle || `${b.title} ${(b.authors || []).join(" ")}`.toLowerCase().includes(needle)).sort((x, y) => collator.compare(x.title, y.title)).slice(0, 25);
+    const rows = hits.map((b) => {
+      const row = el("button", { className: "edition-row", type: "button" }, el("span", {}, el("strong", {}, b.title), el("span", { className: "meta" }, (b.authors || []).join(", "))));
+      row.onclick = () => pick(b.id, b.title);
+      return row;
+    });
+    const none = el("button", { className: "edition-row", type: "button" }, el("span", {}, el("strong", {}, "– kein Buch –")));
+    none.onclick = () => pick("", "– kein Buch –");
+    list.replaceChildren(none, ...rows);
+  };
+  q.oninput = render;
+  const cancel = el("button", { className: "btn secondary", type: "button" }, "Schließen");
+  cancel.onclick = close;
+  dlg.addEventListener("cancel", () => dlg.remove());
+  dlg.append(el("h3", {}, "Buch verknüpfen"), q, list, cancel);
+  document.body.append(dlg);
+  render();
+  dlg.showModal();
+  q.focus();
 };
 $("post-close").onclick = () => $("post-dialog").close();
 $("post-photo-btn").onclick = () => $("post-photos").click();

@@ -1302,7 +1302,7 @@ header { padding-top: calc(8px + env(safe-area-inset-top)); min-height: calc(52p
 .swipe-stars { touch-action: none; user-select: none; -webkit-user-select: none; cursor: pointer; }
 .swipe-stars .star { font-size: 2.4rem; pointer-events: none; }
 
-.rating-stars .half-star { display: inline-block; width: 0.5em; overflow: hidden; vertical-align: bottom; white-space: nowrap; }
+.rating-stars .half-star { display: inline-block; letter-spacing: 0; margin-right: 2px; background: linear-gradient(90deg, var(--accent) 50%, var(--line) 50%); -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; }
 
 .series-block { margin: 6px 0 12px; }
 .series-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -2042,3 +2042,5 @@ dialog button:focus, dialog button:focus-visible, dialog .btn:focus-visible { ou
 /* Kompakte Karte: Abschliessen-Knopf schlank und buendig mit der Unterkante des Covers */
 .hero.compact .hero-info.has-finish { display: flex; flex-direction: column; }
 .hero.compact .hero-info.has-finish .finish-btn { margin-top: auto; padding: 6px 12px; font-size: 0.85rem; border-radius: 10px; }
+
+.picker-btn { width: 100%; text-align: left; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); font: inherit; }
