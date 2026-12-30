@@ -5530,6 +5530,13 @@ function readingStreak(days = readingDays) {
 let countdownRows = [];
 let countdownFetched = 0;
 const coverRetried = new Set();
+const formatDe = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ""); return m ? `${m[3]}.${m[2]}.${m[1]}` : ""; };
+const parseDe = (str) => {
+  const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec((str || "").trim());
+  if (!m) return null;
+  const d = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
+  return d.getFullYear() === Number(m[3]) && d.getMonth() === Number(m[2]) - 1 && d.getDate() === Number(m[1]) ? `${m[3]}-${m[2]}-${m[1]}` : null;
+};
 const daysUntil = (dateStr) => Math.round((Date.parse(dateStr + "T00:00:00") - Date.parse(ymd(new Date()) + "T00:00:00")) / 86400000);
 async function renderCountdown(force) {
   const box = $("home-countdown");
@@ -5554,7 +5561,7 @@ async function renderCountdown(force) {
     const right = el("div", { className: "cd-right" });
     if (n > 0) right.append(el("b", {}, String(n)), el("span", {}, n === 1 ? "Tag" : "Tage"));
     else right.append(el("span", { className: "cd-today" }, n === 0 ? "Erscheint heute" : "Erschienen"));
-    right.append(el("em", {}, new Date(r.release_date + "T00:00:00").toLocaleDateString("de-DE")));
+    right.append(el("em", {}, formatDe(r.release_date)));
     const info = el("div", { className: "cd-info" }, el("p", { className: "cd-book" }, r.title), el("p", { className: "cd-author" }, [r.author, own ? "" : (friendNick || friend.display_name) ].filter(Boolean).join(" · ")));
     const row = el("div", { className: "cd-row" + (own ? " own" : "") }, cover, info, right);
     if (own) {
@@ -5648,11 +5655,12 @@ function openCountdownDialog(existing) {
   const showForm = (prefill = {}) => {
     const author = el("input", { type: "text", placeholder: "Autor:in", value: authorText, autocomplete: "off" });
     const title = el("input", { type: "text", placeholder: "Titel", value: prefill.title !== undefined ? prefill.title : existing ? existing.title : "", autocomplete: "off" });
-    const date = el("input", { type: "date", className: "cd-date", value: prefill.date !== undefined ? prefill.date : existing ? existing.release_date : "" });
-    const datePh = el("span", { className: "cd-date-ph" }, "Erscheinungstermin");
-    const syncPh = () => { datePh.hidden = !!date.value; };
-    date.addEventListener("input", syncPh); date.addEventListener("change", syncPh); syncPh();
-    const dateField = el("div", { className: "cd-date-wrap" }, date, datePh);
+    const date = el("input", { type: "text", inputmode: "numeric", maxLength: 10, placeholder: "Erscheinungstermin (TT.MM.JJJJ)", autocomplete: "off", className: "cd-date", value: formatDe(prefill.date !== undefined ? prefill.date : existing ? existing.release_date : "") });
+    date.addEventListener("input", () => {
+      const d = date.value.replace(/\D/g, "").slice(0, 8);
+      date.value = d.length > 4 ? `${d.slice(0, 2)}.${d.slice(2, 4)}.${d.slice(4)}` : d.length > 2 ? `${d.slice(0, 2)}.${d.slice(2)}` : d;
+    });
+const dateField = date;
     const coverNow = () => pickedCover || (existing && existing.cover) || null;
     const thumb = el("div", { className: "cd-up-thumb" });
     const drawThumb = () => { const c = coverNow(); thumb.replaceChildren(...(c ? [el("img", { src: c, alt: "" })] : [])); };
@@ -5674,7 +5682,8 @@ function openCountdownDialog(existing) {
     msg.textContent = prefill.note || "Das Cover wird über Titel und Autor:in automatisch gesucht.";
     const save = el("button", { className: "btn", type: "button" }, "Countdown aktivieren");
     save.onclick = async () => {
-      if (!title.value.trim() || !date.value) { msg.textContent = "Bitte Titel und Erscheinungsdatum eintragen."; return; }
+      const iso = parseDe(date.value);
+      if (!title.value.trim() || !iso) { msg.textContent = "Bitte Titel und Datum im Format TT.MM.JJJJ eintragen."; return; }
       save.disabled = true;
       msg.textContent = "Suche Cover …";
       try {
@@ -5682,7 +5691,7 @@ function openCountdownDialog(existing) {
         if (!cover) {
           try { const hit = (await searchBooks(`${title.value.trim()} ${author.value.trim()}`, "de")).find((b) => b.cover); cover = hit ? hit.cover : null; } catch (err) {}
         }
-        const { error } = await sb.from("release_countdown").upsert({ user_id: me.id, title: title.value.trim(), author: author.value.trim() || null, release_date: date.value, cover, updated_at: new Date().toISOString() });
+        const { error } = await sb.from("release_countdown").upsert({ user_id: me.id, title: title.value.trim(), author: author.value.trim() || null, release_date: iso, cover, updated_at: new Date().toISOString() });
         if (error) throw error;
         close();
         renderCountdown(true);
@@ -5725,7 +5734,7 @@ function openCountdownDialog(existing) {
       for (const b of hits.slice(0, 12)) {
         const row = el("button", { className: "edition-row", type: "button" },
           b.cover ? el("img", { src: b.cover, alt: "", width: 36, height: 54 }) : el("span"),
-          el("span", {}, el("strong", {}, b.title), el("span", { className: "meta" }, ` ${new Date(b.publishedDate + "T00:00:00").toLocaleDateString("de-DE")}`)));
+          el("span", {}, el("strong", {}, b.title), el("span", { className: "meta" }, ` ${formatDe(b.publishedDate)}`)));
         row.onclick = () => { if (b.authors[0]) authorText = b.authors[0]; pickedCover = b.cover || null; showForm({ title: b.title, date: b.publishedDate, note: "Übernommen. Prüfe das Datum." }); };
         found.append(row);
       }
