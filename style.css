@@ -2069,3 +2069,6 @@ dialog button:focus, dialog button:focus-visible, dialog .btn:focus-visible { ou
 .home-icon-btn { flex: none; width: 33px; height: 33px; padding: 0; border-radius: 50%; border: 0; background: var(--surface2, #ebe8ee); color: var(--gold-text, var(--accent)); display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .home-icon-btn:active { transform: scale(.94); }
 .home-gift:not([hidden]) + .home-icon-btn { margin-left: 8px; }
+.cd-msg { text-align: center; font-size: 0.95rem; color: var(--text); margin: 6px 0 10px; min-height: 0; }
+.cd-msg:empty { display: none; }
+input.cd-date { display: block; width: 100%; min-height: 48px; box-sizing: border-box; }

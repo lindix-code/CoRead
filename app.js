@@ -5598,7 +5598,7 @@ async function searchUpcoming(author) {
 function openCountdownDialog(existing) {
   const dlg = el("dialog", { className: "sheet series-pick top-sheet" });
   const close = () => { dlg.close(); dlg.remove(); };
-  const msg = el("p", { className: "meta", role: "status" });
+  const msg = el("p", { className: "meta cd-msg", role: "status" });
   const cancel = el("button", { className: "btn secondary", type: "button" }, "Schließen");
   cancel.onclick = close;
   dlg.addEventListener("cancel", () => dlg.remove());
@@ -5609,9 +5609,11 @@ function openCountdownDialog(existing) {
   const showForm = (prefill = {}) => {
     const author = el("input", { type: "text", placeholder: "Autor:in", value: authorText, autocomplete: "off" });
     const title = el("input", { type: "text", placeholder: "Titel", value: prefill.title !== undefined ? prefill.title : existing ? existing.title : "", autocomplete: "off" });
-    const date = el("input", { type: "date", value: prefill.date !== undefined ? prefill.date : existing ? existing.release_date : "" });
+    const date = el("input", { type: "date", className: "cd-date", value: prefill.date !== undefined ? prefill.date : existing ? existing.release_date : "" });
+    const dateField = el("label", { className: "field" }, "Erscheinungsdatum", date);
+    msg.className = "meta cd-msg";
     msg.textContent = prefill.note || "Das Cover wird über Titel und Autor:in automatisch gesucht.";
-    const save = el("button", { className: "btn", type: "button" }, "Countdown einstellen");
+    const save = el("button", { className: "btn", type: "button" }, "Countdown aktivieren");
     save.onclick = async () => {
       if (!title.value.trim() || !date.value) { msg.textContent = "Bitte Titel und Erscheinungsdatum eintragen."; return; }
       save.disabled = true;
@@ -5627,7 +5629,7 @@ function openCountdownDialog(existing) {
         renderCountdown(true);
       } catch (err) { save.disabled = false; msg.textContent = "Konnte nicht gespeichert werden: " + (err && err.message ? err.message : "unbekannter Fehler"); }
     };
-    const nodes = [el("h3", {}, existing ? "Countdown bearbeiten" : "Neuer Countdown"), author, title, date, msg, save];
+    const nodes = [el("h3", {}, existing ? "Countdown bearbeiten" : "Neuer Countdown"), msg, author, title, dateField, save];
     if (existing) {
       const del = el("button", { className: "link-btn drop-link", type: "button" }, "Countdown löschen");
       del.onclick = async () => {
@@ -5673,7 +5675,7 @@ function openCountdownDialog(existing) {
     };
     searchBtn.onclick = run;
     author.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); run(); } };
-    dlg.replaceChildren(el("h3", {}, "Neuer Countdown"), author, searchBtn, msg, found, cancel);
+    dlg.replaceChildren(el("h3", {}, "Neuer Countdown"), msg, author, searchBtn, found, cancel);
   };
 
   if (existing) showForm(); else showSearch();
