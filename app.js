@@ -5629,7 +5629,10 @@ function openCountdownDialog(existing) {
     const author = el("input", { type: "text", placeholder: "Autor:in", value: authorText, autocomplete: "off" });
     const title = el("input", { type: "text", placeholder: "Titel", value: prefill.title !== undefined ? prefill.title : existing ? existing.title : "", autocomplete: "off" });
     const date = el("input", { type: "date", className: "cd-date", value: prefill.date !== undefined ? prefill.date : existing ? existing.release_date : "" });
-    const dateField = el("label", { className: "field" }, "Erscheinungsdatum", date);
+    const datePh = el("span", { className: "cd-date-ph" }, "Erscheinungstermin");
+    const syncPh = () => { datePh.hidden = !!date.value; };
+    date.addEventListener("input", syncPh); date.addEventListener("change", syncPh); syncPh();
+    const dateField = el("div", { className: "cd-date-wrap" }, date, datePh);
     const authorSug = attachAuthorSuggest(author);
     msg.className = "meta cd-msg";
     msg.textContent = prefill.note || "Das Cover wird über Titel und Autor:in automatisch gesucht.";
