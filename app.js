@@ -5565,7 +5565,11 @@ async function renderCountdown(force) {
     } catch (err) { countdownFetched = Date.now(); box.hidden = true; return; }
   }
   const mine = countdownRows.find((r) => r.user_id === me.id);
-  const theirs = countdownRows.find((r) => friend && r.user_id === friend.id);
+  let theirs = countdownRows.find((r) => friend && r.user_id === friend.id);
+  // Zählen beide auf dasselbe Buch, nur einen Countdown zeigen
+  const norm = (t) => String(t || "").trim().toLowerCase();
+  const same = !!(mine && theirs && norm(mine.title) === norm(theirs.title) && norm(mine.author) === norm(theirs.author) && mine.release_date === theirs.release_date);
+  if (same) theirs = null;
   box.hidden = !mine && !theirs; // ohne aktiven Countdown gar nicht anzeigen
   if (box.hidden) return;
   const rows = [mine, theirs].filter(Boolean).map((r) => {
@@ -5576,7 +5580,7 @@ async function renderCountdown(force) {
     if (n > 0) right.append(el("b", {}, String(n)), el("span", {}, n === 1 ? "Tag" : "Tage"));
     else right.append(el("span", { className: "cd-today" }, n === 0 ? "Erscheint heute" : "Erschienen"));
     right.append(el("em", {}, formatDe(r.release_date)));
-    const info = el("div", { className: "cd-info" }, el("p", { className: "cd-book" }, r.title), el("p", { className: "cd-author" }, [r.author, own ? "" : (friendNick || friend.display_name) ].filter(Boolean).join(" · ")));
+    const info = el("div", { className: "cd-info" }, el("p", { className: "cd-book" }, r.title), el("p", { className: "cd-author" }, [r.author, own ? (same ? "mit " + (friendNick || friend.display_name) : "") : (friendNick || friend.display_name) ].filter(Boolean).join(" · ")));
     const row = el("div", { className: "cd-row" + (own ? " own" : "") }, cover, info, right);
     if (own) {
       row.onclick = () => openCountdownDialog(r);
