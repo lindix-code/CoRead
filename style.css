@@ -2068,3 +2068,4 @@ dialog button:focus, dialog button:focus-visible, dialog .btn:focus-visible { ou
 .cd-empty { margin: 4px 0; color: var(--muted); font-size: 0.85rem; }
 .home-icon-btn { flex: none; width: 33px; height: 33px; padding: 0; border-radius: 50%; border: 0; background: var(--surface2, #ebe8ee); color: var(--gold-text, var(--accent)); display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .home-icon-btn:active { transform: scale(.94); }
+.home-gift:not([hidden]) + .home-icon-btn { margin-left: 8px; }
