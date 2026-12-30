@@ -5542,15 +5542,11 @@ async function renderCountdown(force) {
       countdownFetched = Date.now();
     } catch (err) { countdownFetched = Date.now(); box.hidden = true; return; }
   }
-  box.hidden = false;
   const mine = countdownRows.find((r) => r.user_id === me.id);
   const theirs = countdownRows.find((r) => friend && r.user_id === friend.id);
+  box.hidden = !mine && !theirs; // ohne aktiven Countdown gar nicht anzeigen
+  if (box.hidden) return;
   const head = el("div", { className: "cd-head" }, el("span", { className: "cd-title" }, "Countdown"));
-  if (!mine) {
-    const add = el("button", { className: "cd-plus", type: "button", "aria-label": "Countdown anlegen" }, "+");
-    add.onclick = () => openCountdownDialog(null);
-    head.append(add);
-  }
   const rows = [mine, theirs].filter(Boolean).map((r) => {
     const own = r.user_id === me.id;
     const n = daysUntil(r.release_date);
@@ -5583,7 +5579,6 @@ async function renderCountdown(force) {
     }
     return row;
   });
-  if (!rows.length) rows.push(el("p", { className: "cd-empty" }, "Noch kein Countdown. Tippe auf das Plus."));
   box.replaceChildren(head, ...rows);
 }
 // Noch nicht erschienene Bücher einer Autor:in mit bekanntem Erscheinungsdatum (Google Books, neueste zuerst)
@@ -5686,6 +5681,7 @@ function openCountdownDialog(existing) {
   dlg.showModal();
 }
 
+$("home-countdown-btn").onclick = () => openCountdownDialog(me ? countdownRows.find((r) => r.user_id === me.id) || null : null);
 async function renderTracker() {
   const box = $("home-tracker");
   if (!box || !me) return;
