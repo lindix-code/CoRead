@@ -5550,7 +5550,7 @@ async function renderCountdown(force) {
   const rows = [mine, theirs].filter(Boolean).map((r) => {
     const own = r.user_id === me.id;
     const n = daysUntil(r.release_date);
-    const cover = r.cover ? el("img", { className: "cd-cover", src: r.cover, alt: "" }) : el("div", { className: "cd-cover cd-nocover" });
+    const cover = r.cover ? el("img", { className: "cd-cover", src: r.cover, alt: "", onerror() { this.replaceWith(el("div", { className: "cd-cover cd-nocover" })); } }) : el("div", { className: "cd-cover cd-nocover" });
     const right = el("div", { className: "cd-right" });
     if (n > 0) right.append(el("b", {}, String(n)), el("span", {}, n === 1 ? "Tag" : "Tage"));
     else right.append(el("span", { className: "cd-today" }, n === 0 ? "Erscheint heute" : "Erschienen"));
@@ -5595,6 +5595,25 @@ async function searchUpcoming(author) {
     .filter((b) => { const k = b.title.toLowerCase() + b.publishedDate; if (seen.has(k)) return false; seen.add(k); return true; })
     .sort((x, y) => (x.publishedDate < y.publishedDate ? -1 : 1));
 }
+// Autor:innen-Vorschläge aus der eigenen Bibliothek, wenn man tippt
+function attachAuthorSuggest(input) {
+  const box = el("div", { className: "author-suggest" });
+  const names = [...new Set(myLibrary.flatMap((b) => b.authors || []).filter(Boolean))].sort((a, b) => a.localeCompare(b, "de"));
+  const update = () => {
+    const q = input.value.trim().toLowerCase();
+    box.replaceChildren();
+    if (q.length < 2) return;
+    for (const n of names.filter((x) => x.toLowerCase().includes(q) && x.toLowerCase() !== q).slice(0, 5)) {
+      const b = el("button", { type: "button", className: "author-sug" }, n);
+      b.onmousedown = (e) => e.preventDefault();
+      b.onclick = () => { input.value = n; box.replaceChildren(); input.dispatchEvent(new Event("input")); };
+      box.append(b);
+    }
+  };
+  input.addEventListener("input", update);
+  return box;
+}
+
 function openCountdownDialog(existing) {
   const dlg = el("dialog", { className: "sheet series-pick top-sheet" });
   const close = () => { dlg.close(); dlg.remove(); };
@@ -5611,6 +5630,7 @@ function openCountdownDialog(existing) {
     const title = el("input", { type: "text", placeholder: "Titel", value: prefill.title !== undefined ? prefill.title : existing ? existing.title : "", autocomplete: "off" });
     const date = el("input", { type: "date", className: "cd-date", value: prefill.date !== undefined ? prefill.date : existing ? existing.release_date : "" });
     const dateField = el("label", { className: "field" }, "Erscheinungsdatum", date);
+    const authorSug = attachAuthorSuggest(author);
     msg.className = "meta cd-msg";
     msg.textContent = prefill.note || "Das Cover wird über Titel und Autor:in automatisch gesucht.";
     const save = el("button", { className: "btn", type: "button" }, "Countdown aktivieren");
@@ -5629,7 +5649,7 @@ function openCountdownDialog(existing) {
         renderCountdown(true);
       } catch (err) { save.disabled = false; msg.textContent = "Konnte nicht gespeichert werden: " + (err && err.message ? err.message : "unbekannter Fehler"); }
     };
-    const nodes = [el("h3", {}, existing ? "Countdown bearbeiten" : "Neuer Countdown"), msg, author, title, dateField, save];
+    const nodes = [el("h3", {}, existing ? "Countdown bearbeiten" : "Neuer Countdown"), msg, author, authorSug, title, dateField, save];
     if (existing) {
       const del = el("button", { className: "link-btn drop-link", type: "button" }, "Countdown löschen");
       del.onclick = async () => {
@@ -5649,6 +5669,7 @@ function openCountdownDialog(existing) {
   const showSearch = () => {
     const author = el("input", { type: "text", placeholder: "Autor:in, z. B. Sarah J. Maas", value: authorText, autocomplete: "off" });
     const found = el("div", { className: "edition-list" });
+    const authorSug = attachAuthorSuggest(author);
     msg.textContent = "";
     const searchBtn = el("button", { className: "btn", type: "button" }, "Neue Bücher suchen");
     const run = async () => {
@@ -5675,7 +5696,7 @@ function openCountdownDialog(existing) {
     };
     searchBtn.onclick = run;
     author.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); run(); } };
-    dlg.replaceChildren(el("h3", {}, "Neuer Countdown"), msg, author, searchBtn, found, cancel);
+    dlg.replaceChildren(el("h3", {}, "Neuer Countdown"), msg, author, authorSug, searchBtn, found, cancel);
   };
 
   if (existing) showForm(); else showSearch();
