@@ -5529,6 +5529,7 @@ function readingStreak(days = readingDays) {
 // Countdown bis zum Erscheinen eines Buchs: ein Countdown pro Konto, die Freundin sieht ihn mit
 let countdownRows = [];
 let countdownFetched = 0;
+const coverRetried = new Set();
 const daysUntil = (dateStr) => Math.round((Date.parse(dateStr + "T00:00:00") - Date.parse(ymd(new Date()) + "T00:00:00")) / 86400000);
 async function renderCountdown(force) {
   const box = $("home-countdown");
@@ -5546,7 +5547,6 @@ async function renderCountdown(force) {
   const theirs = countdownRows.find((r) => friend && r.user_id === friend.id);
   box.hidden = !mine && !theirs; // ohne aktiven Countdown gar nicht anzeigen
   if (box.hidden) return;
-  const head = el("div", { className: "cd-head" }, el("span", { className: "cd-title" }, "Countdown"));
   const rows = [mine, theirs].filter(Boolean).map((r) => {
     const own = r.user_id === me.id;
     const n = daysUntil(r.release_date);
@@ -5559,6 +5559,16 @@ async function renderCountdown(force) {
     const row = el("div", { className: "cd-row" + (own ? " own" : "") }, cover, info, right);
     if (own) {
       row.onclick = () => openCountdownDialog(r);
+    } else {
+      const copy = el("button", { className: "btn secondary small cd-want", type: "button" }, "Für mich übernehmen");
+      copy.onclick = async () => {
+        if (mine && !(await askConfirm("Dein aktueller Countdown wird dadurch ersetzt. Fortfahren?"))) return;
+        copy.disabled = true;
+        const { error } = await sb.from("release_countdown").upsert({ user_id: me.id, title: r.title, author: r.author, release_date: r.release_date, cover: r.cover, updated_at: new Date().toISOString() });
+        if (error) { copy.disabled = false; copy.textContent = "Hat nicht geklappt"; return; }
+        renderCountdown(true);
+      };
+      info.append(copy);
       if (n <= 0) {
         const toWant = el("button", { className: "btn small cd-want", type: "button" }, "Auf die Merkliste");
         toWant.onclick = async (ev) => {
@@ -5579,7 +5589,17 @@ async function renderCountdown(force) {
     }
     return row;
   });
-  box.replaceChildren(head, ...rows);
+  box.replaceChildren(...rows);
+  // Fehlendes Cover einmal pro Sitzung automatisch nachsuchen (Buch kann inzwischen in der Datenbank sein)
+  if (mine && !mine.cover && !coverRetried.has(mine.title)) {
+    coverRetried.add(mine.title);
+    searchBooks(`${mine.title} ${mine.author || ""}`.trim(), "de").then(async (hits) => {
+      const hit = hits.find((b) => b.cover);
+      if (!hit) return;
+      const { error } = await sb.from("release_countdown").update({ cover: hit.cover }).eq("user_id", me.id);
+      if (!error) renderCountdown(true);
+    }).catch(() => {});
+  }
 }
 // Noch nicht erschienene Bücher einer Autor:in mit bekanntem Erscheinungsdatum (Google Books, neueste zuerst)
 async function searchUpcoming(author) {
@@ -5633,6 +5653,22 @@ function openCountdownDialog(existing) {
     const syncPh = () => { datePh.hidden = !!date.value; };
     date.addEventListener("input", syncPh); date.addEventListener("change", syncPh); syncPh();
     const dateField = el("div", { className: "cd-date-wrap" }, date, datePh);
+    const coverNow = () => pickedCover || (existing && existing.cover) || null;
+    const thumb = el("div", { className: "cd-up-thumb" });
+    const drawThumb = () => { const c = coverNow(); thumb.replaceChildren(...(c ? [el("img", { src: c, alt: "" })] : [])); };
+    drawThumb();
+    const fileInput = el("input", { type: "file", accept: "image/*", hidden: true });
+    const upBtn = el("button", { className: "btn secondary small", type: "button" }, "Cover hochladen");
+    upBtn.onclick = () => fileInput.click();
+    fileInput.onchange = async () => {
+      const f = fileInput.files && fileInput.files[0];
+      if (!f) return;
+      upBtn.disabled = true; upBtn.textContent = "Lade hoch …";
+      try { pickedCover = await uploadCover({ id: "countdown" }, f); drawThumb(); }
+      catch (err) { msg.textContent = "Upload hat nicht geklappt: " + (err && err.message ? err.message : "Fehler"); }
+      upBtn.disabled = false; upBtn.textContent = "Cover hochladen";
+    };
+    const coverRow = el("div", { className: "cd-up-row" }, thumb, upBtn, fileInput);
     const authorSug = attachAuthorSuggest(author);
     msg.className = "meta cd-msg";
     msg.textContent = prefill.note || "Das Cover wird über Titel und Autor:in automatisch gesucht.";
@@ -5642,7 +5678,7 @@ function openCountdownDialog(existing) {
       save.disabled = true;
       msg.textContent = "Suche Cover …";
       try {
-        let cover = pickedCover || (existing && existing.title === title.value.trim() && (existing.author || "") === author.value.trim() ? existing.cover : null);
+        let cover = pickedCover || (existing && existing.cover) || null;
         if (!cover) {
           try { const hit = (await searchBooks(`${title.value.trim()} ${author.value.trim()}`, "de")).find((b) => b.cover); cover = hit ? hit.cover : null; } catch (err) {}
         }
@@ -5652,7 +5688,7 @@ function openCountdownDialog(existing) {
         renderCountdown(true);
       } catch (err) { save.disabled = false; msg.textContent = "Konnte nicht gespeichert werden: " + (err && err.message ? err.message : "unbekannter Fehler"); }
     };
-    const nodes = [el("h3", {}, existing ? "Countdown bearbeiten" : "Neuer Countdown"), msg, author, authorSug, title, dateField, save];
+    const nodes = [el("h3", {}, existing ? "Countdown bearbeiten" : "Neuer Countdown"), msg, author, authorSug, title, dateField, coverRow, save];
     if (existing) {
       const del = el("button", { className: "link-btn drop-link", type: "button" }, "Countdown löschen");
       del.onclick = async () => {
