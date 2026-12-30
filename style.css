@@ -2101,3 +2101,7 @@ input.cd-date::-webkit-date-and-time-value { text-align: left; }
 #want-grid.cols3 .card, #library.cols3 .card { padding: 6px; min-width: 0; }
 #want-grid.cols3 .card .title, #library.cols3 .card .title { font-size: 0.78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #want-grid.cols3 .card .author, #want-grid.cols3 .card .meta, #library.cols3 .card .author, #library.cols3 .card .meta { font-size: 0.7rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.want-bar .sort-row { flex: 1 1 0; min-width: 0; }
+.want-bar .sort-row select { flex: 1 1 0; min-width: 0; width: 0; text-overflow: ellipsis; }
+.want-bar .cols-switch { margin-left: 4px; }
