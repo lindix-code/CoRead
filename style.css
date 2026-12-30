@@ -2071,14 +2071,14 @@ dialog button:focus, dialog button:focus-visible, dialog .btn:focus-visible { ou
 .home-gift:not([hidden]) + .home-icon-btn { margin-left: 8px; }
 .cd-msg { text-align: center; font-size: 0.95rem; color: var(--text); margin: 6px 0 10px; min-height: 0; }
 .cd-msg:empty { display: none; }
-input.cd-date { display: block; width: 100%; max-width: 100%; min-width: 0; min-height: 48px; box-sizing: border-box; -webkit-appearance: none; appearance: none; text-align: left; }
+input.cd-date { padding: 10px 12px; font-size: 1rem; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); margin: 0; line-height: 1.5; display: block; width: 100%; max-width: 100%; min-width: 0; min-height: 48px; box-sizing: border-box; -webkit-appearance: none; appearance: none; text-align: left; }
 input.cd-date::-webkit-date-and-time-value { text-align: left; }
 .author-suggest { display: flex; flex-direction: column; gap: 4px; margin: -4px 0 8px; }
 .author-suggest:empty { display: none; }
 .author-sug { text-align: left; padding: 10px 12px; border: 0; border-radius: 10px; background: var(--surface2); color: var(--text); font-size: 0.95rem; cursor: pointer; }
 
 .cd-date-wrap { position: relative; }
-.cd-date-ph { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 1rem; pointer-events: none; }
+.cd-date-ph { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 1rem; pointer-events: none; }
 .cd-date-ph[hidden] { display: none; }
 
 .top-sheet .edition-list:empty { display: none; }
