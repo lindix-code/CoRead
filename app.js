@@ -2344,16 +2344,20 @@ function renderWantPage() {
     : searching ? "Keine Treffer in der Merkliste." : "Noch nichts auf der Merkliste.";
   renderGrid($("want-grid"), shown, ro, "want");
 }
-// Merkliste: 2 oder 3 Bücher pro Reihe (pro Gerät gemerkt)
-function setWantCols(n, save) {
-  $("want-grid").classList.toggle("cols3", n === 3);
-  $("want-cols2").setAttribute("aria-pressed", String(n !== 3));
-  $("want-cols3").setAttribute("aria-pressed", String(n === 3));
-  if (save) { try { localStorage.setItem("wantCols", String(n)); } catch (err) {} }
+// 2 oder 3 Bücher pro Reihe (pro Gerät und Liste gemerkt)
+function setupCols(gridId, prefix, key) {
+  const apply = (n, save) => {
+    $(gridId).classList.toggle("cols3", n === 3);
+    $(prefix + "-cols2").setAttribute("aria-pressed", String(n !== 3));
+    $(prefix + "-cols3").setAttribute("aria-pressed", String(n === 3));
+    if (save) { try { localStorage.setItem(key, String(n)); } catch (err) {} }
+  };
+  try { apply(localStorage.getItem(key) === "3" ? 3 : 2, false); } catch (err) {}
+  $(prefix + "-cols2").onclick = () => apply(2, true);
+  $(prefix + "-cols3").onclick = () => apply(3, true);
 }
-try { setWantCols(localStorage.getItem("wantCols") === "3" ? 3 : 2, false); } catch (err) {}
-$("want-cols2").onclick = () => setWantCols(2, true);
-$("want-cols3").onclick = () => setWantCols(3, true);
+setupCols("want-grid", "want", "wantCols");
+setupCols("library", "lib", "libCols");
 $("want-back").onclick = () => showTab(wantFriendView ? "friend" : "home");
 $("want-sort").onchange = () => {
   wantSort = $("want-sort").value;
