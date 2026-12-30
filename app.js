@@ -2344,6 +2344,16 @@ function renderWantPage() {
     : searching ? "Keine Treffer in der Merkliste." : "Noch nichts auf der Merkliste.";
   renderGrid($("want-grid"), shown, ro, "want");
 }
+// Merkliste: 2 oder 3 Bücher pro Reihe (pro Gerät gemerkt)
+function setWantCols(n, save) {
+  $("want-grid").classList.toggle("cols3", n === 3);
+  $("want-cols2").setAttribute("aria-pressed", String(n !== 3));
+  $("want-cols3").setAttribute("aria-pressed", String(n === 3));
+  if (save) { try { localStorage.setItem("wantCols", String(n)); } catch (err) {} }
+}
+try { setWantCols(localStorage.getItem("wantCols") === "3" ? 3 : 2, false); } catch (err) {}
+$("want-cols2").onclick = () => setWantCols(2, true);
+$("want-cols3").onclick = () => setWantCols(3, true);
 $("want-back").onclick = () => showTab(wantFriendView ? "friend" : "home");
 $("want-sort").onchange = () => {
   wantSort = $("want-sort").value;

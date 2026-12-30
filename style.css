@@ -2091,3 +2091,13 @@ input.cd-date::-webkit-date-and-time-value { text-align: left; }
 .cd-up-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
 .facts-swap { border: 0; }
+
+.want-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.want-bar .sort-row { min-width: 0; }
+.cols-switch { display: flex; gap: 2px; background: var(--surface2); border-radius: 16px; padding: 2px; margin-top: 10px; flex: none; }
+.cols-switch button { border: 0; background: transparent; width: 40px; height: 30px; border-radius: 14px; display: flex; align-items: center; justify-content: center; color: var(--muted); padding: 0; cursor: pointer; }
+.cols-switch button[aria-pressed="true"] { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22); }
+#want-grid.cols3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+#want-grid.cols3 .card { padding: 6px; min-width: 0; }
+#want-grid.cols3 .card .title { font-size: 0.78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#want-grid.cols3 .card .author, #want-grid.cols3 .card .meta { font-size: 0.7rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
