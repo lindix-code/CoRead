@@ -2080,3 +2080,5 @@ input.cd-date::-webkit-date-and-time-value { text-align: left; }
 .cd-date-wrap { position: relative; }
 .cd-date-ph { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 1rem; pointer-events: none; }
 .cd-date-ph[hidden] { display: none; }
+
+.top-sheet .edition-list:empty { display: none; }
