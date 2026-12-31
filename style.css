@@ -2011,6 +2011,12 @@ dialog button:focus, dialog button:focus-visible, dialog .btn:focus-visible { ou
 
 /* Buch-Suche: feste Fensterhöhe, oben verankert, damit nichts springt */
 #add-dialog { height: 88vh; height: 88dvh; max-height: 88dvh; margin-top: 4vh; margin-top: 4dvh; overflow-y: auto; overscroll-behavior: contain; }
+/* iPhone: das Fenster bleibt unterhalb von Uhrzeit und Notch */
+#add-dialog {
+  height: min(88dvh, calc(100dvh - env(safe-area-inset-top) - 24px));
+  max-height: min(88dvh, calc(100dvh - env(safe-area-inset-top) - 24px));
+  margin-top: max(4dvh, calc(env(safe-area-inset-top) + 12px));
+}
 #add-status { min-height: 1.4em; }
 
 /* Merkliste-Steckbrief: Jetzt lesen auf voller Breite, Entfernen klein und unterstrichen darunter */

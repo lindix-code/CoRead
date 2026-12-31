@@ -1000,7 +1000,8 @@ function entryLine(book, listKey, noRating = false) {
     if (e.rating && !noRating) parts.push(starText(e.rating, rateMark(book)));
     return parts.join(" · ");
   }
-  if (e.status) {
+  // Auf der Merkliste-Seite nicht unter jeder Kachel nochmal „Merkliste“ schreiben
+  if (e.status && !(listKey === "want" && e.status === "want" && !e.owned)) {
     let text = e.status === "want" && e.owned ? "Möchte ich lesen" : STATUS[e.status];
     if (e.status === "dropped" && e.progress != null) text += ` (S. ${e.progress})`;
     parts.push(text);
