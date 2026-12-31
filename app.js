@@ -2482,6 +2482,8 @@ function notesSection(book) {
         };
         const edit = iconBtn("Bearbeiten", '<path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17z"/><path d="M14 7l3 3"/>');
         const del = iconBtn("Löschen", '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>');
+        const toColl = iconBtn("Zitat zur Sammlung hinzufügen", '<path d="M10 8H6.5A2.5 2.5 0 0 0 4 10.5V14a2 2 0 0 0 2 2h2.5v1.5L6 20"/><path d="M20 8h-3.5A2.5 2.5 0 0 0 14 10.5V14a2 2 0 0 0 2 2h2.5v1.5L16 20"/>');
+        toColl.onclick = () => openQuoteDialog(null, { body: n.body, title: book.title, author: (book.authors || [])[0] || "", page: n.page, book_id: book.id });
         edit.onclick = () => {
           const ta = el("textarea", { rows: 4, maxLength: 5000 });
           ta.value = n.body;
@@ -2507,7 +2509,7 @@ function notesSection(book) {
           notes = notes.filter((x) => x.id !== n.id);
           draw();
         };
-        return el("div", { className: "note-item" }, el("div", { className: "note-top" }, head, el("div", { className: "note-actions" }, edit, del)), body);
+        return el("div", { className: "note-item" }, el("div", { className: "note-top" }, head, el("div", { className: "note-actions" }, toColl, edit, del)), body);
       })
     );
   };
@@ -5771,6 +5773,147 @@ const dateField = date;
   dlg.showModal();
 }
 
+// ---------- Gemeinsame Zitate-Sammlung ----------
+const QUOTE_DEFAULT_TAGS = ["Fantasy", "Liebe", "Freundschaft"];
+let quotesRows = [];
+let quotesLoaded = false;
+let quotesQuery = "";
+let quotesTag = "";
+const stripQuoteMarks = (t) => String(t || "").trim().replace(/^[„"“»«‚‘]+\s*/, "").replace(/\s*[“”"«»’]+$/, "");
+const quoteText = (t) => `„${stripQuoteMarks(t)}“`;
+const allQuoteTags = () => {
+  const used = new Set();
+  quotesRows.forEach((q) => (q.tags || []).forEach((t) => used.add(t)));
+  const extra = [...used].filter((t) => !QUOTE_DEFAULT_TAGS.includes(t)).sort((a, b) => a.localeCompare(b, "de"));
+  return [...QUOTE_DEFAULT_TAGS, ...extra];
+};
+async function loadQuotes(force) {
+  if (quotesLoaded && !force) return;
+  const { data, error } = await sb.from("quotes").select("id, user_id, book_id, title, author, page, body, tags, created_at").order("created_at", { ascending: false });
+  if (error) { $("quotes-status").textContent = "Zitate sind noch nicht eingerichtet (Migration 061 fehlt)."; return; }
+  quotesRows = data || [];
+  quotesLoaded = true;
+}
+async function renderQuotes(force) {
+  $("quotes-status").textContent = quotesLoaded ? "" : "Lade Zitate …";
+  await loadQuotes(force);
+  if ($("view-quotes").hidden) return;
+  const q = normalize(quotesQuery).trim();
+  const shown = quotesRows.filter((r) => (!quotesTag || (r.tags || []).includes(quotesTag)) && (!q || normalize([r.body, r.title, r.author, ...(r.tags || [])].join(" ")).includes(q)));
+  // Tag-Reihe: "Alle" plus alle vorhandenen Tags
+  const chip = (label, on, fn) => { const b = el("button", { className: "q-tag-chip" + (on ? " on" : ""), type: "button" }, label); b.onclick = fn; return b; };
+  $("quotes-tags").replaceChildren(
+    chip("Alle", !quotesTag, () => { quotesTag = ""; renderQuotes(); }),
+    ...allQuoteTags().map((t) => chip(t, quotesTag === t, () => { quotesTag = quotesTag === t ? "" : t; renderQuotes(); }))
+  );
+  if (quotesLoaded) $("quotes-status").textContent = shown.length ? "" : quotesRows.length ? "Keine Treffer." : "Noch keine Zitate. Tippe auf +, um das erste einzutragen.";
+  $("quotes-grid").replaceChildren(...shown.map((r) => {
+    const tile = el("button", { className: "q-tile", type: "button" });
+    const tags = el("div", { className: "q-tile-tags" }, ...(r.tags || []).map((t) => el("span", {}, t)));
+    const src = [r.title, r.author, r.page ? `S. ${r.page}` : ""].filter(Boolean).join(" · ");
+    tile.append(tags, el("div", { className: "q-tile-main" }, el("p", { className: "q-tile-text" }, quoteText(r.body))), el("p", { className: "q-tile-src" }, src));
+    tile.onclick = () => openQuoteDialog(r);
+    return tile;
+  }));
+}
+function openQuoteDialog(existing, prefill = {}) {
+  const own = !existing || existing.user_id === me.id;
+  const dlg = el("dialog", { className: "sheet series-pick top-sheet quote-dlg" });
+  const close = () => { dlg.close(); dlg.remove(); };
+  dlg.addEventListener("cancel", () => dlg.remove());
+  const msg = el("p", { className: "meta", role: "status" });
+  const src = existing || prefill;
+  const body = el("textarea", { rows: 5, maxLength: 2000, placeholder: "Zitat", value: stripQuoteMarks(src.body || "") });
+  const title = el("input", { type: "text", placeholder: "Buch", autocomplete: "off", value: src.title || "" });
+  const author = el("input", { type: "text", placeholder: "Autor:in", autocomplete: "off", value: src.author || "" });
+  const page = el("input", { type: "number", min: "1", inputMode: "numeric", placeholder: "Seite", value: src.page || "" });
+  let bookId = src.book_id || null;
+  const sug = el("div", { className: "author-suggest" });
+  title.addEventListener("input", () => {
+    bookId = null;
+    const t = normalize(title.value).trim();
+    sug.replaceChildren();
+    if (t.length < 2) return;
+    for (const b of myLibrary.filter((x) => normalize(x.title).includes(t)).slice(0, 5)) {
+      const btn = el("button", { type: "button", className: "author-sug" }, `${b.title}${b.authors && b.authors[0] ? " · " + b.authors[0] : ""}`);
+      btn.onmousedown = (e) => e.preventDefault();
+      btn.onclick = () => { title.value = b.title; author.value = (b.authors || [])[0] || ""; bookId = b.id; sug.replaceChildren(); };
+      sug.append(btn);
+    }
+  });
+  const chosen = new Set(src.tags || []);
+  const tagBox = el("div", { className: "q-tags q-dlg-tags" });
+  const drawTags = () => {
+    const names = [...new Set([...allQuoteTags(), ...chosen])];
+    tagBox.replaceChildren(...names.map((t) => {
+      const b = el("button", { className: "q-tag-chip" + (chosen.has(t) ? " on" : ""), type: "button" }, t);
+      b.setAttribute("aria-pressed", String(chosen.has(t)));
+      if (own) b.onclick = () => { chosen.has(t) ? chosen.delete(t) : chosen.add(t); drawTags(); };
+      return b;
+    }));
+  };
+  drawTags();
+  const newTag = el("input", { type: "text", placeholder: "Neuer Tag", maxLength: 24, autocomplete: "off" });
+  const addTag = el("button", { className: "btn secondary small", type: "button" }, "Hinzufügen");
+  const doAddTag = () => { const t = newTag.value.trim().replace(/\s+/g, " "); if (!t) return; chosen.add(t.charAt(0).toUpperCase() + t.slice(1)); newTag.value = ""; drawTags(); };
+  addTag.onclick = doAddTag;
+  newTag.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); doAddTag(); } };
+  const save = el("button", { className: "btn", type: "button" }, existing ? "Speichern" : "Zur Sammlung hinzufügen");
+  save.onclick = async () => {
+    const text = stripQuoteMarks(body.value);
+    if (!text || !title.value.trim()) { msg.textContent = "Bitte Zitat und Buch eintragen."; return; }
+    save.disabled = true;
+    const row = { body: text, title: title.value.trim(), author: author.value.trim() || null, page: page.value !== "" ? Math.max(1, Math.round(Number(page.value))) : null, book_id: bookId, tags: [...chosen] };
+    const res = existing
+      ? await sb.from("quotes").update({ ...row, updated_at: new Date().toISOString() }).eq("id", existing.id)
+      : await sb.from("quotes").insert({ ...row, user_id: me.id });
+    if (res.error) { save.disabled = false; msg.textContent = "Speichern hat nicht geklappt: " + res.error.message + (/quotes/.test(res.error.message) ? " (Migration 061 in Supabase ausführen)" : ""); return; }
+    close();
+    await loadQuotes(true);
+    if (!$("view-quotes").hidden) renderQuotes();
+  };
+  const cancel = el("button", { className: "btn secondary", type: "button" }, "Schließen");
+  cancel.onclick = close;
+  const nodes = [el("h3", {}, existing ? "Zitat" : "Neues Zitat")];
+  if (own) {
+    nodes.push(body, title, sug, el("div", { className: "q-dlg-row" }, author, page), tagBox, el("div", { className: "q-dlg-row" }, newTag, addTag), msg, save);
+    if (existing) {
+      const del = el("button", { className: "link-btn drop-link", type: "button" }, "Zitat löschen");
+      del.onclick = async () => {
+        if (!(await askConfirm("Dieses Zitat löschen?"))) return;
+        const { error } = await sb.from("quotes").delete().eq("id", existing.id);
+        if (error) { msg.textContent = "Löschen hat nicht geklappt: " + error.message; return; }
+        close();
+        await loadQuotes(true);
+        if (!$("view-quotes").hidden) renderQuotes();
+      };
+      nodes.push(el("div", { className: "drop-row" }, del));
+    }
+  } else {
+    nodes.push(el("p", { className: "q-read-text" }, quoteText(existing.body)), el("p", { className: "meta q-read-src" }, [existing.title, existing.author, existing.page ? `S. ${existing.page}` : ""].filter(Boolean).join(" · ")), tagBox);
+  }
+  nodes.push(cancel);
+  dlg.replaceChildren(...nodes);
+  document.body.append(dlg);
+  dlg.showModal();
+}
+$("home-quotes-btn").onclick = () => showTab("quotes");
+$("quotes-back").onclick = () => showTab("home");
+$("quotes-add").onclick = () => openQuoteDialog(null);
+$("quotes-search").oninput = () => { quotesQuery = $("quotes-search").value; renderQuotes(); };
+// 1 oder 2 Zitate pro Reihe (pro Gerät gemerkt)
+(() => {
+  const apply = (n, save) => {
+    $("quotes-grid").classList.toggle("cols1", n === 1);
+    $("quotes-cols1").setAttribute("aria-pressed", String(n === 1));
+    $("quotes-cols2").setAttribute("aria-pressed", String(n !== 1));
+    if (save) { try { localStorage.setItem("quotesCols", String(n)); } catch (err) {} }
+  };
+  try { apply(localStorage.getItem("quotesCols") === "1" ? 1 : 2, false); } catch (err) {}
+  $("quotes-cols1").onclick = () => apply(1, true);
+  $("quotes-cols2").onclick = () => apply(2, true);
+})();
+
 $("home-countdown-btn").onclick = () => openCountdownDialog(me ? countdownRows.find((r) => r.user_id === me.id) || null : null);
 async function renderTracker() {
   const box = $("home-tracker");
@@ -8608,11 +8751,11 @@ function showTab(name) {
   if (name === "bookclub") name = "home"; // BookClub-Reiter ist weg: der offene CoRead steht auf der Startseite
   rememberView(name);
   if (name !== "library" && libSelectMode) setSelectMode(false);
-  const navName = name === "settings" ? "profile" : name === "series" ? (seriesFriendView ? "home" : "home") : name === "buddy" ? "buddyhub" : name === "want" ? "home" : name === "friend" ? "home" : name;
-  for (const n of ["home", "library", "journal", "feed", "kids", "profile", "settings", "buddy", "buddyhub", "series", "want", "friend"]) {
+  const navName = name === "settings" ? "profile" : name === "series" ? (seriesFriendView ? "home" : "home") : name === "buddy" ? "buddyhub" : name === "want" || name === "quotes" ? "home" : name === "friend" ? "home" : name;
+  for (const n of ["home", "library", "journal", "feed", "kids", "profile", "settings", "buddy", "buddyhub", "series", "want", "friend", "quotes"]) {
     $("view-" + n).hidden = n !== name;
     const t = $("tab-" + n);
-    if (t && n !== "settings" && n !== "buddy" && n !== "series" && n !== "want" && n !== "friend") t.classList.toggle("active", n === navName);
+    if (t && n !== "settings" && n !== "buddy" && n !== "series" && n !== "want" && n !== "friend" && n !== "quotes") t.classList.toggle("active", n === navName);
   }
   paintWhoChips(name);
   window.scrollTo(0, 0);
@@ -8631,6 +8774,7 @@ function showTab(name) {
   if (name === "buddyhub") renderBuddy();
   if (name === "series") renderSeriesPage();
   if (name === "want") renderWantPage();
+  if (name === "quotes") renderQuotes(true);
   if (name === "friend") renderFriendShelves();
   if (name === "feed") {
     feedLimit = FEED_PAGE;

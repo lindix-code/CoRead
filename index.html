@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>BookClub</title>
-  <link rel="stylesheet" href="style.css?v=410">
+  <link rel="stylesheet" href="style.css?v=411">
   <link id="fav-link" rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=2">
   <link id="touch-link" rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=2">
   <link rel="manifest" href="manifest.webmanifest?v=3">
@@ -63,6 +63,7 @@
             <div class="home-top">
         <button id="home-gift" class="home-gift" type="button" hidden aria-label="Weihnachtsscreen öffnen" title="Weihnachten"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></svg></button>
         <button id="home-countdown-btn" class="home-icon-btn" type="button" aria-label="Countdown bis zum Erscheinen" title="Countdown"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="7"/><path d="M12 9.5V13l2.5 1.5"/><path d="M5 4.5L2.5 7M19 4.5L21.5 7"/></svg></button>
+        <button id="home-quotes-btn" class="home-icon-btn" type="button" aria-label="Zitate-Sammlung" title="Zitate"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 8H6.5A2.5 2.5 0 0 0 4 10.5V14a2 2 0 0 0 2 2h2.5v1.5L6 20"/><path d="M20 8h-3.5A2.5 2.5 0 0 0 14 10.5V14a2 2 0 0 0 2 2h2.5v1.5L16 20"/></svg></button>
       <div class="who-chip" role="group" aria-label="Wessen Startseite"></div>
       </div>
       <div id="deal-banner" hidden></div>
@@ -184,6 +185,28 @@
         <h2 id="series-title">Reihen</h2>
       </div>
       <div id="series-page"></div>
+    </section>
+
+    <section id="view-quotes" hidden>
+      <div class="page-head">
+        <button id="quotes-back" class="icon-btn" type="button" aria-label="Zurück">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>
+        </button>
+        <h2>Zitate</h2>
+      </div>
+      <div class="lib-toolbar">
+        <input id="quotes-search" class="lib-search" type="search" placeholder="Zitate durchsuchen" autocomplete="off">
+        <button id="quotes-add" class="btn add-btn" type="button" aria-label="Zitat hinzufügen" title="Zitat hinzufügen">+</button>
+      </div>
+      <div class="want-bar">
+        <div id="quotes-tags" class="q-tags"></div>
+        <div class="cols-switch" role="group" aria-label="Spalten">
+          <button id="quotes-cols1" type="button" aria-label="1 Zitat pro Reihe" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="1.5"/></svg></button>
+          <button id="quotes-cols2" type="button" aria-label="2 Zitate pro Reihe" aria-pressed="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="7.5" height="16" rx="1.5"/><rect x="13.5" y="4" width="7.5" height="16" rx="1.5"/></svg></button>
+        </div>
+      </div>
+      <p id="quotes-status" role="status"></p>
+      <div id="quotes-grid" class="q-grid"></div>
     </section>
 
     <section id="view-want" hidden>
@@ -623,7 +646,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=413"></script>
+  <script src="app.js?v=414"></script>
   <script src="import.js?v=3"></script>
 </body>
 </html>
